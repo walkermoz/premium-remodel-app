@@ -1,3 +1,4 @@
+import { renderBuiltinDocument } from "./paperwork-builtins";
 import "server-only";
 
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
@@ -11,6 +12,7 @@ import {
 } from "./agreement-template-schema";
 import { getBusinessConfigForOrganization } from "./business-config";
 import { formatPaperworkCurrency } from "./paperwork-schema";
+import { cancellationDeadline, easternDate } from "./msa-contract";
 import {
   signatureMethodSchema,
   signatureStrokesSchema,
@@ -487,8 +489,21 @@ export async function renderAgreementPacketDocument(session: {
     fields: snapshot.fields,
     signerRoles: snapshot.signerRoles,
   });
+  const fieldRows = await supabaseAdmin()
+    .from("remodel_agreement_field_values")
+    .select("field_id,value,signer_id,completed_at")
+    .eq("organization_id", session.signer.organization_id)
+    .eq("packet_id", session.signer.packet_id);
+  if (fieldRows.error) throw fieldRows.error;
+  const values = new Map(
+    (fieldRows.data || []).map((row) => [String(row.field_id), row.value]),
+  );
   let pdf: PDFDocument;
-  if (snapshot.sourceType === "uploaded_pdf") {
+  if (snapshot.generatedDocument) {
+    pdf = await PDFDocument.load(
+      await renderBuiltinDocument(session.packet, session.signers, values),
+    );
+  } else if (snapshot.sourceType === "uploaded_pdf") {
     if (typeof snapshot.storagePath !== "string")
       throw new HttpError(404, "The agreement document is unavailable.");
     const prefix = `${session.signer.organization_id}/agreements/`;
@@ -550,15 +565,6 @@ export async function renderAgreementPacketDocument(session: {
     }
   }
 
-  const fieldRows = await supabaseAdmin()
-    .from("remodel_agreement_field_values")
-    .select("field_id,value,signer_id,completed_at")
-    .eq("organization_id", session.signer.organization_id)
-    .eq("packet_id", session.signer.packet_id);
-  if (fieldRows.error) throw fieldRows.error;
-  const values = new Map(
-    (fieldRows.data || []).map((row) => [String(row.field_id), row.value]),
-  );
   if (
     snapshot.sourceType !== "uploaded_pdf" &&
     definition.fields.some((field) => values.has(field.id))
@@ -761,7 +767,7 @@ export async function signAgreementPacket(
 ) {
   const session = await signerSession(token);
   const paperwork = session.packet.template_snapshot.paperwork as
-    { completion?: string } | undefined;
+    { completion?: string; documentKind?: string } | undefined;
   const requiresSignature = !paperwork || paperwork.completion === "signature";
   const input = requiresSignature
     ? signAgreementPacketSchema.parse(raw)
@@ -856,6 +862,13 @@ export async function signAgreementPacket(
         : { completionMode: paperwork?.completion || "form" }),
       accepted: true,
       signedAt: now,
+      ...(paperwork?.documentKind === "premium_msa" &&
+      session.signer.party_type === "customer"
+        ? {
+            transactionDate: easternDate(now),
+            cancellationDeadline: cancellationDeadline(easternDate(now)),
+          }
+        : {}),
       ...evidence,
     },
   });

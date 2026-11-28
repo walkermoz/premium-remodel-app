@@ -1,0 +1,352 @@
+import { test, expect, password } from "./supabase-fixture";
+import { premiumPaperworkDefaults } from "@/lib/premium-paperwork-defaults";
+import { readFileSync } from "node:fs";
+const generalTerms = JSON.parse(
+  readFileSync("lib/msa-general-terms.json", "utf8"),
+);
+const cloud = process.env.RUN_SUPABASE_TESTS === "1" ? test : test.skip;
+const headers = { Origin: "http://localhost:3100" };
+const strokes = [
+  [
+    [0.1, 0.5],
+    [0.9, 0.5],
+  ],
+];
+test.use({ channel: "chromium" });
+
+test("Premium paperwork configures exactly the existing MSA and current-quote acceptance", () => {
+  expect(premiumPaperworkDefaults).toHaveLength(2);
+  expect(
+    premiumPaperworkDefaults.map((t) => t.definition.paperwork.documentKind),
+  ).toEqual(["premium_msa", "current_quote"]);
+  for (const template of premiumPaperworkDefaults) {
+    expect(template.definition.paperwork.autoAttach).toBe("never");
+    expect(template.definition.paperwork.completion).toBe("signature");
+  }
+  expect(
+    premiumPaperworkDefaults[0].definition.signerRoles.map(
+      (role) => role.partyType,
+    ),
+  ).toEqual(["staff", "customer"]);
+});
+
+async function pdfText(bytes: Uint8Array) {
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = getDocument({ data: new Uint8Array(bytes) });
+  const doc = await task.promise;
+  let text = "";
+  for (let index = 1; index <= doc.numPages; index++) {
+    const page = await doc.getPage(index);
+    const content = await page.getTextContent();
+    text +=
+      content.items.map((item) => ("str" in item ? item.str : "")).join(" ") +
+      "\n";
+  }
+  await task.destroy();
+  return text;
+}
+
+cloud(
+  "real MSA terms and exact quote PDFs sign independently without changing quote status",
+  async ({ company, page }) => {
+    const api = page.request;
+    expect(
+      (
+        await api.post("/api/auth", {
+          headers,
+          data: { action: "login", email: company.email, password },
+        })
+      ).status(),
+    ).toBe(200);
+    const created = await api.post("/api/workspace", {
+      headers,
+      data: {
+        kind: "quote",
+        data: {
+          name: "Configured kitchen",
+          address: "100 Temporary Test Lane",
+          client: "Taylor Customer",
+          clientEmail: "taylor@example.com",
+          clientPhone: "",
+          startDate: "",
+          endDate: "",
+          status: "Draft",
+          description: "Current quote scope",
+          category: "Kitchen",
+          cover: "",
+        },
+      },
+    });
+    expect(created.status()).toBe(201);
+    const quote = await created.json();
+    const scope = await api.post("/api/workspace", {
+      headers,
+      data: {
+        kind: "scope",
+        data: {
+          projectId: quote.id,
+          title: "Cabinet installation",
+          details: "Install selected cabinets",
+          quantity: 1,
+          unit: "job",
+          estimate: 10000,
+          subCost: 765432,
+          materialCost: 654321,
+          contractorId: "",
+          status: "To do",
+        },
+      },
+    });
+    expect(scope.status()).toBe(201);
+    const item = await scope.json();
+    expect(
+      (
+        await api.post("/api/workspace", {
+          headers,
+          data: {
+            kind: "scope",
+            data: {
+              ...item,
+              id: undefined,
+              title: "Internal scheduling instruction",
+              estimate: 0,
+              customerVisible: false,
+            },
+          },
+        })
+      ).status(),
+    ).toBe(201);
+    const customTerms = {
+      exclusions: "Roof work is excluded.",
+      allowances: "No material allowances are included.",
+      retainage: "No separate retainage applies.",
+      buildersRisk: "No builder’s risk insurance is required by default.",
+      siteAccess: "Owner will provide access and utilities.",
+      plans: "The current quote defines the scope.",
+    };
+    // Existing MSA defaults are trusted history, saved separately from general quote edits.
+    const saved = await company.admin
+      .from("remodel_records")
+      .update({
+        data: {
+          ...quote,
+          msaContractTerms: customTerms,
+          msaPermitResponsibility: "No permit required",
+          msaPaymentSchedule: [
+            {
+              id: "deposit",
+              milestone: "Deposit before work begins",
+              percent: 30,
+            },
+            { id: "final", milestone: "After final walkthrough", percent: 70 },
+          ],
+        },
+      })
+      .eq("organization_id", company.organizationId)
+      .eq("id", quote.id);
+    expect(saved.error).toBeNull();
+    const ids: string[] = [];
+    for (const template of premiumPaperworkDefaults) {
+      const response = await api.post("/api/agreement-templates", {
+        headers,
+        data: {
+          name: template.name,
+          description: template.description,
+          definition: template.definition,
+        },
+      });
+      expect(response.status()).toBe(201);
+      const draft = await response.json();
+      ids.push(draft.id);
+      expect(
+        (
+          await api.post(`/api/agreement-templates/${draft.id}/publish`, {
+            headers,
+            data: {
+              revision: draft.revision,
+              changeNote: "Configure existing documents",
+            },
+          })
+        ).status(),
+      ).toBe(200);
+    }
+    // No other organization can opt into Premium's legal agreement merely by choosing its renderer.
+    expect(
+      (
+        await api.post("/api/paperwork", {
+          headers,
+          data: { templateId: ids[0], quoteId: quote.id },
+        })
+      ).status(),
+    ).toBe(403);
+    const marker = await company.admin
+      .from("remodel_agreement_templates")
+      .insert({
+        organization_id: company.organizationId,
+        template_key: "premium_remodel_master_services_agreement",
+        name: "Registered existing MSA",
+        source_type: "legacy_premium_msa",
+        status: "published",
+        content: { renderer: "legacy_premium_msa_v1" },
+        fields: [],
+        signer_roles: [],
+      });
+    expect(marker.error).toBeNull();
+    const available = await (
+      await api.get(`/api/paperwork?quoteId=${quote.id}`)
+    ).json();
+    const configured = available.templates.find(
+      (t: { id: string }) => t.id === ids[0],
+    );
+    expect(configured.defaultValues.msa_exclusions).toBe(
+      customTerms.exclusions,
+    );
+    expect(configured.defaultValues.msa_payment_schedule).toContain("30%");
+    const msa = await api.post("/api/paperwork", {
+      headers,
+      data: { templateId: ids[0], quoteId: quote.id },
+    });
+    expect(msa.status()).toBe(201);
+    const msaId = (await msa.json()).id;
+    const stored = await company.admin
+      .from("remodel_agreement_packets")
+      .select("data_snapshot,revision")
+      .eq("organization_id", company.organizationId)
+      .eq("id", msaId)
+      .single();
+    expect(
+      stored.data?.data_snapshot.builtinDocument.agreement.generalTerms,
+    ).toEqual(generalTerms.blocks);
+    expect(
+      stored.data?.data_snapshot.builtinDocument.agreement.paymentSchedule[0]
+        .percent,
+    ).toBe(30);
+    expect(stored.data?.data_snapshot.builtinDocument.agreement.terms).toEqual(
+      customTerms,
+    );
+    const preview = await api.get(`/api/paperwork/${msaId}/document`);
+    expect(preview.status()).toBe(200);
+    const unsigned = await pdfText(await preview.body());
+    expect(unsigned).toContain("GENERAL TERMS AND CONDITIONS");
+    expect(unsigned).toContain("EXHIBIT G");
+    expect(unsigned).toContain("Roof work is excluded.");
+    expect(unsigned).not.toContain("Internal scheduling instruction");
+    expect(unsigned).toContain(
+      "Contractor signature: Pending electronic signature",
+    );
+    const started = await api.post(`/api/paperwork/${msaId}`, {
+      headers,
+      data: { action: "onsite", notify: false },
+    });
+    expect(started.status()).toBe(200);
+    const staffUrl = (await started.json()).url;
+    const staff = await api.post(
+      staffUrl.replace("/agreement/", "/api/agreement-sign/"),
+      {
+        headers,
+        data: {
+          signedName: "Workspace Owner",
+          signatureMethod: "typed",
+          signatureStrokes: strokes,
+          accepted: true,
+          values: {},
+        },
+      },
+    );
+    expect(staff.status()).toBe(200);
+    const next = (await staff.json()).nextSigningUrl;
+    expect(next).toContain("/agreement/");
+    const customer = await api.post(
+      next.replace("/agreement/", "/api/agreement-sign/"),
+      {
+        headers,
+        data: {
+          signedName: "Taylor Customer",
+          signatureMethod: "typed",
+          signatureStrokes: strokes,
+          accepted: true,
+          values: {},
+        },
+      },
+    );
+    expect(customer.status()).toBe(200);
+    const evidence = await company.admin
+      .from("remodel_agreement_signers")
+      .select("signature_evidence")
+      .eq("organization_id", company.organizationId)
+      .eq("packet_id", msaId)
+      .eq("party_type", "customer")
+      .single();
+    expect(evidence.data?.signature_evidence.transactionDate).toMatch(
+      /^\d{4}-\d{2}-\d{2}$/,
+    );
+    expect(evidence.data?.signature_evidence.cancellationDeadline).toMatch(
+      /^\d{4}-\d{2}-\d{2}$/,
+    );
+    const completed = await pdfText(
+      await (await api.get(`/api/paperwork/${msaId}/document`)).body(),
+    );
+    expect(completed).toContain("Workspace Owner");
+    expect(completed).toContain("Taylor Customer");
+    expect(completed).not.toContain(
+      "Contractor signature: Pending electronic signature",
+    );
+    const accepted = await api.post("/api/paperwork", {
+      headers,
+      data: { templateId: ids[1], quoteId: quote.id },
+    });
+    expect(accepted.status()).toBe(201);
+    const quoteId = (await accepted.json()).id;
+    const quotePdf = await api.get(`/api/paperwork/${quoteId}/document`);
+    const before = await pdfText(await quotePdf.body());
+    expect(before).toContain("Cabinet installation");
+    expect(before).toContain("10,000.00");
+    expect(before).not.toContain("765,432");
+    expect(before).not.toContain("654,321");
+    expect(
+      (
+        await api.patch("/api/workspace", {
+          headers,
+          data: {
+            kind: "scope",
+            id: item.id,
+            updatedAt: item.updatedAt,
+            data: { ...item, estimate: 12000 },
+          },
+        })
+      ).status(),
+    ).toBe(200);
+    const frozen = await pdfText(
+      await (await api.get(`/api/paperwork/${quoteId}/document`)).body(),
+    );
+    expect(frozen).toContain("10,000.00");
+    expect(frozen).not.toContain("12,000.00");
+    const share = await api.post(`/api/paperwork/${quoteId}`, {
+      headers,
+      data: { action: "portal", notify: false },
+    });
+    expect(share.status()).toBe(200);
+    await page.goto((await share.json()).portalUrl);
+    await page
+      .getByRole("link", { name: "Review & complete", exact: true })
+      .click();
+    await expect(
+      page.locator('iframe[title="Quote acceptance"]'),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Type name", exact: true }).click();
+    await page
+      .getByRole("checkbox", { name: /I have reviewed this document/ })
+      .check();
+    await page
+      .getByRole("button", { name: "Sign document", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Signature saved" }),
+    ).toBeVisible();
+    const workspace = await (await api.get("/api/workspace")).json();
+    expect(
+      workspace.quotes.find((q: { id: string }) => q.id === quote.id).status,
+    ).toBe("Draft");
+    expect(workspace.projects).toHaveLength(0);
+  },
+);

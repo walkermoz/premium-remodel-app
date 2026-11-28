@@ -17,6 +17,7 @@ type Template = {
   fields: AgreementField[];
   signerRoles: AgreementSignerRole[];
   paperwork: PaperworkConfiguration;
+  defaultValues?: Record<string, unknown>;
 };
 type Recipient = {
   id?: string;
@@ -193,7 +194,9 @@ export default function QuotePaperworkPanel({
   function choose(id: string) {
     setRefreshFromQuote(false);
     setTemplateId(id);
-    setValues({});
+    setValues(
+      templates.find((template) => template.id === id)?.defaultValues || {},
+    );
     setError("");
     const template = templates.find((t) => t.id === id);
     setRecipients(

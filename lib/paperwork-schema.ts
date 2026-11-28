@@ -2,6 +2,9 @@ import { z } from "zod";
 
 export const paperworkConfigurationSchema = z.object({
   enabled: z.boolean().default(false),
+  documentKind: z
+    .enum(["custom", "current_quote", "premium_msa"])
+    .default("custom"),
   contexts: z
     .array(z.enum(["quote", "project", "customer"]))
     .default(["quote"]),
