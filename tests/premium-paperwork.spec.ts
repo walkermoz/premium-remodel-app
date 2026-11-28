@@ -221,7 +221,7 @@ cloud(
       .insert({
         organization_id: company.organizationId,
         template_key: "premium_remodel_master_services_agreement",
-        name: "Registered existing MSA",
+        name: "Master services agreement",
         source_type: "legacy_premium_msa",
         status: "published",
         content: { renderer: "legacy_premium_msa_v1" },
@@ -229,6 +229,37 @@ cloud(
         signer_roles: [],
       });
     expect(marker.error).toBeNull();
+    await page.goto("/?view=Settings#business");
+    const library = page.getByRole("list", { name: "Agreement templates" });
+    await expect(library.getByRole("listitem")).toHaveCount(2);
+    await expect(
+      library.getByText("Master services agreement", { exact: true }),
+    ).toHaveCount(1);
+    const showHistory = page.getByRole("checkbox", {
+      name: "Show archived and legacy",
+    });
+    await showHistory.check();
+    await expect(library.getByRole("listitem")).toHaveCount(3);
+    await library
+      .getByRole("listitem")
+      .filter({ hasText: "Master services agreement (legacy)" })
+      .click();
+    await expect(
+      page.getByText("Existing agreement template", { exact: true }),
+    ).toBeVisible();
+    await showHistory.uncheck();
+    await expect(library.getByRole("listitem")).toHaveCount(2);
+    await expect(
+      page.getByText("Existing agreement template", { exact: true }),
+    ).toHaveCount(0);
+    const retained = (await (await api.get("/api/agreement-templates")).json())
+      .templates;
+    expect(
+      retained.find(
+        (template: { sourceType: string }) =>
+          template.sourceType === "legacy_premium_msa",
+      ).status,
+    ).toBe("published");
     const available = await (
       await api.get(`/api/paperwork?quoteId=${quote.id}`)
     ).json();
