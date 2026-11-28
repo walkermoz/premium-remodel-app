@@ -124,6 +124,60 @@ export const agreementTemplateDefinitionSchema = z
             "Configure at least one required recipient for this paperwork.",
         });
       const configuration = definition.paperwork;
+      if (configuration.documentKind !== "custom") {
+        if (
+          configuration.completion !== "signature" ||
+          configuration.audience !== "customer"
+        )
+          context.addIssue({
+            code: "custom",
+            message:
+              "Quote acceptance and the existing MSA require customer signatures.",
+          });
+        for (const role of definition.signerRoles.filter(
+          (role) => role.required,
+        ))
+          if (
+            !definition.fields.some(
+              (field) =>
+                field.type === "signature" &&
+                field.required &&
+                field.signerRoleId === role.id,
+            )
+          )
+            context.addIssue({
+              code: "custom",
+              message: `Add a required signature for ${role.label}.`,
+            });
+        if (
+          !definition.signerRoles.some(
+            (role) => role.required && role.partyType === "customer",
+          )
+        )
+          context.addIssue({
+            code: "custom",
+            message: "Configure a customer signer for this document.",
+          });
+        if (configuration.documentKind === "premium_msa") {
+          const staff = definition.signerRoles.filter(
+            (role) => role.partyType === "staff" && role.required,
+          );
+          const customer = definition.signerRoles.filter(
+            (role) => role.partyType === "customer" && role.required,
+          );
+          if (
+            staff.length !== 1 ||
+            customer.length !== 1 ||
+            definition.signerRoles.length !== 2 ||
+            staff[0]?.order >= customer[0]?.order
+          )
+            context.addIssue({
+              code: "custom",
+              message:
+                "The existing MSA needs the company representative first and the customer second.",
+            });
+        }
+      }
       if (
         !configuration.inPerson &&
         !(configuration.portal && configuration.audience === "customer")

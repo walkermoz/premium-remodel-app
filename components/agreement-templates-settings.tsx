@@ -553,6 +553,42 @@ export default function AgreementTemplatesSettings({
                     {draft.paperwork?.enabled && (
                       <>
                         <div className="form-grid">
+                          {draft.sourceType === "servicebuddy_document" && (
+                            <label>
+                              Document source
+                              <select
+                                value={draft.paperwork.documentKind || "custom"}
+                                onChange={(event) =>
+                                  setDraft({
+                                    ...draft,
+                                    paperwork: {
+                                      ...draft.paperwork!,
+                                      documentKind: event.target
+                                        .value as PaperworkConfiguration["documentKind"],
+                                    },
+                                  })
+                                }
+                              >
+                                <option value="custom">
+                                  Authored document
+                                </option>
+                                <option value="current_quote">
+                                  Current quote PDF
+                                </option>
+                                {(draft.paperwork.documentKind ===
+                                  "premium_msa" ||
+                                  templates.some(
+                                    (template) =>
+                                      template.templateKey ===
+                                      "premium_remodel_master_services_agreement",
+                                  )) && (
+                                  <option value="premium_msa">
+                                    Existing Premium Remodel MSA
+                                  </option>
+                                )}
+                              </select>
+                            </label>
+                          )}
                           <label>
                             Completed by
                             <select
@@ -713,6 +749,8 @@ export default function AgreementTemplatesSettings({
                     )}
                   </fieldset>
                   {draft.sourceType === "servicebuddy_document" &&
+                    (!draft.paperwork?.documentKind ||
+                      draft.paperwork.documentKind === "custom") &&
                     draft.content &&
                     "title" in draft.content && (
                       <div className="agreement-editor-group">

@@ -35,6 +35,7 @@ export default async function AgreementSigningPage({
     content: AgreementDocumentContent | null;
     fields: AgreementField[];
     sourceType: string;
+    generatedDocument?: boolean;
   };
   const assignedFields = (template.fields || []).filter(
     (field) => field.signerRoleId === session.signer.roleId,
@@ -188,7 +189,8 @@ export default async function AgreementSigningPage({
               </a>
             )}
           </div>
-          {template.sourceType === "uploaded_pdf" ? (
+          {template.sourceType === "uploaded_pdf" ||
+          template.generatedDocument ? (
             <iframe
               className={styles.pdfFrame}
               src={`/api/agreement-sign/${encodeURIComponent(token)}/document`}

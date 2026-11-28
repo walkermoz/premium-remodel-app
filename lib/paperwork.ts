@@ -29,6 +29,12 @@ import { createClientEmailToken } from "./client-portal";
 import { updateRecord } from "./repository";
 import { appearsOnCustomerQuote } from "./customer-quote-scope";
 import type { Quote, ScopeItem } from "./types";
+import {
+  captureBuiltinDocument,
+  msaPaperworkDefaults,
+  paperworkQuoteSource,
+  reviseBuiltinDocument,
+} from "./paperwork-builtins";
 
 export const paperworkDraftSchema = z.object({
   templateId: z.uuid(),
@@ -87,7 +93,11 @@ export async function paperworkTemplates(organizationId: string) {
         : [];
     });
 }
-async function quoteSnapshot(user: WorkspaceUser, quoteId: string) {
+async function quoteSnapshot(
+  user: WorkspaceUser,
+  quoteId: string,
+  documentKind = "custom",
+) {
   const admin = supabaseAdmin();
   const result = await admin
     .from("remodel_records")
@@ -98,7 +108,7 @@ async function quoteSnapshot(user: WorkspaceUser, quoteId: string) {
     .maybeSingle();
   if (result.error) throw result.error;
   if (!result.data) throw new HttpError(404, "Quote not found.");
-  const quote = result.data.data as Quote;
+  let quote = result.data.data as Quote;
   const rows = await admin
     .from("remodel_records")
     .select("data")
@@ -110,7 +120,9 @@ async function quoteSnapshot(user: WorkspaceUser, quoteId: string) {
   if (rows.error) throw rows.error;
   if (rows.data.length > 500)
     throw new HttpError(400, "This quote has too many items for a document.");
-  const items = rows.data.map((r) => r.data as ScopeItem);
+  let items = rows.data.map((r) => r.data as ScopeItem);
+  if (documentKind === "current_quote")
+    ({ quote, items } = await paperworkQuoteSource(user, quote, items));
   const business = await getBusinessConfigForOrganization(user.organizationId);
   const total = items.reduce((sum, item) => sum + item.estimate, 0);
   const snapshot: Record<string, unknown> = {
@@ -144,7 +156,23 @@ async function quoteSnapshot(user: WorkspaceUser, quoteId: string) {
     },
     sourceQuoteUpdatedAt: quote.updatedAt,
   };
-  return { quote, snapshot };
+  return { quote, snapshot, items };
+}
+export async function paperworkTemplatesForQuote(
+  user: WorkspaceUser,
+  quoteId: string,
+) {
+  const [templates, source] = await Promise.all([
+    paperworkTemplates(user.organizationId),
+    quoteSnapshot(user, quoteId),
+  ]);
+  return templates.map((template) => ({
+    ...template,
+    defaultValues:
+      template.paperwork.documentKind === "premium_msa"
+        ? msaPaperworkDefaults(source.quote, source.items)
+        : {},
+  }));
 }
 export async function paperworkRecord(organizationId: string, id: string) {
   const result = await supabaseAdmin()
@@ -240,7 +268,15 @@ export async function createPaperwork(
       409,
       "Remove signature fields or enable signature completion in this template.",
     );
-  const { quote, snapshot } = await quoteSnapshot(user, input.quoteId);
+  const { quote, snapshot, items } = await quoteSnapshot(
+    user,
+    input.quoteId,
+    config.documentKind,
+  );
+  const defaults =
+    config.documentKind === "premium_msa"
+      ? msaPaperworkDefaults(quote, items)
+      : {};
   if (input.supersedesId) {
     const previous = await paperworkRecord(
       user.organizationId,
@@ -297,7 +333,8 @@ export async function createPaperwork(
     .map((field) => {
       const value = field.bindingKey
         ? resolvePaperworkVariable(snapshot, field.bindingKey, field.type)
-        : input.values[field.id];
+        : (input.values[field.id] ??
+          (defaults as Record<string, unknown>)[field.id]);
       if (
         field.required &&
         (value === undefined || value === null || value === "")
@@ -316,6 +353,15 @@ export async function createPaperwork(
   snapshot.documentValues = Object.fromEntries(
     values.map((value) => [value.id, value.value]),
   );
+  if (config.documentKind !== "custom")
+    snapshot.builtinDocument = await captureBuiltinDocument(
+      user,
+      config.documentKind,
+      quote,
+      items,
+      snapshot.documentValues as Record<string, unknown>,
+      recipients,
+    );
   try {
     if (content)
       content = {
@@ -347,6 +393,7 @@ export async function createPaperwork(
     pageCount: version.page_count,
     paperwork: config,
     paperworkManaged: true,
+    ...(config.documentKind !== "custom" ? { generatedDocument: true } : {}),
     ...(input.supersedesId ? { supersedesId: input.supersedesId } : {}),
   };
   const result = await supabaseAdmin().rpc("remodel_create_paperwork", {
@@ -435,8 +482,15 @@ export async function savePaperworkDraft(
     throw new HttpError(400, "Keep the configured document recipients.");
   let snapshot = record.packet.data_snapshot;
   let templateSnapshot = record.packet.template_snapshot;
+  let refreshedSource: Awaited<ReturnType<typeof quoteSnapshot>> | undefined;
   if (input.refreshFromQuote) {
-    const source = await quoteSnapshot(user, record.packet.quote_id);
+    const source = await quoteSnapshot(
+      user,
+      record.packet.quote_id,
+      paperworkConfigurationSchema.parse(templateSnapshot.paperwork)
+        .documentKind,
+    );
+    refreshedSource = source;
     const original = await supabaseAdmin()
       .from("remodel_agreement_template_versions")
       .select("content")
@@ -484,6 +538,35 @@ export async function savePaperworkDraft(
           value === undefined || value === null ? "" : fieldValue(field, value),
       });
     }
+  }
+  const configuration = paperworkConfigurationSchema.parse(
+    templateSnapshot.paperwork,
+  );
+  if (configuration.documentKind !== "custom") {
+    const recipients = input.recipients.map((recipient) => ({
+      ...recipient,
+      partyType: record.signers.find((s) => s.role_id === recipient.roleId)!
+        .party_type,
+    }));
+    const updatedValues = {
+      ...record.values,
+      ...Object.fromEntries(values.map((value) => [value.id, value.value])),
+    };
+    const builtinDocument = refreshedSource
+      ? await captureBuiltinDocument(
+          user,
+          configuration.documentKind,
+          refreshedSource.quote,
+          refreshedSource.items,
+          updatedValues,
+          recipients,
+        )
+      : reviseBuiltinDocument(
+          snapshot.builtinDocument as Record<string, unknown> | undefined,
+          updatedValues,
+          recipients,
+        );
+    snapshot = { ...snapshot, builtinDocument };
   }
   const result = await supabaseAdmin().rpc("remodel_save_paperwork_draft", {
     p_org: user.organizationId,

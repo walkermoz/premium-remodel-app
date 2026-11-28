@@ -146,10 +146,12 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
   write(
     `Estimated start: ${agreement.estimatedStart || "To be scheduled"} | Estimated completion: ${agreement.estimatedCompletion || "To be scheduled"}`,
   );
-  signature(
-    agreement.staffSignature,
-    `Contractor: ${agreement.staffSignature.name}${agreement.staffSignature.title ? `, ${agreement.staffSignature.title}` : ""} | ${date(agreement.staffSignature.signedAt)}`,
-  );
+  if (agreement.staffSignature.signedAt)
+    signature(
+      agreement.staffSignature,
+      `Contractor: ${agreement.staffSignature.name}${agreement.staffSignature.title ? `, ${agreement.staffSignature.title}` : ""} | ${date(agreement.staffSignature.signedAt)}`,
+    );
+  else write("Contractor signature: Pending electronic signature");
   if (agreement.customerSignature)
     signature(
       agreement.customerSignature,

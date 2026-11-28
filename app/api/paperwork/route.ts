@@ -5,7 +5,7 @@ import { requireWorkspaceTabs } from "@/lib/workspace-tab-access-server";
 import {
   createPaperwork,
   listPaperwork,
-  paperworkTemplates,
+  paperworkTemplatesForQuote,
   assignedPaperwork,
 } from "@/lib/paperwork";
 export const runtime = "nodejs";
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       .uuid()
       .parse(new URL(request.url).searchParams.get("quoteId"));
     const [templates, documents] = await Promise.all([
-      paperworkTemplates(user.organizationId),
+      paperworkTemplatesForQuote(user, quoteId),
       listPaperwork(user.organizationId, quoteId),
     ]);
     return Response.json(
