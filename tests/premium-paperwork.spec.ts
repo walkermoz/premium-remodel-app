@@ -202,12 +202,62 @@ cloud(
       customTerms.exclusions,
     );
     expect(configured.defaultValues.msa_payment_schedule).toContain("30%");
+    await page.goto(`/?view=Quotes&project=${quote.id}&tab=paperwork`);
+    const paperwork = page.getByRole("region", { name: "Quote paperwork" });
+    await expect(
+      paperwork.getByRole("heading", {
+        name: "Master services agreement",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      paperwork.getByRole("heading", { name: "Quote acceptance", exact: true }),
+    ).toBeVisible();
+    await expect(
+      paperwork.getByText("No paperwork attached", { exact: true }),
+    ).toHaveCount(0);
+    expect(
+      (await (await api.get(`/api/paperwork?quoteId=${quote.id}`)).json())
+        .documents,
+    ).toHaveLength(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await paperwork
+      .getByRole("button", { name: "Prepare MSA", exact: true })
+      .click();
+    const prepare = page.getByRole("dialog", { name: "Add paperwork" });
+    await expect(prepare.getByLabel("Template")).toHaveValue(ids[0]);
+    await expect(prepare.getByLabel("Exclusions")).toHaveValue(
+      customTerms.exclusions,
+    );
+    await prepare.getByRole("button", { name: "Close", exact: true }).click();
+    await page.setViewportSize({ width: 1280, height: 900 });
     const msa = await api.post("/api/paperwork", {
       headers,
       data: { templateId: ids[0], quoteId: quote.id },
     });
     expect(msa.status()).toBe(201);
     const msaId = (await msa.json()).id;
+    await page.reload();
+    await expect(
+      paperwork.getByRole("button", { name: "Prepare MSA", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      paperwork.getByRole("heading", {
+        name: "Master services agreement",
+        exact: true,
+      }),
+    ).toHaveCount(1);
+    await expect(
+      paperwork.getByRole("button", {
+        name: "Prepare quote acceptance",
+        exact: true,
+      }),
+    ).toBeVisible();
     const stored = await company.admin
       .from("remodel_agreement_packets")
       .select("data_snapshot,revision")

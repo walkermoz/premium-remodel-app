@@ -150,6 +150,17 @@ export default function QuotePaperworkPanel({
   const [delivery, setDelivery] = useState<Document | null>(null);
   const [notify, setNotify] = useState(false);
   const [portalUrl, setPortalUrl] = useState("");
+  const defaultTemplates = ["premium_msa", "current_quote"].flatMap((kind) => {
+    const template = templates.find((t) => t.paperwork.documentKind === kind);
+    return template &&
+      !documents.some(
+        (document) =>
+          document.configuration.documentKind === kind &&
+          document.status !== "void",
+      )
+      ? [template]
+      : [];
+  });
   const load = useCallback(async () => {
     if (demo || !canManage) return;
     try {
@@ -306,7 +317,7 @@ export default function QuotePaperworkPanel({
       <header className="paperwork-heading">
         <div>
           <h2>Paperwork</h2>
-          <p>Forms and documents attached to this quote.</p>
+          <p>Documents, forms, and signatures for this quote.</p>
         </div>
         {templates.length > 0 && (
           <button
@@ -355,7 +366,7 @@ export default function QuotePaperworkPanel({
       )}
       {loading ? (
         <p role="status">Loading paperwork…</p>
-      ) : !documents.length ? (
+      ) : !documents.length && !defaultTemplates.length ? (
         <div className="paperwork-empty">
           <FileText size={25} />
           <h3>
@@ -372,6 +383,38 @@ export default function QuotePaperworkPanel({
         </div>
       ) : (
         <div className="paperwork-list">
+          {defaultTemplates.map((template) => (
+            <article className="paperwork-row" key={`default-${template.id}`}>
+              <div className="paperwork-row-content">
+                <FileText size={20} />
+                <div>
+                  <h3>{template.name}</h3>
+                  <p>
+                    {template.paperwork.documentKind === "premium_msa"
+                      ? "Your MSA with the company representative and customer signatures."
+                      : "The current quote, ready for the customer to review and sign."}
+                  </p>
+                </div>
+                <span className="paperwork-status is-draft">Not prepared</span>
+              </div>
+              <div className="paperwork-actions">
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => {
+                    setEditing(null);
+                    setReplacing(null);
+                    choose(template.id);
+                    setAdding(true);
+                  }}
+                >
+                  {template.paperwork.documentKind === "premium_msa"
+                    ? "Prepare MSA"
+                    : "Prepare quote acceptance"}
+                </button>
+              </div>
+            </article>
+          ))}
           {documents.map((document) => (
             <article className="paperwork-row" key={document.id}>
               <div className="paperwork-row-content">
