@@ -228,6 +228,11 @@ export async function createAgreementPacket(user: WorkspaceUser, raw: unknown) {
     input.templateId,
   );
   const definition = templateDefinition(version);
+  if (definition.paperwork.documentKind !== "custom")
+    throw new HttpError(
+      409,
+      "Open the quote’s Paperwork section to use this document with its quote details.",
+    );
   const signerByRole = new Map(
     input.signers.map((signer) => [signer.roleId, signer]),
   );

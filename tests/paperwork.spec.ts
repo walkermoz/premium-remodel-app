@@ -367,6 +367,26 @@ cloud(
     );
     expect(stored.data?.data_snapshot.quote.materialCost).toBeUndefined();
     expect(stored.data?.status).toBe("draft");
+    const oldConfiguration = { ...stored.data!.template_snapshot.paperwork };
+    delete oldConfiguration.documentKind;
+    expect(
+      (
+        await company.admin
+          .from("remodel_agreement_packets")
+          .update({
+            template_snapshot: {
+              ...stored.data!.template_snapshot,
+              paperwork: oldConfiguration,
+            },
+          })
+          .eq("organization_id", company.organizationId)
+          .eq("id", created.id)
+      ).error,
+    ).toBeNull();
+    const legacyDraft = (
+      await (await api.get(`/api/paperwork?quoteId=${q.id}`)).json()
+    ).documents[0];
+    expect(legacyDraft.configuration.documentKind).toBe("custom");
     expect(created.values.quote_total).toBe(10000);
     const scopeRow = await company.admin
       .from("remodel_records")

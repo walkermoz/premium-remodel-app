@@ -222,7 +222,9 @@ export async function listPaperwork(organizationId: string, quoteId: string) {
         revision: record.packet.revision,
         templateId: record.packet.template_id,
         templateVersion: record.packet.template_version,
-        configuration: record.packet.template_snapshot.paperwork,
+        configuration: paperworkConfigurationSchema.parse(
+          record.packet.template_snapshot.paperwork,
+        ),
         fields: record.packet.template_snapshot.fields,
         values: record.values,
         createdAt: record.packet.created_at,
@@ -245,6 +247,7 @@ export async function createPaperwork(
   user: WorkspaceUser,
   raw: unknown,
   assignmentKey?: string,
+  automaticFromQuote = false,
 ) {
   const input = paperworkDraftSchema.parse(raw);
   const version = await publishedTemplate(
@@ -353,6 +356,8 @@ export async function createPaperwork(
   snapshot.documentValues = Object.fromEntries(
     values.map((value) => [value.id, value.value]),
   );
+  if (automaticFromQuote && config.documentKind !== "custom")
+    snapshot.automaticFromQuote = true;
   if (config.documentKind !== "custom")
     snapshot.builtinDocument = await captureBuiltinDocument(
       user,
@@ -441,6 +446,7 @@ export async function savePaperworkDraft(
   user: WorkspaceUser,
   id: string,
   raw: unknown,
+  automaticSource?: Awaited<ReturnType<typeof quoteSnapshot>>,
 ) {
   const input = z
     .object({
@@ -480,16 +486,23 @@ export async function savePaperworkDraft(
     )
   )
     throw new HttpError(400, "Keep the configured document recipients.");
-  let snapshot = record.packet.data_snapshot;
+  let snapshot = {
+    ...record.packet.data_snapshot,
+    automaticFromQuote:
+      Boolean(automaticSource) &&
+      record.packet.data_snapshot.automaticFromQuote === true,
+  };
   let templateSnapshot = record.packet.template_snapshot;
   let refreshedSource: Awaited<ReturnType<typeof quoteSnapshot>> | undefined;
   if (input.refreshFromQuote) {
-    const source = await quoteSnapshot(
-      user,
-      record.packet.quote_id,
-      paperworkConfigurationSchema.parse(templateSnapshot.paperwork)
-        .documentKind,
-    );
+    const source =
+      automaticSource ||
+      (await quoteSnapshot(
+        user,
+        record.packet.quote_id,
+        paperworkConfigurationSchema.parse(templateSnapshot.paperwork)
+          .documentKind,
+      ));
     refreshedSource = source;
     const original = await supabaseAdmin()
       .from("remodel_agreement_template_versions")
@@ -505,7 +518,10 @@ export async function savePaperworkDraft(
       signerRoles: record.packet.template_snapshot.signerRoles,
       paperwork: record.packet.template_snapshot.paperwork,
     });
-    snapshot = source.snapshot;
+    snapshot = {
+      ...source.snapshot,
+      automaticFromQuote: snapshot.automaticFromQuote,
+    };
     templateSnapshot = {
       ...templateSnapshot,
       content: definition.content
@@ -588,6 +604,101 @@ export async function savePaperworkDraft(
     );
   return { saved: true };
 }
+
+async function refreshQuotePaperwork(user: WorkspaceUser, id: string) {
+  const record = await paperworkRecord(user.organizationId, id);
+  if (record.packet.status !== "draft") return;
+  const configuration = paperworkConfigurationSchema.parse(
+    record.packet.template_snapshot.paperwork,
+  );
+  if (configuration.documentKind === "custom") return;
+  const automatic = record.packet.data_snapshot.automaticFromQuote === true;
+  const source = await quoteSnapshot(
+    user,
+    record.packet.quote_id,
+    configuration.documentKind,
+  );
+  await savePaperworkDraft(
+    user,
+    id,
+    {
+      revision: record.packet.revision,
+      refreshFromQuote: true,
+      values:
+        automatic && configuration.documentKind === "premium_msa"
+          ? msaPaperworkDefaults(source.quote, source.items)
+          : record.values,
+      recipients: record.signers.map((signer) => ({
+        roleId: signer.role_id,
+        name:
+          automatic && signer.party_type === "customer"
+            ? source.quote.client
+            : signer.name,
+        email:
+          automatic && signer.party_type === "customer"
+            ? source.quote.clientEmail || ""
+            : signer.email,
+      })),
+    },
+    source,
+  );
+}
+
+/** Materialize the default only when previewing or starting a signature request. */
+export async function readyQuotePaperwork(user: WorkspaceUser, raw: unknown) {
+  const input = z
+    .object({ templateId: z.uuid(), quoteId: z.uuid() })
+    .parse(raw);
+  // Validate the quote's ownership even when an existing document is reused.
+  await quoteSnapshot(user, input.quoteId);
+  const existing = await supabaseAdmin()
+    .from("remodel_agreement_packets")
+    .select("id,template_snapshot")
+    .eq("organization_id", user.organizationId)
+    .eq("quote_id", input.quoteId)
+    .eq("template_id", input.templateId)
+    .contains("template_snapshot", { paperworkManaged: true })
+    .neq("status", "void")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (existing.error) throw existing.error;
+  const version = existing.data
+    ? null
+    : await publishedTemplate(user.organizationId, input.templateId);
+  const configuration = paperworkConfigurationSchema.parse(
+    existing.data?.template_snapshot?.paperwork || version?.paperwork,
+  );
+  if (
+    !configuration.enabled ||
+    !["premium_msa", "current_quote"].includes(configuration.documentKind) ||
+    !configuration.contexts.includes("quote")
+  )
+    throw new HttpError(409, "Choose the configured MSA or quote acceptance.");
+  const id =
+    existing.data?.id ||
+    (
+      await createPaperwork(
+        user,
+        input,
+        `ready:${input.quoteId}:${input.templateId}`,
+        true,
+      )
+    ).id;
+  // A second tab may have refreshed or shared the same draft while this request ran.
+  try {
+    await refreshQuotePaperwork(user, id);
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status !== 409) throw error;
+    await refreshQuotePaperwork(user, id);
+  }
+  const document = (
+    await listPaperwork(user.organizationId, input.quoteId)
+  ).find((d) => d.id === id);
+  if (!document) throw new HttpError(404, "Paperwork not found.");
+  return document;
+}
+
 export async function startPaperwork(
   user: WorkspaceUser,
   id: string,
@@ -595,6 +706,7 @@ export async function startPaperwork(
   notify: boolean,
   origin: string,
 ) {
+  await refreshQuotePaperwork(user, id);
   const record = await paperworkRecord(user.organizationId, id);
   const config = paperworkConfigurationSchema.parse(
     record.packet.template_snapshot.paperwork,
