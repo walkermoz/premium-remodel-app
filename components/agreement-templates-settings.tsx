@@ -65,7 +65,7 @@ const createId = (prefix: string) =>
 
 function sourceLabel(source: AgreementTemplate["sourceType"]) {
   if (source === "uploaded_pdf") return "Uploaded PDF";
-  if (source === "legacy_premium_msa") return "Current Premium agreement";
+  if (source === "legacy_premium_msa") return "Legacy Premium agreement";
   return "ServiceBuddy document";
 }
 
@@ -82,6 +82,10 @@ export default function AgreementTemplatesSettings({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const visibleTemplates = templates.filter(
+    (template) =>
+      includeArchived || template.sourceType !== "legacy_premium_msa",
+  );
 
   async function load(preferredId?: string) {
     if (demo) return;
@@ -95,7 +99,8 @@ export default function AgreementTemplatesSettings({
     setTemplates(body.templates || []);
     const nextTemplate = (body.templates || []).find(
       (template: AgreementTemplate) =>
-        template.id === (preferredId || selectedId),
+        template.id === (preferredId || selectedId) &&
+        (includeArchived || template.sourceType !== "legacy_premium_msa"),
     );
     setSelectedId(nextTemplate?.id || null);
     setDraft(nextTemplate ? structuredClone(nextTemplate) : null);
@@ -345,13 +350,17 @@ export default function AgreementTemplatesSettings({
                 onChange={(event) => {
                   const checked = event.target.checked;
                   setIncludeArchived(checked);
-                  if (!checked && draft?.status === "archived") {
+                  if (
+                    !checked &&
+                    (draft?.status === "archived" ||
+                      draft?.sourceType === "legacy_premium_msa")
+                  ) {
                     setSelectedId(null);
                     setDraft(null);
                   }
                 }}
               />
-              Show archived
+              Show archived and legacy
             </label>
           </div>
           <div>
@@ -422,8 +431,12 @@ export default function AgreementTemplatesSettings({
         )}
 
         <div className="agreement-library-layout">
-          <div className="agreement-template-list" role="list">
-            {templates.map((template) => (
+          <div
+            className="agreement-template-list"
+            role="list"
+            aria-label="Agreement templates"
+          >
+            {visibleTemplates.map((template) => (
               <button
                 type="button"
                 role="listitem"
@@ -435,7 +448,12 @@ export default function AgreementTemplatesSettings({
                 }}
               >
                 <span>
-                  <strong>{template.name}</strong>
+                  <strong>
+                    {template.name}
+                    {template.sourceType === "legacy_premium_msa"
+                      ? " (legacy)"
+                      : ""}
+                  </strong>
                   <small>{sourceLabel(template.sourceType)}</small>
                 </span>
                 <span className={`agreement-status ${template.status}`}>
@@ -446,7 +464,7 @@ export default function AgreementTemplatesSettings({
                 </span>
               </button>
             ))}
-            {!templates.length && (
+            {!visibleTemplates.length && (
               <p className="generation-note">
                 No paperwork templates yet. Write one or upload a PDF to begin.
               </p>
@@ -458,7 +476,12 @@ export default function AgreementTemplatesSettings({
               <div className="agreement-editor-heading">
                 <div>
                   <span>{sourceLabel(draft.sourceType)}</span>
-                  <strong>{draft.name}</strong>
+                  <strong>
+                    {draft.name}
+                    {draft.sourceType === "legacy_premium_msa"
+                      ? " (legacy)"
+                      : ""}
+                  </strong>
                 </div>
                 <div>
                   {draft.hasSourceFile && (
