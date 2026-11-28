@@ -222,7 +222,9 @@ export async function listPaperwork(organizationId: string, quoteId: string) {
         revision: record.packet.revision,
         templateId: record.packet.template_id,
         templateVersion: record.packet.template_version,
-        configuration: record.packet.template_snapshot.paperwork,
+        configuration: paperworkConfigurationSchema.parse(
+          record.packet.template_snapshot.paperwork,
+        ),
         fields: record.packet.template_snapshot.fields,
         values: record.values,
         createdAt: record.packet.created_at,
