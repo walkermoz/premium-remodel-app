@@ -188,7 +188,9 @@ export default function QuotePaperworkPanel({
         id: editing.templateId || "",
         name: editing.title,
         description:
-          "Auto-filled quote values are preserved. Shared paperwork cannot be edited.",
+          editing.configuration.documentKind !== "custom"
+            ? "Quote details update automatically until this document is sent for signing."
+            : "Auto-filled quote values are preserved. Shared paperwork cannot be edited.",
         fields: editing.fields,
         signerRoles: editing.recipients.map((r, index) => ({
           id: r.roleId,
@@ -238,7 +240,12 @@ export default function QuotePaperworkPanel({
             values,
             recipients,
             ...(editing
-              ? { revision: editing.revision, refreshFromQuote }
+              ? {
+                  revision: editing.revision,
+                  refreshFromQuote:
+                    editing.configuration.documentKind !== "custom" ||
+                    refreshFromQuote,
+                }
               : {}),
             ...(replacing ? { supersedesId: replacing.id } : {}),
           }),
@@ -300,6 +307,46 @@ export default function QuotePaperworkPanel({
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not update paperwork.",
+      );
+    } finally {
+      setBusy("");
+    }
+  }
+  async function readyAction(
+    templateId: string,
+    action: "preview" | "onsite" | "portal" | "download",
+  ) {
+    setBusy(templateId);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch("/api/paperwork/ready", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ templateId, quoteId: quote.id }),
+      });
+      const document = await response.json();
+      if (!response.ok)
+        throw Error(document.error || "Could not load this document.");
+      if (action === "onsite") {
+        await act(document, "onsite");
+        return;
+      }
+      if (action === "preview") setPreview(document);
+      if (action === "portal") {
+        setDelivery(document);
+        setNotify(false);
+      }
+      if (action === "download")
+        window.location.assign(
+          `/api/paperwork/${document.id}/document?download=1`,
+        );
+      await load();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not load this document.",
       );
     } finally {
       setBusy("");
@@ -395,23 +442,51 @@ export default function QuotePaperworkPanel({
                       : "The current quote, ready for the customer to review and sign."}
                   </p>
                 </div>
-                <span className="paperwork-status is-draft">Not prepared</span>
+                <span className="paperwork-status is-draft">Ready to sign</span>
               </div>
               <div className="paperwork-actions">
                 <button
                   type="button"
                   className="button secondary"
-                  onClick={() => {
-                    setEditing(null);
-                    setReplacing(null);
-                    choose(template.id);
-                    setAdding(true);
-                  }}
+                  disabled={Boolean(busy)}
+                  onClick={() => void readyAction(template.id, "preview")}
                 >
-                  {template.paperwork.documentKind === "premium_msa"
-                    ? "Prepare MSA"
-                    : "Prepare quote acceptance"}
+                  Preview
                 </button>
+                {template.paperwork.inPerson && canSignInPerson && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={Boolean(busy)}
+                    onClick={() => void readyAction(template.id, "onsite")}
+                  >
+                    <Tablet size={15} /> Sign in person
+                  </button>
+                )}
+                {template.paperwork.portal && (
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={Boolean(busy)}
+                    onClick={() => void readyAction(template.id, "portal")}
+                  >
+                    <Send size={15} /> Send to portal
+                  </button>
+                )}
+                {template.paperwork.documentKind === "premium_msa" && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => {
+                      setEditing(null);
+                      setReplacing(null);
+                      choose(template.id);
+                      setAdding(true);
+                    }}
+                  >
+                    Edit details
+                  </button>
+                )}
               </div>
             </article>
           ))}
@@ -437,7 +512,10 @@ export default function QuotePaperworkPanel({
                   </small>
                 </div>
                 <span className={`paperwork-status is-${document.status}`}>
-                  {statusLabel[document.status] || document.status}
+                  {document.configuration.documentKind !== "custom" &&
+                  document.status === "draft"
+                    ? "Ready to sign"
+                    : statusLabel[document.status] || document.status}
                 </span>
               </div>
               <div className="paperwork-actions">
@@ -454,18 +532,36 @@ export default function QuotePaperworkPanel({
                       setError("");
                     }}
                   >
-                    Edit draft
+                    {document.configuration.documentKind !== "custom"
+                      ? "Edit details"
+                      : "Edit draft"}
                   </button>
                 )}
                 <button
                   className="button secondary"
-                  onClick={() => setPreview(document)}
+                  disabled={Boolean(busy)}
+                  onClick={() =>
+                    document.configuration.documentKind !== "custom" &&
+                    document.status === "draft"
+                      ? void readyAction(document.templateId, "preview")
+                      : setPreview(document)
+                  }
                 >
                   Preview
                 </button>
                 <a
                   href={`/api/paperwork/${document.id}/document?download=1`}
                   className="paperwork-download"
+                  onClick={(event) => {
+                    if (
+                      document.configuration.documentKind !== "custom" &&
+                      document.status === "draft"
+                    ) {
+                      event.preventDefault();
+                      if (!busy)
+                        void readyAction(document.templateId, "download");
+                    }
+                  }}
                 >
                   Download PDF
                 </a>
@@ -589,7 +685,7 @@ export default function QuotePaperworkPanel({
             {selected && (
               <>
                 <p>{selected.description}</p>
-                {editing && (
+                {editing && selected.paperwork.documentKind === "custom" && (
                   <label className="paperwork-checkbox">
                     <input
                       type="checkbox"

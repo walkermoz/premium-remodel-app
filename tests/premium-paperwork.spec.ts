@@ -51,6 +51,9 @@ cloud(
   async ({ company, page }) => {
     const api = page.request;
     expect(
+      (await api.post("/api/paperwork/ready", { headers, data: {} })).status(),
+    ).toBe(401);
+    expect(
       (
         await api.post("/api/auth", {
           headers,
@@ -58,6 +61,14 @@ cloud(
         })
       ).status(),
     ).toBe(200);
+    expect(
+      (
+        await api.post("/api/paperwork/ready", {
+          headers: { Origin: "https://untrusted.example" },
+          data: {},
+        })
+      ).status(),
+    ).toBe(403);
     const created = await api.post("/api/workspace", {
       headers,
       data: {
@@ -173,6 +184,32 @@ cloud(
     // No other organization can opt into Premium's legal agreement merely by choosing its renderer.
     expect(
       (
+        await api.post("/api/agreement-packets", {
+          headers,
+          data: {
+            templateId: ids[1],
+            deliveryMode: "onsite",
+            signers: [
+              {
+                roleId: "customer",
+                name: "Taylor Customer",
+                email: "taylor@example.com",
+              },
+            ],
+          },
+        })
+      ).status(),
+    ).toBe(409);
+    expect(
+      (
+        await api.post("/api/paperwork/ready", {
+          headers,
+          data: { templateId: ids[0], quoteId: quote.id },
+        })
+      ).status(),
+    ).toBe(403);
+    expect(
+      (
         await api.post("/api/paperwork", {
           headers,
           data: { templateId: ids[0], quoteId: quote.id },
@@ -226,37 +263,63 @@ cloud(
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true);
-    await paperwork
-      .getByRole("button", { name: "Prepare MSA", exact: true })
-      .click();
-    const prepare = page.getByRole("dialog", { name: "Add paperwork" });
-    await expect(prepare.getByLabel("Template")).toHaveValue(ids[0]);
-    await expect(prepare.getByLabel("Exclusions")).toHaveValue(
-      customTerms.exclusions,
-    );
-    await prepare.getByRole("button", { name: "Close", exact: true }).click();
-    await page.setViewportSize({ width: 1280, height: 900 });
-    const msa = await api.post("/api/paperwork", {
-      headers,
-      data: { templateId: ids[0], quoteId: quote.id },
-    });
-    expect(msa.status()).toBe(201);
-    const msaId = (await msa.json()).id;
-    await page.reload();
     await expect(
-      paperwork.getByRole("button", { name: "Prepare MSA", exact: true }),
+      paperwork.getByRole("button", { name: /Prepare/ }),
     ).toHaveCount(0);
-    await expect(
-      paperwork.getByRole("heading", {
+    const msaRow = paperwork.getByRole("article").filter({
+      has: page.getByRole("heading", {
         name: "Master services agreement",
         exact: true,
       }),
-    ).toHaveCount(1);
+    });
+    await msaRow.getByRole("button", { name: "Preview", exact: true }).click();
+    const previewDialog = page.getByRole("dialog", {
+      name: "Master services agreement",
+      exact: true,
+    });
+    await expect(previewDialog.locator("iframe")).toBeVisible();
     await expect(
-      paperwork.getByRole("button", {
-        name: "Prepare quote acceptance",
-        exact: true,
-      }),
+      page.getByRole("dialog", { name: "Add paperwork" }),
+    ).toHaveCount(0);
+    await previewDialog
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const ready = await api.post("/api/paperwork/ready", {
+      headers,
+      data: { templateId: ids[0], quoteId: quote.id },
+    });
+    expect(ready.status()).toBe(200);
+    const msaDocument = await ready.json();
+    const msaId = msaDocument.id;
+    customTerms.siteAccess = "Owner will provide access after 8 AM.";
+    expect(
+      (
+        await api.put(`/api/paperwork/${msaId}`, {
+          headers,
+          data: {
+            revision: msaDocument.revision,
+            values: {
+              ...msaDocument.values,
+              msa_siteaccess: customTerms.siteAccess,
+            },
+            recipients: msaDocument.recipients,
+          },
+        })
+      ).status(),
+    ).toBe(200);
+    // Optional edits stay intact when current quote fields are refreshed.
+    expect(
+      (
+        await api.post("/api/paperwork/ready", {
+          headers,
+          data: { templateId: ids[0], quoteId: quote.id },
+        })
+      ).status(),
+    ).toBe(200);
+    await expect(msaRow).toHaveCount(1);
+    await expect(
+      msaRow.getByText("Ready to sign", { exact: true }),
     ).toBeVisible();
     const stored = await company.admin
       .from("remodel_agreement_packets")
@@ -284,12 +347,11 @@ cloud(
     expect(unsigned).toContain(
       "Contractor signature: Pending electronic signature",
     );
-    const started = await api.post(`/api/paperwork/${msaId}`, {
-      headers,
-      data: { action: "onsite", notify: false },
-    });
-    expect(started.status()).toBe(200);
-    const staffUrl = (await started.json()).url;
+    await msaRow
+      .getByRole("button", { name: "Sign in person", exact: true })
+      .click();
+    await page.waitForURL("**/agreement/**");
+    const staffUrl = page.url();
     const staff = await api.post(
       staffUrl.replace("/agreement/", "/api/agreement-sign/"),
       {
@@ -341,12 +403,21 @@ cloud(
     expect(completed).not.toContain(
       "Contractor signature: Pending electronic signature",
     );
-    const accepted = await api.post("/api/paperwork", {
-      headers,
-      data: { templateId: ids[1], quoteId: quote.id },
-    });
-    expect(accepted.status()).toBe(201);
-    const quoteId = (await accepted.json()).id;
+    const accepted = await Promise.all(
+      [0, 1].map(() =>
+        api.post("/api/paperwork/ready", {
+          headers,
+          data: { templateId: ids[1], quoteId: quote.id },
+        }),
+      ),
+    );
+    for (const response of accepted) expect(response.status()).toBe(200);
+    const quoteId = (await accepted[0].json()).id;
+    expect((await accepted[1].json()).id).toBe(quoteId);
+    const packets = (
+      await (await api.get(`/api/paperwork?quoteId=${quote.id}`)).json()
+    ).documents;
+    expect(packets).toHaveLength(2);
     const quotePdf = await api.get(`/api/paperwork/${quoteId}/document`);
     const before = await pdfText(await quotePdf.body());
     expect(before).toContain("Cabinet installation");
@@ -366,16 +437,59 @@ cloud(
         })
       ).status(),
     ).toBe(200);
-    const frozen = await pdfText(
+    const refreshed = await api.post("/api/paperwork/ready", {
+      headers,
+      data: { templateId: ids[1], quoteId: quote.id },
+    });
+    expect(refreshed.status()).toBe(200);
+    expect((await refreshed.json()).id).toBe(quoteId);
+    const current = await pdfText(
       await (await api.get(`/api/paperwork/${quoteId}/document`)).body(),
     );
-    expect(frozen).toContain("10,000.00");
-    expect(frozen).not.toContain("12,000.00");
+    expect(current).toContain("12,000.00");
+    expect(current).not.toContain("10,000.00");
+    // Already-signed MSA stays frozen while the unsigned quote follows current pricing.
+    const signedMsa = await api.post("/api/paperwork/ready", {
+      headers,
+      data: { templateId: ids[0], quoteId: quote.id },
+    });
+    expect(signedMsa.status()).toBe(200);
+    expect(
+      await pdfText(
+        await (await api.get(`/api/paperwork/${msaId}/document`)).body(),
+      ),
+    ).toContain("10,000.00");
     const share = await api.post(`/api/paperwork/${quoteId}`, {
       headers,
       data: { action: "portal", notify: false },
     });
     expect(share.status()).toBe(200);
+    const latestItem = (
+      await (await api.get("/api/workspace")).json()
+    ).scope.find((row: { id: string }) => row.id === item.id);
+    const changedAgain = await api.patch("/api/workspace", {
+      headers,
+      data: {
+        kind: "scope",
+        id: item.id,
+        updatedAt: latestItem.updatedAt,
+        data: { ...latestItem, estimate: 14000 },
+      },
+    });
+    expect(changedAgain.status()).toBe(200);
+    expect(
+      (
+        await api.post("/api/paperwork/ready", {
+          headers,
+          data: { templateId: ids[1], quoteId: quote.id },
+        })
+      ).status(),
+    ).toBe(200);
+    const frozen = await pdfText(
+      await (await api.get(`/api/paperwork/${quoteId}/document`)).body(),
+    );
+    expect(frozen).toContain("12,000.00");
+    expect(frozen).not.toContain("14,000.00");
     await page.goto((await share.json()).portalUrl);
     await page
       .getByRole("link", { name: "Review & complete", exact: true })
