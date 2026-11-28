@@ -114,7 +114,10 @@ import type { BusinessConfig } from "@/lib/business-config";
 import type { NavigationPage } from "@/lib/business-config-schema";
 import OrganizationSwitcher from "./organization-switcher";
 import PricebookPanel from "./pricebook-panel";
-import { canOpenWorkspaceTab } from "@/lib/workspace-tab-access";
+import {
+  canOpenWorkspaceTab,
+  canEditWorkspaceRecord,
+} from "@/lib/workspace-tab-access";
 import AutomationPanel from "./automation-panel";
 import AnalyticsPanel from "./analytics-panel";
 import { workspaceObjects } from "@/lib/workspace-objects";
@@ -1763,6 +1766,8 @@ export default function WorkspaceApp({
                   onOpen={(id) => navigate("Quotes", id)}
                   onImport={importQuotes}
                   onSaveQuote={(data, quote) => save("quote", data, quote)}
+                  onRefresh={refresh}
+                  canEdit={canEditWorkspaceRecord(config, user.group, "quote")}
                   demo={demo}
                 />
               )}
