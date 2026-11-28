@@ -247,7 +247,7 @@
 .quote-row {
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 42px;
+  grid-template-columns: minmax(0, 1fr) 165px 42px;
   align-items: center;
   gap: 6px;
   background: transparent;
@@ -257,7 +257,7 @@
 }
 .quote-row-open {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 125px 165px;
+  grid-template-columns: minmax(0, 1fr) 125px;
   align-items: center;
   gap: 22px;
   min-width: 0;
@@ -299,6 +299,18 @@
 }
 .quote-row-info svg {
   flex-shrink: 0;
+}
+.quote-row-status select {
+  width: 100%;
+  max-width: 165px;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
 }
 .quote-status {
   align-self: flex-start;
@@ -2446,9 +2458,17 @@
     align-items: flex-end;
   }
   .quote-row-status {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 0 6px 18px 18px;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
+  }
+  .quote-row > .row-junk-action {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 }
 @media (max-width: 600px) {

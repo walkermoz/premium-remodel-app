@@ -170,6 +170,8 @@ export default function QuotesPanel({
   onOpen,
   onImport,
   onSaveQuote,
+  onRefresh,
+  canEdit,
   demo,
 }: {
   workspace: Workspace;
@@ -185,6 +187,8 @@ export default function QuotesPanel({
     quote: Quote,
   ) => Promise<unknown>;
   demo: boolean;
+  canEdit: boolean;
+  onRefresh: () => Promise<void>;
 }) {
   const regional = useRegionalFormat();
   const [filter, setFilter] = useState("All quotes");
@@ -216,6 +220,33 @@ export default function QuotesPanel({
     activeQuotes.filter((quote) => quote.status === "Accepted").length;
   const closeRate =
     sentCount > 0 ? Math.round((wonCount / sentCount) * 1000) / 10 : 0;
+  async function changeStatus(quote: Quote, status: Quote["status"]) {
+    setSavingId(quote.id);
+    setActionError("");
+    try {
+      if (demo) await onSaveQuote({ ...quote, status }, quote);
+      else {
+        const response = await fetch(`/api/quotes/${quote.id}/status`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status, updatedAt: quote.updatedAt }),
+        });
+        const body = await response.json();
+        if (!response.ok)
+          throw Error(body.error || "Could not change quote status.");
+        await onRefresh();
+        if (body.warnings?.length) setActionError(body.warnings.join(" "));
+      }
+    } catch (error) {
+      setActionError(
+        error instanceof Error
+          ? error.message
+          : "Could not change quote status.",
+      );
+    } finally {
+      setSavingId("");
+    }
+  }
   return (
     <>
       <div className="page-heading">
@@ -320,19 +351,40 @@ export default function QuotesPanel({
                     </strong>
                     <span>Scope total</span>
                   </div>
-                  <div className="quote-row-status">
-                    <span
-                      className={`quote-status quote-status-${quote.status.toLowerCase()}`}
-                    >
-                      {quote.status}
-                    </span>
-                    <small>
-                      {quote.status === "Sent" && quote.quoteSentAt
-                        ? `Sent ${regional.date(quote.quoteSentAt)}`
-                        : `Updated ${regional.date(quote.updatedAt)}`}
-                    </small>
-                  </div>
                 </button>
+                <div className="quote-row-status">
+                  <select
+                    aria-label={`Status for ${quote.name}`}
+                    value={quote.status}
+                    disabled={
+                      !canEdit ||
+                      Boolean(savingId) ||
+                      Boolean(quote.quoteAcceptance)
+                    }
+                    title={
+                      quote.quoteAcceptance
+                        ? "Customer-signed quotes keep their accepted status."
+                        : undefined
+                    }
+                    onChange={(event) =>
+                      void changeStatus(
+                        quote,
+                        event.target.value as Quote["status"],
+                      )
+                    }
+                  >
+                    {quoteStatuses.map((status) => (
+                      <option key={status} value={status}>
+                        {status}
+                      </option>
+                    ))}
+                  </select>
+                  <small>
+                    {quote.status === "Sent" && quote.quoteSentAt
+                      ? `Sent ${regional.date(quote.quoteSentAt)}`
+                      : `Updated ${regional.date(quote.updatedAt)}`}
+                  </small>
+                </div>
                 <button
                   type="button"
                   className={`row-junk-action ${isJunk ? "restore" : ""}`}
