@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 import sharp from "sharp";
 import { buildQuotePdf, quotePdfFileName } from "../lib/quote-pdf";
 import { UNGROUPED_SCOPE_PROJECT_ID } from "../lib/scope-projects";
@@ -125,6 +125,72 @@ function scopeItem(index: number): ScopeItem {
     status: "To do",
   };
 }
+
+test("unsigned quote preview identifies signing locations and centers the total vertically", async ({}, testInfo) => {
+  const previewQuote: Quote = {
+    ...quote,
+    name: "Kitchen Remodel",
+    client: "Walker Mosakowski",
+    clientPhone: "",
+    address: "1214 Willowbrook Drive",
+    quoteNumber: "151",
+    revisedDate: "2026-11-29",
+    preparedBy: "Walker Mosakowski",
+    preparedByPhone: "",
+    quoteNotes:
+      "Preliminary quote for review. Final scope and pricing to be confirmed.",
+  };
+  const bytes = await buildQuotePdf(
+    previewQuote,
+    [
+      {
+        ...scopeItem(0),
+        estimate: 100,
+        title: "Kitchen planning allowance",
+        details:
+          "Preliminary allowance for kitchen layout and finish planning. Final scope and pricing to be confirmed.",
+      },
+    ],
+    await readFile(path.join(process.cwd(), "public", "images", "logo.png")),
+    [],
+    premiumBusiness,
+    { showLineItemPrices: false },
+  );
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = getDocument({ data: new Uint8Array(bytes) });
+  const parsed = await task.promise;
+  const items = (await (await parsed.getPage(1)).getTextContent()).items.filter(
+    (
+      item,
+    ): item is typeof item & {
+      str: string;
+      transform: number[];
+      width: number;
+      height: number;
+    } => "str" in item,
+  );
+  for (const hint of [
+    "Signature will appear here",
+    "Printed name will appear here",
+    "Date: Filled automatically when signed",
+  ])
+    expect(items.some((item) => item.str === hint)).toBe(true);
+  const amount = items.find((item) => item.str === "$100.00")!;
+  const label = items.find((item) => item.str === "TOTAL PROJECT INVESTMENT")!;
+  const pdf = await PDFDocument.load(bytes);
+  const font = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const barCenter = 792 - 287 + 33 / 2;
+  for (const item of [amount, label])
+    expect(
+      item.transform[5] +
+        font.heightAtSize(item.height, { descender: false }) / 2,
+    ).toBeCloseTo(barCenter, 2);
+  expect(amount.transform[4] + amount.width).toBeCloseTo(558, 2);
+  expect(parsed.numPages).toBe(1);
+  await task.destroy();
+  const { writeFile } = await import("node:fs/promises");
+  await writeFile(testInfo.outputPath("quote-preview.pdf"), bytes);
+});
 
 test("quote PDF is a valid letter document with stable metadata and filename", async () => {
   const logo = await readFile(

@@ -308,6 +308,39 @@ export function drawQuotePdfAcceptance(
   );
 }
 
+function drawUnsignedQuotePdfAcceptance(
+  page: PDFPage,
+  cursor: number,
+  regular: PDFFont,
+) {
+  drawTop(page, "Signature", LEFT, cursor, regular, 8);
+  drawTop(page, "Print name", 280, cursor, regular, 8);
+  for (const [x, width, hint] of [
+    [LEFT, 210, "Signature will appear here"],
+    [280, RIGHT - 280, "Printed name will appear here"],
+  ] as const) {
+    page.drawRectangle({
+      x: x + 0.5,
+      y: PAGE_HEIGHT - cursor - 55,
+      width: width - 1,
+      height: 40,
+      color: colors.pale,
+      borderColor: colors.line,
+      borderWidth: 0.5,
+    });
+    drawTop(page, hint, x + 8, cursor + 30, regular, 8, colors.muted);
+  }
+  drawTop(
+    page,
+    "Date: Filled automatically when signed",
+    LEFT,
+    cursor + 58,
+    regular,
+    8,
+    colors.muted,
+  );
+}
+
 export async function buildQuotePdf(
   quote: Quote,
   scope: ScopeItem[],
@@ -427,8 +460,25 @@ export async function buildQuotePdf(
     height: 33,
     color: colors.blue,
   });
-  drawTop(page, "TOTAL PROJECT INVESTMENT", 54, 267, bold, 9.5, colors.white);
-  drawRight(page, money(total, business), 558, 263, bold, 17, colors.white);
+  const totalTextY = (size: number) =>
+    PAGE_HEIGHT -
+    287 +
+    (33 - bold.heightAtSize(size, { descender: false })) / 2;
+  page.drawText("TOTAL PROJECT INVESTMENT", {
+    x: 54,
+    y: totalTextY(9.5),
+    font: bold,
+    size: 9.5,
+    color: colors.white,
+  });
+  const totalText = money(total, business);
+  page.drawText(totalText, {
+    x: 558 - bold.widthOfTextAtSize(totalText, 17),
+    y: totalTextY(17),
+    font: bold,
+    size: 17,
+    color: colors.white,
+  });
 
   let tableTop = 301;
   drawTableHeader(page, bold, tableTop, showLineItemPrices);
@@ -578,23 +628,7 @@ export async function buildQuotePdf(
       business.regional,
     );
   } else {
-    drawTop(
-      page,
-      "Signature: __________________________",
-      LEFT,
-      cursor,
-      regular,
-      8,
-    );
-    drawTop(
-      page,
-      "Print name: ______________________",
-      280,
-      cursor,
-      regular,
-      8,
-    );
-    drawTop(page, "Date: _______________", LEFT, cursor + 19, regular, 8);
+    drawUnsignedQuotePdfAcceptance(page, cursor, regular);
   }
 
   for (let index = 0; index < photos.length; index++) {
