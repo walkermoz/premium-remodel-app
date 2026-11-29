@@ -191,19 +191,25 @@ export default function QuotesPanel({
   onRefresh: () => Promise<void>;
 }) {
   const regional = useRegionalFormat();
-  const [filter, setFilter] = useState("All quotes");
+  const [filter, setFilter] = useState("Active");
   const [importOpen, setImportOpen] = useState(false);
   const [savingId, setSavingId] = useState("");
   const [actionError, setActionError] = useState("");
   const quotes = workspace.quotes || [];
   const activeQuotes = quotes.filter((quote) => !quote.junkedAt);
+  const currentQuotes = activeQuotes.filter((quote) =>
+    ["Draft", "Sent", "Accepted"].includes(quote.status),
+  );
   const visible = quotes
     .filter(
       (quote) =>
         (filter === "Junk"
           ? Boolean(quote.junkedAt)
           : !quote.junkedAt &&
-            (filter === "All quotes" || quote.status === filter)) &&
+            (filter === "All quotes" ||
+              (filter === "Active"
+                ? ["Draft", "Sent", "Accepted"].includes(quote.status)
+                : quote.status === filter))) &&
         `${quote.name} ${quote.client} ${quote.address} ${quote.clientEmail || ""} ${quote.clientPhone || ""}`
           .toLowerCase()
           .includes(search.trim().toLowerCase()),
@@ -307,7 +313,7 @@ export default function QuotesPanel({
         </article>
       </div>
       <div className="filter-tabs quote-filters" aria-label="Filter quotes">
-        {["All quotes", ...quoteStatuses, "Junk"].map((status) => (
+        {["Active", "All quotes", ...quoteStatuses, "Junk"].map((status) => (
           <button
             key={status}
             className={status === filter ? "active" : ""}
@@ -316,12 +322,14 @@ export default function QuotesPanel({
           >
             {status}
             <span>
-              {status === "All quotes"
-                ? activeQuotes.length
-                : status === "Junk"
-                  ? quotes.filter((quote) => Boolean(quote.junkedAt)).length
-                  : activeQuotes.filter((quote) => quote.status === status)
-                      .length}
+              {status === "Active"
+                ? currentQuotes.length
+                : status === "All quotes"
+                  ? activeQuotes.length
+                  : status === "Junk"
+                    ? quotes.filter((quote) => Boolean(quote.junkedAt)).length
+                    : activeQuotes.filter((quote) => quote.status === status)
+                        .length}
             </span>
           </button>
         ))}

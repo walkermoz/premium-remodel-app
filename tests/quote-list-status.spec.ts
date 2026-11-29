@@ -1,7 +1,68 @@
 import { test, expect, password } from "./supabase-fixture";
+import { demoWorkspace } from "@/lib/demo";
 const cloud = process.env.RUN_SUPABASE_TESTS === "1" ? test : test.skip;
 const headers = { Origin: "http://localhost:3100" };
 test.use({ channel: "chromium" });
+
+test("quotes default to Active with Draft, Sent and Accepted only", async ({
+  page,
+}) => {
+  await page.goto("/demo?view=Quotes");
+  await expect(page.getByRole("heading", { name: "Quotes." })).toBeVisible();
+  await page.evaluate((stored) => {
+    const now = new Date().toISOString();
+    stored.quotes = (
+      ["Draft", "Sent", "Accepted", "Declined", "Expired", "Junk"] as const
+    ).map((status) => ({
+      id: crypto.randomUUID(),
+      name: `${status} kitchen`,
+      client: "Sample Customer",
+      address: "1 Sample Lane",
+      category: "Kitchen",
+      description: "Cabinet work",
+      status: status === "Junk" ? "Draft" : status,
+      startDate: "",
+      endDate: "",
+      cover: "",
+      createdAt: now,
+      updatedAt: now,
+      ...(status === "Junk" ? { junkedAt: now } : {}),
+    }));
+    localStorage.setItem("premium-remodel-sample-v1", JSON.stringify(stored));
+  }, demoWorkspace());
+  await page.reload();
+  const filters = page.locator(".quote-filters");
+  const active = filters.getByRole("button", { name: /^Active 3$/ });
+  await expect(active).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".quote-row")).toHaveCount(3);
+  for (const status of ["Draft", "Sent", "Accepted"])
+    await expect(
+      page.getByRole("combobox", { name: `Status for ${status} kitchen` }),
+    ).toHaveValue(status);
+  await filters.getByRole("button", { name: /^All quotes 5$/ }).click();
+  await expect(page.locator(".quote-row")).toHaveCount(5);
+  await filters.getByRole("button", { name: /^Junk 1$/ }).click();
+  await expect(page.locator(".quote-row")).toHaveCount(1);
+  await expect(page.locator(".quote-row")).toContainText("Junk kitchen");
+  await active.click();
+  await page
+    .getByRole("combobox", { name: "Status for Sent kitchen" })
+    .selectOption("Declined");
+  await expect(page.locator(".quote-row")).toHaveCount(2);
+  await expect(
+    filters.getByRole("button", { name: /^Active 2$/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.reload();
+  await expect(
+    filters.getByRole("button", { name: /^Active 2$/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
 
 test("signed quote status is protected and fits the mobile list", async ({
   page,
