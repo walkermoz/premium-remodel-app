@@ -504,6 +504,20 @@ export default function QuotePaperworkPanel({
                 <span className="paperwork-status is-draft">Unsent</span>
               </div>
               <div className="paperwork-actions">
+                {template.paperwork.documentKind === "premium_msa" && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => {
+                      setEditing(null);
+                      setReplacing(null);
+                      choose(template.id);
+                      setAdding(true);
+                    }}
+                  >
+                    Edit details
+                  </button>
+                )}
                 <button
                   type="button"
                   className="button secondary"
@@ -530,20 +544,6 @@ export default function QuotePaperworkPanel({
                     onClick={() => void readyAction(template.id, "portal")}
                   >
                     <Send size={15} /> Send to portal
-                  </button>
-                )}
-                {template.paperwork.documentKind === "premium_msa" && (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    onClick={() => {
-                      setEditing(null);
-                      setReplacing(null);
-                      choose(template.id);
-                      setAdding(true);
-                    }}
-                  >
-                    Edit details
                   </button>
                 )}
               </div>
