@@ -145,6 +145,13 @@
   justify-content: space-between;
   gap: 15px;
   margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.paperwork-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
 }
 .paperwork-dialog h2 {
   margin: 0;

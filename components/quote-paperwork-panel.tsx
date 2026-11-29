@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Plus, Send, Tablet, X } from "lucide-react";
+import { Download, FileText, Plus, Send, Tablet, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -50,11 +50,13 @@ function PaperworkDialog({
   onClose,
   children,
   dismissOnBackdrop = false,
+  downloadHref,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
   dismissOnBackdrop?: boolean;
+  downloadHref?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const pointerStartedOutside = useRef(false);
@@ -106,9 +108,16 @@ function PaperworkDialog({
     >
       <header>
         <h2>{title}</h2>
-        <button type="button" className="button secondary" onClick={close}>
-          <X size={16} /> Close
-        </button>
+        <div className="paperwork-dialog-actions">
+          {downloadHref && (
+            <a className="button secondary" href={downloadHref}>
+              <Download size={16} /> Download PDF
+            </a>
+          )}
+          <button type="button" className="button secondary" onClick={close}>
+            <X size={16} /> Close
+          </button>
+        </div>
       </header>
       {children}
     </dialog>
@@ -948,15 +957,13 @@ export default function QuotePaperworkPanel({
           title={preview.title}
           onClose={() => setPreview(null)}
           dismissOnBackdrop
+          downloadHref={`/api/paperwork/${preview.id}/document?download=1`}
         >
           <iframe
             title={`${preview.title} preview`}
             src={`/api/paperwork/${preview.id}/document`}
             className="paperwork-preview"
           />
-          <a href={`/api/paperwork/${preview.id}/document?download=1`}>
-            Download PDF
-          </a>
         </PaperworkDialog>
       )}
       {delivery && (
