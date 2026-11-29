@@ -18,8 +18,7 @@ const W = 612,
   R = 564,
   TOP = 48,
   BOTTOM = 56;
-const navy = rgb(0.07, 0.17, 0.24),
-  blue = rgb(0.15, 0.43, 0.69),
+const black = rgb(0, 0, 0),
   gray = rgb(0.36, 0.43, 0.48);
 const money = (value: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
@@ -89,7 +88,7 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
           y,
           font,
           size,
-          color: opts.heading ? blue : navy,
+          color: black,
         });
       y -= leading;
     }
@@ -108,7 +107,7 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
         y: top - 35,
         font: regular,
         size: 20,
-        color: navy,
+        color: black,
       });
     else
       for (const stroke of entry.signatureStrokes)
@@ -119,7 +118,7 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
             start: { x: L + x1 * 240, y: top - y1 * 56 },
             end: { x: L + x2 * 240, y: top - y2 * 56 },
             thickness: 1.5,
-            color: navy,
+            color: black,
           });
         }
     y -= 64;
@@ -255,7 +254,7 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
     });
     sheet.drawText(
       `Premium Remodel  |  Master Services Agreement  |  Page ${index + 1} of ${pdf.getPageCount()}`,
-      { x: L, y: 28, font: regular, size: 8, color: gray },
+      { x: L, y: 28, font: regular, size: 8, color: black },
     );
   });
   return pdf.save();

@@ -513,6 +513,11 @@ export async function renderAgreementPacketDocument(session: {
   signers: SignerRow[];
 }) {
   const snapshot = session.packet.template_snapshot;
+  const isMsaDocument =
+    (
+      session.packet.data_snapshot.builtinDocument as
+        { kind?: string } | undefined
+    )?.kind === "premium_msa";
   const definition = agreementTemplateDefinitionSchema.parse({
     content: snapshot.content,
     fields: snapshot.fields,
@@ -666,7 +671,7 @@ export async function renderAgreementPacketDocument(session: {
                 y: y - stroke[index][1] * 44,
               },
               thickness: 1.2,
-              color: rgb(0.05, 0.13, 0.2),
+              color: isMsaDocument ? rgb(0, 0, 0) : rgb(0.05, 0.13, 0.2),
             });
         y -= 54;
       }
@@ -714,7 +719,7 @@ export async function renderAgreementPacketDocument(session: {
               y: bottom + (1 - stroke[index][1]) * boxHeight,
             },
             thickness: 1.2,
-            color: rgb(0.05, 0.13, 0.2),
+            color: isMsaDocument ? rgb(0, 0, 0) : rgb(0.05, 0.13, 0.2),
           });
       continue;
     }
@@ -735,7 +740,7 @@ export async function renderAgreementPacketDocument(session: {
         size: Math.max(6, Math.min(11, boxHeight * 0.55)),
         font: fieldFont,
         maxWidth: Math.max(10, boxWidth - 4),
-        color: rgb(0.05, 0.13, 0.2),
+        color: isMsaDocument ? rgb(0, 0, 0) : rgb(0.05, 0.13, 0.2),
       });
   }
 
@@ -754,7 +759,7 @@ export async function renderAgreementPacketDocument(session: {
         y: 730,
         size: 18,
         font: bold,
-        color: rgb(0.08, 0.18, 0.25),
+        color: isMsaDocument ? rgb(0, 0, 0) : rgb(0.08, 0.18, 0.25),
       },
     );
     audit.drawText(`Agreement packet: ${session.packet.id}`, {
