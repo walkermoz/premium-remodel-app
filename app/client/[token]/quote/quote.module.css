@@ -3181,7 +3181,24 @@
 .portalPaperwork article p {
   margin: 0;
 }
+.paperworkActions {
+  justify-content: flex-end;
+  max-width: 100%;
+}
+.portalPaperwork article > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.paperworkPrimary {
+  color: #fff;
+  background: #3985ba;
+  border-color: #3985ba;
+}
 @media (max-width: 640px) {
+  .paperworkActions {
+    width: 100%;
+    justify-content: flex-start;
+  }
   .portalPaperwork article {
     align-items: flex-start;
     flex-direction: column;

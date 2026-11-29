@@ -117,7 +117,7 @@ cloud(
       name: "Master Services Agreement signing status",
     });
     await expect(
-      quoteCard.getByRole("button", { name: "Sign quote on this device" }),
+      quoteCard.getByRole("button", { name: "Sign in person" }),
     ).toBeEnabled();
     const opened = page.waitForResponse((r) =>
       r.url().endsWith(`/api/quotes/${quote.id}/onsite-signing`),
@@ -128,9 +128,7 @@ cloud(
         new URL(r.url()).pathname.endsWith("/pdf") &&
         new URL(r.url()).searchParams.get("view") === "1",
     );
-    await quoteCard
-      .getByRole("button", { name: "Sign quote on this device" })
-      .click();
+    await quoteCard.getByRole("button", { name: "Sign in person" }).click();
     const session = await (await opened).json();
     expect(session.quoteUpdatedAt).toBeTruthy();
     const review = await reviewedPdf;
@@ -163,9 +161,7 @@ cloud(
     const openedMsa = page.waitForResponse((r) =>
       r.url().endsWith(`/api/quotes/${quote.id}/onsite-signing`),
     );
-    await msaCard
-      .getByRole("button", { name: "Sign agreement on this device" })
-      .click();
+    await msaCard.getByRole("button", { name: "Sign in person" }).click();
     const msaSession = await (await openedMsa).json();
     const linkId = (url: string) =>
       new URL(url).pathname.split("/")[2].split(".")[0];

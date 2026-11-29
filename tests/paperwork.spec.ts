@@ -576,7 +576,13 @@ cloud(
     await expect(
       page.getByRole("heading", { name: "Your paperwork" }),
     ).toBeVisible();
-    await page.getByRole("link", { name: "Review & complete" }).click();
+    await expect(page.locator("[data-paperwork-action]")).toHaveText([
+      "Preview",
+      "Complete form",
+    ]);
+    await page
+      .getByRole("link", { name: "Complete form", exact: true })
+      .click();
     await expect(page.getByRole("button", { name: "Type name" })).toHaveCount(
       0,
     );

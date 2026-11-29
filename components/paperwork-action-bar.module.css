@@ -1,0 +1,19 @@
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.actions > a,
+.actions > button {
+  min-height: 42px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+@media (max-width: 640px) {
+  .actions > a,
+  .actions > button {
+    min-height: 44px;
+  }
+}

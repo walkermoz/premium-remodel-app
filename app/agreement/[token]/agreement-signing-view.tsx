@@ -8,6 +8,9 @@ import type { readAgreementSigningSession } from "@/lib/agreement-packets";
 import { ThemeToggle } from "@/components/theme-controls";
 import { embeddedPaperworkFields } from "@/lib/paperwork-document-variables";
 import AgreementSigningForm from "./agreement-signing-form";
+import PaperworkActionBar from "@/components/paperwork-action-bar";
+import { paperworkActions } from "@/lib/paperwork-actions";
+import { paperworkConfigurationSchema } from "@/lib/paperwork-schema";
 import styles from "./page.module.css";
 
 export default function AgreementSigningView({
@@ -49,6 +52,10 @@ export default function AgreementSigningView({
   );
   const complete =
     session.status === "completed" || session.signer.status === "signed";
+  const completion = session.requiresSignature
+    ? "signature"
+    : paperworkConfigurationSchema.parse(session.template.paperwork || {})
+        .completion;
   const signerIndex = Math.max(
     0,
     session.signers.findIndex(
@@ -75,12 +82,14 @@ export default function AgreementSigningView({
             : "Your part is complete. Waiting for another recipient."}
         </p>
         {session.status === "completed" && (
-          <a
-            className={`button primary ${styles.download}`}
-            href={`/api/agreement-sign/${encodeURIComponent(token)}/document?download=1`}
-          >
-            Download completed document
-          </a>
+          <PaperworkActionBar
+            actions={paperworkActions(["download"])}
+            bindings={{
+              download: {
+                href: `/api/agreement-sign/${encodeURIComponent(token)}/document?download=1`,
+              },
+            }}
+          />
         )}
       </section>
       {session.status === "completed" &&
@@ -213,12 +222,11 @@ export default function AgreementSigningView({
             <h1>{template.name}</h1>
             {template.description && <p>{template.description}</p>}
             {!onsite && !complete && !session.blocked && (
-              <a
-                className={`button primary ${styles.nextRequired}`}
-                href="#required-signing"
-              >
-                Complete this document
-              </a>
+              <PaperworkActionBar
+                className={styles.nextRequired}
+                actions={paperworkActions(["complete"], completion)}
+                bindings={{ complete: { href: "#required-signing" } }}
+              />
             )}
           </div>
           {template.sourceType === "uploaded_pdf" ||

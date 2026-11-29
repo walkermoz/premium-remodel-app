@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Tablet } from "lucide-react";
 import CustomerAcceptance from "@/app/client/[token]/quote/customer-acceptance";
 import type { SigningDocumentView } from "@/lib/document-signing";
 import type { Quote } from "@/lib/types";
 import { useRegionalFormat } from "./regional-format-context";
 import DocumentSigningPanel from "./document-signing-panel";
+import PaperworkActionBar from "./paperwork-action-bar";
+import { paperworkActions } from "@/lib/paperwork-actions";
 
 export default function QuoteSigningPanel({
   quote,
@@ -88,42 +89,29 @@ export default function QuoteSigningPanel({
       compact={compact}
       onEditData={onEditData}
       actions={
-        !complete && (!compact || companyReady) ? (
-          <button
-            type="button"
-            className={compact ? "button secondary" : "button primary"}
-            disabled={busy || !companyReady || demo}
-            onClick={() => void openSigning()}
-          >
-            <Tablet size={15} aria-hidden="true" />
-            {busy
-              ? "Opening…"
-              : session
-                ? "Close quote signing"
-                : "Sign quote on this device"}
-          </button>
-        ) : undefined
-      }
-      secondaryActions={
-        <>
-          {onPreview ? (
-            <button
-              type="button"
-              className="button secondary"
-              disabled={demo}
-              onClick={onPreview}
-            >
-              Preview quote
-            </button>
-          ) : (
-            <a href={pdfUrl} target="_blank" rel="noopener noreferrer">
-              Preview document
-            </a>
-          )}
-          <a href={`/api/quotes/${encodeURIComponent(quote.id)}/pdf`} download>
-            {complete ? "Download signed PDF" : "Download PDF"}
-          </a>
-        </>
+        <PaperworkActionBar
+          actions={paperworkActions([
+            "preview",
+            "download",
+            ...(!complete && (!compact || companyReady)
+              ? [session ? ("close" as const) : ("onsite" as const)]
+              : []),
+          ])}
+          bindings={{
+            preview: onPreview
+              ? { onClick: onPreview, disabled: demo }
+              : { href: pdfUrl, target: "_blank" },
+            onsite: {
+              onClick: () => void openSigning(),
+              disabled: busy || !companyReady || demo,
+            },
+            close: { onClick: () => void openSigning(), disabled: busy },
+            download: {
+              href: `/api/quotes/${encodeURIComponent(quote.id)}/pdf`,
+              download: true,
+            },
+          }}
+        />
       }
     >
       {!compact && !complete && !companyReady && (

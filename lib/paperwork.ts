@@ -1093,6 +1093,9 @@ export async function portalPaperwork(token: string) {
         documentKind: String(
           row.template_snapshot.paperwork?.documentKind || "custom",
         ),
+        completion: paperworkConfigurationSchema.parse(
+          row.template_snapshot.paperwork || {},
+        ).completion,
       },
     });
   }
@@ -1170,6 +1173,9 @@ export async function assignedPaperwork(user: WorkspaceUser) {
       title: String(result.data.template_snapshot.name),
       quoteName: String(result.data.data_snapshot.quote?.name || ""),
       quoteId: result.data.quote_id,
+      completion: paperworkConfigurationSchema.parse(
+        result.data.template_snapshot.paperwork || {},
+      ).completion,
     });
   }
   return output;

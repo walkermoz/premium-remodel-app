@@ -152,7 +152,7 @@ test("generic agreement signing has an organization-branded public UI", () => {
   expect(page).toContain("session.business.logoUrl");
   expect(page).not.toContain('aria-label="Signing order"');
   expect(page).toContain("/document");
-  expect(page).toContain("Download completed document");
+  expect(page).toContain('paperworkActions(["download"])');
   expect(page).toContain("Staff workspace hidden");
   expect(form).toContain("SignatureField");
   expect(form).toContain("signatureMethod");
@@ -195,7 +195,7 @@ test("on-device signing keeps Premium's quote and MSA in protected handoff mode"
   expect(quotePanel).toContain("Sign on this device");
   expect(quotePanel).toContain("Send customer packet");
   expect(signingModel).toContain("Company signature required");
-  expect(msaPanel).toContain("Sign MSA on this device");
+  expect(msaPanel).toContain("PaperworkActionBar");
   expect(msaPanel).toContain("On-device MSA signing");
   expect(msaPanel).toContain("/onsite-signing");
   expect(msaPanel).toContain("/prepare");

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, FileText, Plus, Send, Tablet, X } from "lucide-react";
+import { FileText, Plus } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -11,6 +11,12 @@ import type { PaperworkConfiguration } from "@/lib/paperwork-schema";
 import type { Quote, User } from "@/lib/types";
 import { groupPaperworkVersions } from "@/lib/paperwork-version-history";
 import { paperworkStatusLabel } from "@/lib/paperwork-status";
+import {
+  paperworkActions,
+  staffPaperworkActions,
+  staffPaperworkManagementActions,
+} from "@/lib/paperwork-actions";
+import PaperworkActionBar from "./paperwork-action-bar";
 
 type Template = {
   id: string;
@@ -108,16 +114,16 @@ function PaperworkDialog({
     >
       <header>
         <h2>{title}</h2>
-        <div className="paperwork-dialog-actions">
-          {downloadHref && (
-            <a className="button secondary" href={downloadHref}>
-              <Download size={16} /> Download PDF
-            </a>
+        <PaperworkActionBar
+          className="paperwork-dialog-actions"
+          actions={paperworkActions(
+            downloadHref ? ["download", "close"] : ["close"],
           )}
-          <button type="button" className="button secondary" onClick={close}>
-            <X size={16} /> Close
-          </button>
-        </div>
+          bindings={{
+            download: { href: downloadHref },
+            close: { onClick: close },
+          }}
+        />
       </header>
       {children}
     </dialog>
@@ -503,50 +509,34 @@ export default function QuotePaperworkPanel({
                 </div>
                 <span className="paperwork-status is-draft">Unsent</span>
               </div>
-              <div className="paperwork-actions">
-                {template.paperwork.documentKind === "premium_msa" && (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    onClick={() => {
+              <PaperworkActionBar
+                className="paperwork-actions"
+                disabled={Boolean(busy)}
+                actions={staffPaperworkActions({
+                  status: "draft",
+                  configuration: template.paperwork,
+                  canEdit: template.paperwork.documentKind === "premium_msa",
+                })}
+                bindings={{
+                  edit: {
+                    onClick: () => {
                       setEditing(null);
                       setReplacing(null);
                       choose(template.id);
                       setAdding(true);
-                    }}
-                  >
-                    Edit details
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="button secondary"
-                  disabled={Boolean(busy)}
-                  onClick={() => void readyAction(template.id, "preview")}
-                >
-                  Preview
-                </button>
-                {template.paperwork.inPerson && (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={Boolean(busy)}
-                    onClick={() => void readyAction(template.id, "onsite")}
-                  >
-                    <Tablet size={15} /> Sign in person
-                  </button>
-                )}
-                {template.paperwork.portal && (
-                  <button
-                    type="button"
-                    className="button primary"
-                    disabled={Boolean(busy)}
-                    onClick={() => void readyAction(template.id, "portal")}
-                  >
-                    <Send size={15} /> Send to portal
-                  </button>
-                )}
-              </div>
+                    },
+                  },
+                  preview: {
+                    onClick: () => void readyAction(template.id, "preview"),
+                  },
+                  onsite: {
+                    onClick: () => void readyAction(template.id, "onsite"),
+                  },
+                  portal: {
+                    onClick: () => void readyAction(template.id, "portal"),
+                  },
+                }}
+              />
             </article>
           ))}
           {versions.current.map((document) => (
@@ -574,91 +564,42 @@ export default function QuotePaperworkPanel({
                   {paperworkStatusLabel(document)}
                 </span>
               </div>
-              <div className="paperwork-actions">
-                {document.status === "draft" && (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    onClick={() => {
+              <PaperworkActionBar
+                className="paperwork-actions"
+                disabled={Boolean(busy)}
+                actions={staffPaperworkActions(document)}
+                bindings={{
+                  edit: {
+                    onClick: () => {
                       setEditing(document);
                       setRefreshFromQuote(false);
                       setValues(document.values);
                       setRecipients(document.recipients);
                       setAdding(true);
                       setError("");
-                    }}
-                  >
-                    {document.configuration.documentKind !== "custom"
-                      ? "Edit details"
-                      : "Edit draft"}
-                  </button>
-                )}
-                <button
-                  className="button secondary"
-                  disabled={Boolean(busy)}
-                  onClick={() =>
-                    document.configuration.documentKind !== "custom" &&
-                    document.status === "draft"
-                      ? void readyAction(document.templateId, "preview")
-                      : setPreview(document)
-                  }
-                >
-                  Preview
-                </button>
-                {!["completed", "void"].includes(document.status) && (
-                  <>
-                    {document.configuration.inPerson && (
-                      <button
-                        className="button secondary"
-                        disabled={Boolean(busy)}
-                        onClick={() => void act(document, "onsite")}
-                      >
-                        <Tablet size={15} />
-                        {document.configuration.completion === "signature"
-                          ? "Sign in person"
-                          : document.configuration.completion === "form"
-                            ? "Complete form"
-                            : "Review document"}
-                      </button>
-                    )}
-                    {document.configuration.portal &&
-                      document.configuration.audience === "customer" && (
-                        <button
-                          className="button primary"
-                          disabled={Boolean(busy)}
-                          onClick={() => {
-                            setDelivery(document);
-                            setNotify(
-                              needsCompanySignature(document) &&
-                                document.configuration.email,
-                            );
-                          }}
-                        >
-                          <Send size={15} />
-                          Send to portal
-                        </button>
-                      )}
-                  </>
-                )}
-              </div>
+                    },
+                  },
+                  preview: {
+                    onClick: () =>
+                      document.configuration.documentKind !== "custom" &&
+                      document.status === "draft"
+                        ? void readyAction(document.templateId, "preview")
+                        : setPreview(document),
+                  },
+                  onsite: { onClick: () => void act(document, "onsite") },
+                  portal: {
+                    onClick: () => {
+                      setDelivery(document);
+                      setNotify(
+                        needsCompanySignature(document) &&
+                          document.configuration.email,
+                      );
+                    },
+                  },
+                }}
+              />
               <details>
                 <summary>Details & history</summary>
-                {document.status !== "draft" &&
-                  templates.some((t) => t.id === document.templateId) && (
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() => {
-                        choose(document.templateId);
-                        setValues(document.values);
-                        setEditing(null);
-                        setReplacing(document);
-                        setAdding(true);
-                      }}
-                    >
-                      Prepare revised copy
-                    </button>
-                  )}
                 <p>
                   {document.configuration.audience === "staff"
                     ? "Staff only"
@@ -675,23 +616,34 @@ export default function QuotePaperworkPanel({
                     .map((r) => `${r.name}${r.email ? ` (${r.email})` : ""}`)
                     .join(" · ")}
                 </p>
-                {!["completed", "void"].includes(document.status) && (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={Boolean(busy)}
-                    onClick={() => {
-                      if (
-                        window.confirm(
-                          "Void this paperwork? Existing completion links will stop working; its history will remain.",
+                <PaperworkActionBar
+                  disabled={Boolean(busy)}
+                  actions={staffPaperworkManagementActions(
+                    document.status,
+                    templates.some((t) => t.id === document.templateId),
+                  )}
+                  bindings={{
+                    revise: {
+                      onClick: () => {
+                        choose(document.templateId);
+                        setValues(document.values);
+                        setEditing(null);
+                        setReplacing(document);
+                        setAdding(true);
+                      },
+                    },
+                    void: {
+                      onClick: () => {
+                        if (
+                          window.confirm(
+                            "Void this paperwork? Existing completion links will stop working; its history will remain.",
+                          )
                         )
-                      )
-                        void act(document, "void");
-                    }}
-                  >
-                    Void paperwork
-                  </button>
-                )}
+                          void act(document, "void");
+                      },
+                    },
+                  }}
+                />
               </details>
             </article>
           ))}
@@ -711,21 +663,19 @@ export default function QuotePaperworkPanel({
                       <p>Previous version · {paperworkStatusLabel(document)}</p>
                     </div>
                   </div>
-                  <div className="paperwork-actions">
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() => setPreview(document)}
-                    >
-                      Preview previous version
-                    </button>
-                    <a
-                      className="paperwork-download"
-                      href={`/api/paperwork/${document.id}/document?download=1`}
-                    >
-                      Download PDF
-                    </a>
-                  </div>
+                  <PaperworkActionBar
+                    className="paperwork-actions"
+                    actions={staffPaperworkActions({
+                      ...document,
+                      history: true,
+                    })}
+                    bindings={{
+                      preview: { onClick: () => setPreview(document) },
+                      download: {
+                        href: `/api/paperwork/${document.id}/document?download=1`,
+                      },
+                    }}
+                  />
                 </article>
               ))}
             </details>
