@@ -47,20 +47,43 @@ export const defaultMsaDepositCollection =
 export const msaCancellationAddress =
   "Premium Living Home Improvement LLC d/b/a Premium Remodel, 309 Amiable Loop, Cary, North Carolina 27519";
 
+function quotedAllowancesNeedReview(text: string) {
+  if (!/\ballowances?\b/i.test(text)) return false;
+  // Keep an item's title and description together so a planning title cannot
+  // hide material allowances described elsewhere in that same scope item.
+  if (
+    /\b(materials?|tiles?|cabinets?|cabinetry|countertops?|flooring|fixtures?|appliances?|hardware|lumber|windows?|doors?|lighting|lights?|sinks?|faucets?|vanit(?:y|ies)|toilets?|showers?|tubs?|paint)\b/i.test(
+      text,
+    )
+  )
+    return true;
+  return text.split(/[\n;.!?]+/).some((clause) => {
+    if (!/\ballowances?\b/i.test(clause)) return false;
+    // Only exempt clearly described planning services. Keep material-related
+    // or ambiguous allowances under review, including mixed service/material clauses.
+    const remaining = clause.replace(
+      /\b(?:planning|design|layout|consultation)\s+allowances?\b|\ballowances?\s+for\s+(?:(?:kitchen|bathroom)\s+)?(?:planning|design|layout|consultation)\b/gi,
+      "",
+    );
+    return /\ballowances?\b/i.test(remaining);
+  });
+}
+
 export function defaultMsaContractTerms(
   project: Project | Quote,
   scope: AcceptedScopeItem[],
 ): MsaContractTerms {
-  const quoteText = [
+  const quoteTextBlocks = [
     project.description,
     (project as Project & { quoteNotes?: string }).quoteNotes || "",
-    ...scope.flatMap((item) => [item.title, item.details]),
-  ].join("\n");
+    ...scope.map((item) => `${item.title}\n${item.details}`),
+  ];
+  const quoteText = quoteTextBlocks.join("\n");
   return {
     exclusions: /\b(exclusions?|excluded|not included)\b/i.test(quoteText)
       ? "Review exclusions stated in the accepted quote; no additional exclusions are added by default."
       : defaultMsaExclusions,
-    allowances: /\ballowances?\b/i.test(quoteText)
+    allowances: quoteTextBlocks.some(quotedAllowancesNeedReview)
       ? "Review the allowance amounts and selection terms stated in the accepted quote."
       : defaultMsaAllowances,
     retainage: defaultMsaRetainage,
