@@ -2693,7 +2693,6 @@ export function QuoteDetail({
                 user.group === "owner" ||
                 config.rolePermissions[user.group].includes("agreements.manage")
               }
-              canSignInPerson={canMarkInPerson}
               onRefresh={onSent}
             />
           )}

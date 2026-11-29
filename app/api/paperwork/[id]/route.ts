@@ -48,8 +48,8 @@ export async function POST(
         notify: z.boolean().default(false),
       })
       .parse(await request.json());
-    if (input.action === "onsite")
-      await requireOrganizationCapability(user, "agreements.mark_in_person");
+    // On-device collection uses actual signer consent and ink, like generic
+    // agreement packets. It does not manually mark a signature as completed.
     if (input.action === "void") {
       const record = await paperworkRecord(user.organizationId, id);
       if (record.packet.status === "completed")

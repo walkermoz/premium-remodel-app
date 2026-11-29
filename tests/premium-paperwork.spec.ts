@@ -229,6 +229,50 @@ cloud(
         signer_roles: [],
       });
     expect(marker.error).toBeNull();
+    const operator = await company.admin.auth.admin.createUser({
+      email: company.memberEmail,
+      password,
+      email_confirm: true,
+    });
+    expect(operator.error).toBeNull();
+    expect(
+      (
+        await company.admin.from("profiles").insert({
+          organization_id: company.organizationId,
+          auth_user_id: operator.data.user!.id,
+          full_name: "Workspace Admin",
+          email: company.memberEmail,
+          role: "admin",
+          active: true,
+        })
+      ).error,
+    ).toBeNull();
+    expect(
+      (
+        await company.admin.from("remodel_business_config").upsert(
+          {
+            organization_id: company.organizationId,
+            role_permissions: {
+              owner: [],
+              admin: ["agreements.manage"],
+              office: [],
+              field: [],
+              crew: [],
+              doorknocker: [],
+            },
+          },
+          { onConflict: "organization_id" },
+        )
+      ).error,
+    ).toBeNull();
+    expect(
+      (
+        await api.post("/api/auth", {
+          headers,
+          data: { action: "login", email: company.memberEmail, password },
+        })
+      ).status(),
+    ).toBe(200);
     await page.goto("/?view=Settings#business");
     const library = page.getByRole("list", { name: "Agreement templates" });
     await expect(library.getByRole("listitem")).toHaveCount(2);
@@ -281,6 +325,43 @@ cloud(
     await expect(
       paperwork.getByRole("heading", { name: "Quote acceptance", exact: true }),
     ).toBeVisible();
+    await expect(
+      paperwork.getByRole("button", { name: "Sign in person", exact: true }),
+    ).toHaveCount(2);
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((theme) => {
+        document.documentElement.dataset.theme = theme;
+      }, theme);
+      const contrast = await paperwork
+        .locator(".paperwork-status")
+        .first()
+        .evaluate((badge) => {
+          const style = getComputedStyle(badge);
+          const luminance = (color: string) => {
+            const channels = (color.match(/[\d.]+/g) || [])
+              .slice(0, 3)
+              .map((value) => {
+                const channel = Number(value) / 255;
+                return channel <= 0.04045
+                  ? channel / 12.92
+                  : ((channel + 0.055) / 1.055) ** 2.4;
+              });
+            return (
+              channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722
+            );
+          };
+          const foreground = luminance(style.color);
+          const background = luminance(style.backgroundColor);
+          return (
+            (Math.max(foreground, background) + 0.05) /
+            (Math.min(foreground, background) + 0.05)
+          );
+        });
+      expect(
+        contrast,
+        `${theme} paperwork status contrast`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
     await expect(
       paperwork.getByText("No paperwork attached", { exact: true }),
     ).toHaveCount(0);
@@ -388,7 +469,7 @@ cloud(
       {
         headers,
         data: {
-          signedName: "Workspace Owner",
+          signedName: "Workspace Admin",
           signatureMethod: "typed",
           signatureStrokes: strokes,
           accepted: true,
@@ -429,7 +510,7 @@ cloud(
     const completed = await pdfText(
       await (await api.get(`/api/paperwork/${msaId}/document`)).body(),
     );
-    expect(completed).toContain("Workspace Owner");
+    expect(completed).toContain("Workspace Admin");
     expect(completed).toContain("Taylor Customer");
     expect(completed).not.toContain(
       "Contractor signature: Pending electronic signature",

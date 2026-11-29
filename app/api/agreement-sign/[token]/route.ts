@@ -51,7 +51,13 @@ export async function POST(
             organizationId: result.organizationId,
             recipient: result.nextSigner.email,
             subject: `Signature requested: ${result.agreementName}`,
-            body: `Hello ${result.nextSigner.name},\n\nIt is your turn to review and sign ${result.agreementName}.\n\nOpen the private signing link: ${signingUrl}\n\nThis link expires in 30 days.`,
+            body: `Hello ${result.nextSigner.name},\n\nIt is your turn to review and sign ${result.agreementName}.`,
+            presentation: "business",
+            action: {
+              label: "Review and sign agreement",
+              url: signingUrl,
+              note: "This private link is valid for 30 days. Please do not forward it.",
+            },
             idempotencyKey: `agreement:${result.packetId}:signer:${result.nextSigner.id}`,
           });
           await markAgreementSignerNotified(
