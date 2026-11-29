@@ -33,6 +33,7 @@ export async function sendWorkflowEmail(input: {
   subject: string;
   body: string;
   presentation?: "plain" | "business";
+  action?: Parameters<typeof renderBusinessEmail>[0]["action"];
   contactId?: string;
   idempotencyKey: string;
 }) {
@@ -59,6 +60,7 @@ export async function sendWorkflowEmail(input: {
       preheader: subject,
       title: subject,
       message: input.body,
+      action: input.action,
       logoSrc: logo ? undefined : "",
       business: {
         name: config.profile.name,

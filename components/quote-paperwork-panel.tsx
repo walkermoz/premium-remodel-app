@@ -123,14 +123,12 @@ export default function QuotePaperworkPanel({
   user,
   demo,
   canManage,
-  canSignInPerson,
   onRefresh,
 }: {
   quote: Quote;
   user: User;
   demo: boolean;
   canManage: boolean;
-  canSignInPerson: boolean;
   onRefresh: () => Promise<void>;
 }) {
   const [templates, setTemplates] = useState<Template[]>([]);
@@ -453,7 +451,7 @@ export default function QuotePaperworkPanel({
                 >
                   Preview
                 </button>
-                {template.paperwork.inPerson && canSignInPerson && (
+                {template.paperwork.inPerson && (
                   <button
                     type="button"
                     className="button secondary"
@@ -567,7 +565,7 @@ export default function QuotePaperworkPanel({
                 </a>
                 {!["completed", "void"].includes(document.status) && (
                   <>
-                    {document.configuration.inPerson && canSignInPerson && (
+                    {document.configuration.inPerson && (
                       <button
                         className="button secondary"
                         disabled={Boolean(busy)}

@@ -832,7 +832,17 @@ export async function startPaperwork(
         organizationId: user.organizationId,
         recipient: current.email,
         subject: `Paperwork to complete: ${record.packet.template_snapshot.name}`,
-        body: `Hello ${current.name},\n\nPlease review and complete ${record.packet.template_snapshot.name}.\n\n${current.party_type === "customer" && current.email.toLowerCase() === customerPortalEmail ? portalUrl : signingUrl}`,
+        body: `Hello ${current.name},\n\nYour ${record.packet.template_snapshot.name} is ready to review and complete. Use the secure button below to open your paperwork.`,
+        presentation: "business",
+        action: {
+          label: "Review and complete paperwork",
+          url:
+            current.party_type === "customer" &&
+            current.email.toLowerCase() === customerPortalEmail
+              ? portalUrl
+              : signingUrl,
+          note: "This private link is valid for 30 days. Please do not forward it.",
+        },
         idempotencyKey: `paperwork:${id}:${current.id}:${Math.floor(Date.now() / 60_000)}`,
       });
       delivery = "sent";

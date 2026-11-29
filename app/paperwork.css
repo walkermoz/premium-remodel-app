@@ -55,7 +55,9 @@
 .paperwork-status {
   font-size: 11px;
   border-radius: 4px;
-  background: var(--subtle, #eff4f6);
+  color: var(--ink, #202c36);
+  background: var(--blue-soft, #eaf1f8);
+  border: 1px solid var(--line, #dce4e8);
   padding: 5px 8px;
   white-space: nowrap;
 }
