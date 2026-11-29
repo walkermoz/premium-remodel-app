@@ -95,7 +95,6 @@ export default function PaperworkDocumentCard({
             ))}
           </dl>
         </section>
-        {status === "draft" && <p>Not sent.</p>}
         {managementActions}
       </details>
     </article>

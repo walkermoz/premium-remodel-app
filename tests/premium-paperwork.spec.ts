@@ -393,7 +393,12 @@ cloud(
     await expect(defaultQuoteRow.locator("details")).toContainText(
       "Customer paperwork · Signatures required",
     );
-    await expect(defaultQuoteRow.locator("details")).toContainText("Not sent.");
+    await expect(
+      defaultQuoteRow.getByText("Unsent", { exact: true }),
+    ).toBeVisible();
+    await expect(defaultQuoteRow.locator("details")).not.toContainText(
+      "Not sent.",
+    );
     const quoteSigners = defaultQuoteRow.getByRole("region", {
       name: "Signers",
       exact: true,
@@ -471,7 +476,8 @@ cloud(
       paperwork.locator(".paperwork-row > details > summary"),
     ).toHaveText(["Details & history", "Details & history"]);
     await msaRow.locator("details > summary").click();
-    await expect(msaRow.locator("details")).toContainText("Not sent.");
+    await expect(msaRow.getByText("Unsent", { exact: true })).toBeVisible();
+    await expect(msaRow.locator("details")).not.toContainText("Not sent.");
     await expect(msaSigners.locator("dt")).toHaveText([
       "Premium Remodel representative",
       "Customer",
