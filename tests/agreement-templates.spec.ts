@@ -137,7 +137,10 @@ test("generic agreement packets use ordered private signing links and immutable 
 });
 
 test("generic agreement signing has an organization-branded public UI", () => {
-  const page = readFileSync("app/agreement/[token]/page.tsx", "utf8");
+  const page = readFileSync(
+    "app/agreement/[token]/agreement-signing-view.tsx",
+    "utf8",
+  );
   const form = readFileSync(
     "app/agreement/[token]/agreement-signing-form.tsx",
     "utf8",

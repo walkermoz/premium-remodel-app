@@ -363,7 +363,10 @@ test("customer navigation highlights and scrolls to the next required block", ()
     "utf8",
   );
   const renderer = readFileSync("components/quote-flow-renderer.tsx", "utf8");
-  const agreement = readFileSync("app/agreement/[token]/page.tsx", "utf8");
+  const agreement = readFileSync(
+    "app/agreement/[token]/agreement-signing-view.tsx",
+    "utf8",
+  );
   expect(customer).toContain("missingRequiredForStage");
   expect(customer).toContain("scrollIntoView");
   expect(customer).toContain("highlightedBlockId");
@@ -459,14 +462,17 @@ test("signature and payment completion are atomic and append audit history", () 
 });
 
 test("server-owned delivery mode protects remote and on-device signing", () => {
-  const signingPage = readFileSync("app/agreement/[token]/page.tsx", "utf8");
+  const signingPage = readFileSync(
+    "app/agreement/[token]/agreement-signing-view.tsx",
+    "utf8",
+  );
   const signingRoute = readFileSync(
     "app/api/agreement-sign/[token]/route.ts",
     "utf8",
   );
   const packetRuntime = readFileSync("lib/agreement-packets.ts", "utf8");
   expect(signingPage).toContain(
-    'const onsite = session.deliveryMode === "onsite"',
+    'const onsite = !embedded && session.deliveryMode === "onsite"',
   );
   expect(signingPage).not.toContain('query.mode === "onsite"');
   expect(signingRoute).toContain('result.deliveryMode === "onsite"');
