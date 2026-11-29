@@ -1,6 +1,8 @@
 import { test, expect, password } from "./supabase-fixture";
 import { premiumPaperworkDefaults } from "@/lib/premium-paperwork-defaults";
 import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { createClientEmailToken } from "@/lib/client-portal-token";
 const generalTerms = JSON.parse(
   readFileSync("lib/msa-general-terms.json", "utf8"),
 );
@@ -404,6 +406,30 @@ cloud(
     expect(ready.status()).toBe(200);
     const msaDocument = await ready.json();
     const msaId = msaDocument.id;
+    // An existing customer portal must pick up tablet completions without
+    // publishing the document, emailing anyone, or accepting the draft quote.
+    const linkId = randomUUID();
+    const linked = await company.admin.from("remodel_client_links").insert({
+      id: linkId,
+      organization_id: company.organizationId,
+      project_id: quote.id,
+      kind: "quote",
+      quote_snapshot: { quote: { ...quote, status: "Sent" }, items: [item] },
+    });
+    expect(linked.error).toBeNull();
+    const priorPortalSecret = process.env.CLIENT_PORTAL_SECRET;
+    let tabletToken: string;
+    try {
+      process.env.CLIENT_PORTAL_SECRET =
+        "playwright-only-client-portal-secret-change-before-production";
+      tabletToken = createClientEmailToken(linkId, "taylor@example.com");
+    } finally {
+      if (priorPortalSecret === undefined)
+        delete process.env.CLIENT_PORTAL_SECRET;
+      else process.env.CLIENT_PORTAL_SECRET = priorPortalSecret;
+    }
+    const tabletPortal = `/client/${tabletToken}/quote?view=paperwork`;
+    expect((await api.get(tabletPortal)).status()).toBe(404);
     customTerms.siteAccess = "Owner will provide access after 8 AM.";
     expect(
       (
@@ -478,6 +504,7 @@ cloud(
       },
     );
     expect(staff.status()).toBe(200);
+    expect((await api.get(tabletPortal)).status()).toBe(404);
     const next = (await staff.json()).nextSigningUrl;
     expect(next).toContain("/agreement/");
     const customer = await api.post(
@@ -515,6 +542,74 @@ cloud(
     expect(completed).not.toContain(
       "Contractor signature: Pending electronic signature",
     );
+    await page.goto(tabletPortal);
+    await expect(
+      page.getByRole("heading", { name: "Completed Paperwork", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("link", { name: "View document", exact: true })
+      .click();
+    await expect(
+      page.locator('iframe[title="Master services agreement"]'),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Signature saved" }),
+    ).toBeVisible();
+    const tabletPacket = await company.admin
+      .from("remodel_agreement_packets")
+      .select("template_snapshot")
+      .eq("organization_id", company.organizationId)
+      .eq("id", msaId)
+      .single();
+    const tabletSnapshot = tabletPacket.data!.template_snapshot;
+    expect(tabletSnapshot.portalPublished).toBe(false);
+    // Neither staff-only, portal-disabled nor differently addressed copies can
+    // unlock the portal, even when they were completed in person.
+    for (const patch of [
+      { paperwork: { ...tabletSnapshot.paperwork, audience: "staff" } },
+      { paperwork: { ...tabletSnapshot.paperwork, portal: false } },
+    ]) {
+      expect(
+        (
+          await company.admin
+            .from("remodel_agreement_packets")
+            .update({ template_snapshot: { ...tabletSnapshot, ...patch } })
+            .eq("organization_id", company.organizationId)
+            .eq("id", msaId)
+        ).error,
+      ).toBeNull();
+      expect((await api.get(tabletPortal)).status()).toBe(404);
+    }
+    expect(
+      (
+        await company.admin
+          .from("remodel_agreement_packets")
+          .update({ template_snapshot: tabletSnapshot })
+          .eq("organization_id", company.organizationId)
+          .eq("id", msaId)
+      ).error,
+    ).toBeNull();
+    expect(
+      (
+        await company.admin
+          .from("remodel_agreement_signers")
+          .update({ email: "other@example.com" })
+          .eq("organization_id", company.organizationId)
+          .eq("packet_id", msaId)
+          .eq("party_type", "customer")
+      ).error,
+    ).toBeNull();
+    expect((await api.get(tabletPortal)).status()).toBe(404);
+    expect(
+      (
+        await company.admin
+          .from("remodel_agreement_signers")
+          .update({ email: "taylor@example.com" })
+          .eq("organization_id", company.organizationId)
+          .eq("packet_id", msaId)
+          .eq("party_type", "customer")
+      ).error,
+    ).toBeNull();
     const accepted = await Promise.all(
       [0, 1].map(() =>
         api.post("/api/paperwork/ready", {
@@ -676,7 +771,7 @@ cloud(
     expect(new URL(page.url()).pathname).toContain("/client/");
     await page.getByRole("link", { name: "Back to your paperwork" }).click();
     await expect(
-      page.getByRole("heading", { name: "Completed by you" }),
+      page.getByRole("heading", { name: "Completed Paperwork" }),
     ).toBeVisible();
     const workspace = await (await api.get("/api/workspace")).json();
     expect(
@@ -910,6 +1005,61 @@ cloud(
       .click();
     await expect(
       page.getByRole("heading", { name: "Signature saved", exact: true }),
+    ).toBeVisible();
+    // The current-quote document follows the same tablet-to-portal path as the MSA.
+    const tabletQuote = await api.post("/api/paperwork", {
+      headers,
+      data: { templateId: ids[1], quoteId: quote.id, supersedesId: quoteId },
+    });
+    expect(tabletQuote.status()).toBe(201);
+    const tabletQuoteId = (await tabletQuote.json()).id;
+    const tabletQuoteStart = await api.post(`/api/paperwork/${tabletQuoteId}`, {
+      headers,
+      data: { action: "onsite", notify: false },
+    });
+    expect(tabletQuoteStart.status()).toBe(200);
+    const tabletQuoteUrl = (await tabletQuoteStart.json()).url;
+    const tabletQuotePortal = `${portalUrl}&document=${tabletQuoteId}`;
+    expect((await api.get(tabletQuotePortal)).status()).toBe(404);
+    expect(
+      (
+        await api.post(
+          tabletQuoteUrl.replace("/agreement/", "/api/agreement-sign/"),
+          {
+            headers,
+            data: {
+              signedName: "Taylor Customer",
+              signatureMethod: "typed",
+              signatureStrokes: strokes,
+              accepted: true,
+              values: {},
+            },
+          },
+        )
+      ).status(),
+    ).toBe(200);
+    await page.goto(portalUrl);
+    const completedQuoteRow = page
+      .getByRole("article")
+      .filter({
+        has: page.getByRole("heading", {
+          name: "Quote acceptance",
+          exact: true,
+        }),
+      })
+      .filter({ visible: true });
+    await expect(completedQuoteRow).toHaveCount(1);
+    await expect(
+      completedQuoteRow.getByRole("link", {
+        name: "View document",
+        exact: true,
+      }),
+    ).toHaveAttribute("href", new RegExp(`document=${tabletQuoteId}`));
+    await completedQuoteRow
+      .getByRole("link", { name: "View document", exact: true })
+      .click();
+    await expect(
+      page.locator('iframe[title="Quote acceptance"]'),
     ).toBeVisible();
   },
 );

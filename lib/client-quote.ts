@@ -319,8 +319,37 @@ export async function readClientQuoteSource(
     const liveStatus = z
       .object({ status: z.literal("Sent") })
       .safeParse(record.data);
-    if (!liveStatus.success && !(record.data as Quote).paperworkPortalEnabled)
-      return null;
+    if (!liveStatus.success && !(record.data as Quote).paperworkPortalEnabled) {
+      // Completing paperwork on a tablet does not accept or send the quote.
+      // Its existing customer link must still open the completed customer copy.
+      const completedOnsite = await admin
+        .from("remodel_agreement_packets")
+        .select("id,remodel_agreement_signers!inner(id)")
+        .eq("organization_id", link.organization_id)
+        .eq("quote_id", link.project_id)
+        .eq("status", "completed")
+        .eq("template_snapshot->>paperworkManaged", "true")
+        .eq("template_snapshot->>deliveryMode", "onsite")
+        .eq("template_snapshot->paperwork->>portal", "true")
+        .eq("template_snapshot->paperwork->>audience", "customer")
+        .eq("remodel_agreement_signers.organization_id", link.organization_id)
+        .eq("remodel_agreement_signers.party_type", "customer")
+        .eq("remodel_agreement_signers.status", "signed")
+        .eq(
+          "remodel_agreement_signers.email",
+          currentEmail.trim().toLowerCase(),
+        )
+        .limit(1);
+      if (completedOnsite.error) {
+        if (
+          completedOnsite.error.code === "42703" &&
+          completedOnsite.error.message.includes("quote_id")
+        )
+          return null;
+        throw completedOnsite.error;
+      }
+      if (!currentEmail || !completedOnsite.data.length) return null;
+    }
   }
 
   const items = snapshot.data.items

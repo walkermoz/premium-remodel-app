@@ -342,7 +342,7 @@ async function ClientSectionView({
         )}
         {complete.length > 0 && (
           <section>
-            <h2>Completed by you</h2>
+            <h2>Completed Paperwork</h2>
             {complete.map((d) => (
               <article key={d.id}>
                 <div>
