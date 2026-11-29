@@ -375,7 +375,7 @@ export default function QuotePaperworkPanel({
   }
   async function readyAction(
     templateId: string,
-    action: "preview" | "onsite" | "portal" | "download",
+    action: "preview" | "onsite" | "portal",
   ) {
     setBusy(templateId);
     setError("");
@@ -400,10 +400,6 @@ export default function QuotePaperworkPanel({
           needsCompanySignature(document) && document.configuration.email,
         );
       }
-      if (action === "download")
-        window.location.assign(
-          `/api/paperwork/${document.id}/document?download=1`,
-        );
       await load();
     } catch (cause) {
       setError(
@@ -609,22 +605,6 @@ export default function QuotePaperworkPanel({
                 >
                   Preview
                 </button>
-                <a
-                  href={`/api/paperwork/${document.id}/document?download=1`}
-                  className="paperwork-download"
-                  onClick={(event) => {
-                    if (
-                      document.configuration.documentKind !== "custom" &&
-                      document.status === "draft"
-                    ) {
-                      event.preventDefault();
-                      if (!busy)
-                        void readyAction(document.templateId, "download");
-                    }
-                  }}
-                >
-                  Download PDF
-                </a>
                 {!["completed", "void"].includes(document.status) && (
                   <>
                     {document.configuration.inPerson && (
