@@ -91,9 +91,8 @@ export function EntityForm({
     initialCustomer?.phone || projectValues.clientPhone || "",
   );
   const [clientAddress, setClientAddress] = useState(
-    initialCustomer
-      ? contactAddress(initialCustomer)
-      : projectValues.address || "",
+    projectValues.address ||
+      (initialCustomer ? contactAddress(initialCustomer) : ""),
   );
   const [addressVersion, setAddressVersion] = useState(0);
   const availableCustomers = customerContacts(
@@ -512,7 +511,7 @@ export function EntityForm({
                   <p className="customer-record-help">
                     {customerEditable
                       ? "Enter the person once. Saving this quote creates their contact too."
-                      : "These quote details come from the selected contact."}
+                      : "Contact details come from the selected contact. You can edit the project address for this quote."}
                   </p>
                   <label>
                     Contact name
@@ -571,7 +570,6 @@ export function EntityForm({
                     key={`${contactId}-${addressVersion}`}
                     label="Address"
                     defaultValue={clientAddress}
-                    readOnly={!customerEditable}
                   />
                 </fieldset>
               ) : (

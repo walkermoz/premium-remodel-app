@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 test("contacts are separate from trades and fill new quotes", async ({
   page,
 }) => {
+  await page.route(/geocode|nominatim|arcgis/i, (route) => route.abort());
   await page.goto("/demo?view=Contacts");
   await expect(page.getByRole("heading", { name: "Contacts." })).toBeVisible();
   await expect(
@@ -77,6 +78,7 @@ test("contacts are separate from trades and fill new quotes", async ({
   await expect(newQuote.getByLabel("Address")).toHaveValue(
     "7 Maple Street, Cary, NC",
   );
+  await newQuote.getByLabel("Address").fill("44 Cedar Court, Cary, NC");
   await newQuote.getByLabel("Quote name").fill("Morgan's kitchen update");
   await newQuote.getByRole("button", { name: "Create quote" }).click();
   await expect(newQuote).toBeHidden();
@@ -91,6 +93,26 @@ test("contacts are separate from trades and fill new quotes", async ({
   );
   expect(createdQuote.contactId).toBe(newContact.id);
   expect(createdQuote.leadId).toBeUndefined();
+  expect(createdQuote.address).toBe("44 Cedar Court, Cary, NC");
+  expect(newContact.address).toBe("7 Maple Street, Cary, NC");
+  await page.goto(`/demo?view=Quotes&project=${createdQuote.id}`);
+  await page.getByRole("button", { name: "Edit quote", exact: true }).click();
+  const editQuote = page.getByRole("dialog", {
+    name: "Edit quote",
+    exact: true,
+  });
+  await expect(editQuote.getByLabel("Address")).toHaveValue(
+    "44 Cedar Court, Cary, NC",
+  );
+  await editQuote.getByLabel("Address").fill("46 Cedar Court, Cary, NC");
+  await editQuote
+    .getByRole("button", { name: "Save changes", exact: true })
+    .click();
+  await expect(editQuote).toBeHidden();
+  await page.getByRole("button", { name: "Edit quote", exact: true }).click();
+  await expect(editQuote.getByLabel("Address")).toHaveValue(
+    "46 Cedar Court, Cary, NC",
+  );
 });
 
 test("a new quote creates one contact and uses it for the quote", async ({
