@@ -448,6 +448,21 @@ cloud(
       "Sign in person",
       "Send to portal",
     ]);
+    await msaRow
+      .getByRole("button", { name: "Edit details", exact: true })
+      .click();
+    const initialDetails = page.getByRole("dialog", {
+      name: "Add paperwork",
+      exact: true,
+    });
+    await expect(
+      initialDetails
+        .getByRole("combobox", { name: "Permit responsibility", exact: true })
+        .locator("option"),
+    ).toHaveText(["Owner pays", "Premium Remodel pays", "No permits"]);
+    await initialDetails
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
     await msaRow.getByRole("button", { name: "Preview", exact: true }).click();
     const previewDialog = page.getByRole("dialog", {
       name: "Master services agreement",
@@ -580,6 +595,43 @@ cloud(
     expect(unsigned).toContain(
       "Contractor signature: Pending electronic signature",
     );
+    // The API edits above changed the document revision; load it before editing in the UI.
+    await page.reload();
+    for (const [label, value] of [
+      ["Owner pays", "Owner obtains and pays"],
+      ["Premium Remodel pays", "Premium Remodel obtains and pays"],
+      ["No permits", "No permit required"],
+    ]) {
+      await msaRow
+        .getByRole("button", { name: "Edit details", exact: true })
+        .click();
+      const details = page.getByRole("dialog", {
+        name: "Edit paperwork draft",
+        exact: true,
+      });
+      const permits = details.getByRole("combobox", {
+        name: "Permit responsibility",
+        exact: true,
+      });
+      await expect(permits.locator("option")).toHaveText([
+        "Owner pays",
+        "Premium Remodel pays",
+        "No permits",
+      ]);
+      await permits.selectOption({ label });
+      await details
+        .getByRole("button", { name: "Save draft", exact: true })
+        .click();
+      await expect(details).toHaveCount(0);
+      const savedPermit = (
+        await (await api.get(`/api/paperwork?quoteId=${quote.id}`)).json()
+      ).documents.find((document: { id: string }) => document.id === msaId);
+      expect(savedPermit.values.msa_permits).toBe(value);
+      const permitPdf = await pdfText(
+        await (await api.get(`/api/paperwork/${msaId}/document`)).body(),
+      );
+      expect(permitPdf).toContain(`Permits: ${value}`);
+    }
     await msaRow
       .getByRole("button", { name: "Sign in person", exact: true })
       .click();

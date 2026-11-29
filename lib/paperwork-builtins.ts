@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { msaPermitValues } from "./msa-permits";
 import { HttpError, type WorkspaceUser } from "./auth";
 import { supabaseAdmin } from "./supabase/server";
 import { getBusinessConfigForOrganization } from "./business-config";
@@ -50,12 +51,7 @@ export function msaPaperworkDefaults(quote: Quote, items: ScopeItem[]) {
   };
 }
 
-const permitSchema = z.enum([
-  "No permit required",
-  "Owner obtains and pays",
-  "Premium Remodel obtains; owner pays fees",
-  "Premium Remodel obtains and pays",
-]);
+const permitSchema = z.enum(msaPermitValues);
 type Recipient = {
   name: string;
   email: string;

@@ -20,6 +20,7 @@ import { dateLabel } from "@/lib/utils";
 import { projectMoney } from "@/lib/project-finances";
 import { makeMsaPreview } from "@/lib/msa-preview";
 import MsaDocument from "./msa-document";
+import MsaPermitSelect from "./msa-permit-select";
 import SignatureField, {
   signatureFieldComplete,
   type SignatureFieldValue,
@@ -690,18 +691,13 @@ export default function MsaDraftPanel({
         </div>
         <label className={styles.permit}>
           Permit responsibility
-          <select
+          <MsaPermitSelect
             value={permit}
-            onChange={(event) => {
-              setPermit(event.target.value as MsaPermitResponsibility);
+            onChange={(value) => {
+              setPermit(value);
               setSaved(false);
             }}
-          >
-            <option>No permit required</option>
-            <option>Owner obtains and pays</option>
-            <option>Premium Remodel obtains; owner pays fees</option>
-            <option>Premium Remodel obtains and pays</option>
-          </select>
+          />
         </label>
         <details
           className={styles.details}
