@@ -6,6 +6,7 @@ import {
 } from "@/lib/paperwork-schema";
 import type { APIRequestContext } from "@playwright/test";
 import { expectCheckboxRows } from "./checkbox-layout-assertions";
+import { writeFileSync } from "node:fs";
 const cloud = process.env.RUN_SUPABASE_TESTS === "1" ? test : test.skip;
 const headers = { Origin: "http://localhost:3100" };
 test.use({ channel: "chromium" });
@@ -224,7 +225,7 @@ async function template(
             {
               id: "terms",
               type: "paragraph",
-              text: "{{organization.name}} will perform work for {{contact.name}} at {{quote.address}}. Quoted amount: {{quote.total}}.",
+              text: "{{organization.name}} will perform work for {{contact.name}} at {{quote.address}}. Quoted amount: {{quote.total}}.\nPreparation: {{fields.staff_note}}.",
             },
           ],
         },
@@ -317,8 +318,45 @@ cloud(
       ).status(),
     ).toBe(200);
     const q = await quote(api, "");
-    await template(api, "signature", false);
     const t = await template(api);
+    await page.goto("/?view=Settings#business");
+    await page
+      .getByRole("list", { name: "Agreement templates" })
+      .getByRole("listitem")
+      .filter({ hasText: "Work authorization" })
+      .filter({ hasText: "published" })
+      .click();
+    const textEditor = page.getByRole("textbox", {
+      name: "Agreement text",
+      exact: true,
+    });
+    await textEditor.fill("Scope: ");
+    await page
+      .getByRole("combobox", { name: "Document variable", exact: true })
+      .selectOption("fields.staff_note");
+    await page
+      .getByRole("button", { name: "Insert variable", exact: true })
+      .click();
+    await expect(textEditor).toHaveValue("Scope: {{fields.staff_note}}");
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(
+        await page.locator(".agreement-template-editor").evaluate((editor) => {
+          const bounds = editor.getBoundingClientRect();
+          return (
+            bounds.left >= 0 &&
+            bounds.right <= innerWidth + 1 &&
+            editor.scrollWidth <= editor.clientWidth
+          );
+        }),
+      ).toBe(true);
+      await page.screenshot({
+        path: test.info().outputPath(`variables-editor-${width}.png`),
+        fullPage: true,
+      });
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await template(api, "signature", false);
     await page.goto(`/?view=Quotes&project=${q.id}`);
     await page
       .getByRole("navigation", { name: "Quote workflow" })
@@ -362,7 +400,11 @@ cloud(
       .eq("id", created.id)
       .single();
     expect(stored.data?.template_snapshot.content.blocks[0].text).toContain(
-      "$10,000.00",
+      "{{quote.total}}",
+    );
+    expect(stored.data?.data_snapshot.quote.total).toBe(10000);
+    expect(stored.data?.data_snapshot.documentValues.staff_note).toBe(
+      "Confirm access with the customer.",
     );
     expect(stored.data?.data_snapshot.quote.materialCost).toBeUndefined();
     expect(stored.data?.status).toBe("draft");
@@ -425,6 +467,20 @@ cloud(
     expect(pdf.status()).toBe(200);
     expect(pdf.headers()["content-type"]).toBe("application/pdf");
     expect(pdf.headers()["x-frame-options"]).toBe("SAMEORIGIN");
+    writeFileSync(
+      test.info().outputPath("inline-variables-preview.pdf"),
+      await pdf.body(),
+    );
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const task = getDocument({ data: new Uint8Array(await pdf.body()) });
+    const preview = await task.promise;
+    const text = (await (await preview.getPage(1)).getTextContent()).items
+      .map((item) => ("str" in item ? item.str : ""))
+      .join(" ");
+    expect(text).toContain("Confirm access with the customer.");
+    expect(text.match(/Confirm access with the customer\./g)).toHaveLength(1);
+    expect(text).toContain("12,000.00");
+    await task.destroy();
     await page.setViewportSize({ width: 390, height: 844 });
     expect(
       await page.evaluate(
@@ -433,6 +489,14 @@ cloud(
     ).toBe(true);
     await page.getByRole("button", { name: "Sign in person" }).click();
     await page.waitForURL(/\/agreement\//);
+    await expect(
+      page.getByRole("heading", { name: "Agreement details", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByText("Preparation: Confirm access with the customer.", {
+        exact: false,
+      }),
+    ).toBeVisible();
     await expect(
       page.getByText("Taylor Customer will", { exact: false }),
     ).toHaveCount(0);

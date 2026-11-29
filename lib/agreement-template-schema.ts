@@ -116,6 +116,29 @@ export const agreementTemplateDefinitionSchema = z
     ),
   })
   .superRefine((definition, context) => {
+    for (const block of definition.paperwork.enabled
+      ? definition.content?.blocks || []
+      : []) {
+      for (const match of block.text.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)) {
+        const key = match[1].trim();
+        const field = key.startsWith("fields.")
+          ? definition.fields.find((field) => `fields.${field.id}` === key)
+          : undefined;
+        if (
+          field?.type === "signature" ||
+          (!field &&
+            !paperworkVariables.some(([candidate]) => candidate === key))
+        )
+          context.addIssue({
+            code: "custom",
+            path: ["content"],
+            message:
+              field?.type === "signature"
+                ? "Use signature field placement instead of a text variable."
+                : `Unknown document variable: ${key}. Choose a configured field or supported data source.`,
+          });
+      }
+    }
     if (definition.paperwork.enabled) {
       if (!definition.signerRoles.some((role) => role.required))
         context.addIssue({

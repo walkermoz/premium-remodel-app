@@ -10,7 +10,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   paperworkConfigurationSchema,
   paperworkVariables,
@@ -82,6 +82,33 @@ export default function AgreementTemplatesSettings({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const documentTextRef = useRef<HTMLTextAreaElement>(null);
+  const [selectedVariable, setSelectedVariable] = useState("contact.name");
+
+  function insertDocumentVariable() {
+    if (!draft?.content || !("blocks" in draft.content)) return;
+    const blocks = [...draft.content.blocks];
+    const first = blocks[0] || {
+      id: createId("block"),
+      type: "paragraph" as const,
+      text: "",
+    };
+    const start = documentTextRef.current?.selectionStart ?? first.text.length;
+    const end = documentTextRef.current?.selectionEnd ?? start;
+    const token = `{{${selectedVariable}}}`;
+    blocks[0] = {
+      ...first,
+      text: first.text.slice(0, start) + token + first.text.slice(end),
+    };
+    setDraft({ ...draft, content: { ...draft.content, blocks } });
+    requestAnimationFrame(() => {
+      documentTextRef.current?.focus();
+      documentTextRef.current?.setSelectionRange(
+        start + token.length,
+        start + token.length,
+      );
+    });
+  }
   const visibleTemplates = templates.filter(
     (template) =>
       includeArchived || template.sourceType !== "legacy_premium_msa",
@@ -799,9 +826,10 @@ export default function AgreementTemplatesSettings({
                         <label>
                           Agreement text
                           <textarea
+                            ref={documentTextRef}
                             rows={10}
                             value={draft.content.blocks[0]?.text || ""}
-                            placeholder="Write the agreement terms here."
+                            placeholder="Write the agreement terms and insert variables where their values belong."
                             onChange={(event) =>
                               setDraft({
                                 ...draft,
@@ -821,12 +849,67 @@ export default function AgreementTemplatesSettings({
                                       type: "paragraph",
                                       text: event.target.value,
                                     },
+                                    ...(draft.content &&
+                                    "blocks" in draft.content
+                                      ? draft.content.blocks.slice(1)
+                                      : []),
                                   ],
                                 },
                               })
                             }
                           />
                         </label>
+                        <div className="paperwork-variable-picker">
+                          <label>
+                            Document variable
+                            <select
+                              value={selectedVariable}
+                              onChange={(event) =>
+                                setSelectedVariable(event.target.value)
+                              }
+                            >
+                              <optgroup label="Customer, quote and business">
+                                {paperworkVariables.map(([key, label]) => (
+                                  <option key={key} value={key}>
+                                    {label}
+                                  </option>
+                                ))}
+                              </optgroup>
+                              <optgroup label="Configured document fields">
+                                {draft.fields
+                                  .filter((field) => field.type !== "signature")
+                                  .map((field) => (
+                                    <option
+                                      key={field.id}
+                                      value={`fields.${field.id}`}
+                                    >
+                                      {field.label}
+                                    </option>
+                                  ))}
+                              </optgroup>
+                            </select>
+                          </label>
+                          <button
+                            type="button"
+                            className="button secondary"
+                            onClick={insertDocumentVariable}
+                            disabled={
+                              selectedVariable.startsWith("fields.") &&
+                              !draft.fields.some(
+                                (field) =>
+                                  `fields.${field.id}` === selectedVariable &&
+                                  field.type !== "signature",
+                              )
+                            }
+                          >
+                            Insert variable
+                          </button>
+                        </div>
+                        <p className="generation-note">
+                          Insert a field where its answer belongs. Saved values
+                          fill the document and are not repeated in a separate
+                          details section.
+                        </p>
                       </div>
                     )}
 
@@ -1091,6 +1174,13 @@ export default function AgreementTemplatesSettings({
                         >
                           <X size={14} />
                         </button>
+                        {draft.sourceType === "servicebuddy_document" &&
+                          field.type !== "signature" && (
+                            <small className="paperwork-field-variable">
+                              Document variable:{" "}
+                              <code>{`{{fields.${field.id}}}`}</code>
+                            </small>
+                          )}
                       </div>
                     ))}
                     {!draft.fields.length && (

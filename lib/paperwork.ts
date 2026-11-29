@@ -21,8 +21,11 @@ import {
 import {
   paperworkConfigurationSchema,
   resolvePaperworkVariable,
-  interpolatePaperwork,
 } from "./paperwork-schema";
+import {
+  embeddedPaperworkFields,
+  preparePaperworkText,
+} from "./paperwork-document-variables";
 import { sendWorkflowEmail } from "./workflows/workflow-email";
 import { readClientQuoteSource } from "./client-quote";
 import { ensureEmailedQuoteLink } from "./client-quote-link";
@@ -378,7 +381,7 @@ export async function createPaperwork(
         ...content,
         blocks: content.blocks.map((block) => ({
           ...block,
-          text: interpolatePaperwork(block.text, snapshot),
+          text: preparePaperworkText(block.text, snapshot, definition.fields),
         })),
       };
   } catch (error) {
@@ -396,6 +399,12 @@ export async function createPaperwork(
     sourceType: version.source_type,
     content,
     fields: definition.fields,
+    embeddedFieldIds: [
+      ...embeddedPaperworkFields({
+        content: definition.content,
+        fields: definition.fields,
+      }),
+    ],
     signerRoles: definition.signerRoles,
     storagePath: version.storage_path,
     originalFilename: version.original_filename,
@@ -534,7 +543,7 @@ export async function savePaperworkDraft(
             ...definition.content,
             blocks: definition.content.blocks.map((block) => ({
               ...block,
-              text: interpolatePaperwork(block.text, snapshot),
+              text: preparePaperworkText(block.text, snapshot, fields),
             })),
           }
         : null,
@@ -589,6 +598,13 @@ export async function savePaperworkDraft(
         );
     snapshot = { ...snapshot, builtinDocument };
   }
+  snapshot = {
+    ...snapshot,
+    documentValues: {
+      ...record.values,
+      ...Object.fromEntries(values.map((value) => [value.id, value.value])),
+    },
+  };
   const result = await supabaseAdmin().rpc("remodel_save_paperwork_draft", {
     p_org: user.organizationId,
     p_id: id,
