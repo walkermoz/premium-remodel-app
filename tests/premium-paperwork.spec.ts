@@ -478,6 +478,10 @@ cloud(
     const preview = await api.get(`/api/paperwork/${msaId}/document`);
     expect(preview.status()).toBe(200);
     const unsigned = await pdfText(await preview.body());
+    expect(unsigned).not.toContain("Document details");
+    expect(
+      unsigned.match(/Owner will provide access after 8 AM\./g),
+    ).toHaveLength(1);
     expect(unsigned).toContain("GENERAL TERMS AND CONDITIONS");
     expect(unsigned).toContain("EXHIBIT G");
     expect(unsigned).toContain("Roof work is excluded.");
@@ -489,6 +493,9 @@ cloud(
       .getByRole("button", { name: "Sign in person", exact: true })
       .click();
     await page.waitForURL("**/agreement/**");
+    await expect(
+      page.getByRole("heading", { name: "Agreement details", exact: true }),
+    ).toHaveCount(0);
     const staffUrl = page.url();
     const staff = await api.post(
       staffUrl.replace("/agreement/", "/api/agreement-sign/"),
@@ -539,6 +546,7 @@ cloud(
     );
     expect(completed).toContain("Workspace Admin");
     expect(completed).toContain("Taylor Customer");
+    expect(completed).not.toContain("Document details");
     expect(completed).not.toContain(
       "Contractor signature: Pending electronic signature",
     );

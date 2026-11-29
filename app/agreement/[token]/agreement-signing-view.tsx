@@ -6,6 +6,7 @@ import type {
 } from "@/lib/agreement-template-schema";
 import type { readAgreementSigningSession } from "@/lib/agreement-packets";
 import { ThemeToggle } from "@/components/theme-controls";
+import { embeddedPaperworkFields } from "@/lib/paperwork-document-variables";
 import AgreementSigningForm from "./agreement-signing-form";
 import styles from "./page.module.css";
 
@@ -39,9 +40,11 @@ export default function AgreementSigningView({
   const assignedFields = (template.fields || []).filter(
     (field) => field.signerRoleId === session.signer.roleId,
   );
+  const embeddedFields = embeddedPaperworkFields(session.template);
   const boundFields = (template.fields || []).filter(
     (field) =>
       !field.signerRoleId &&
+      !embeddedFields.has(field.id) &&
       Object.prototype.hasOwnProperty.call(session.values, field.id),
   );
   const complete =

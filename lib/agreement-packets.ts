@@ -12,6 +12,10 @@ import {
 } from "./agreement-template-schema";
 import { getBusinessConfigForOrganization } from "./business-config";
 import { formatPaperworkCurrency } from "./paperwork-schema";
+import {
+  embeddedPaperworkFields,
+  renderPaperworkText,
+} from "./paperwork-document-variables";
 import { cancellationDeadline, easternDate } from "./msa-contract";
 import {
   signatureMethodSchema,
@@ -424,6 +428,23 @@ export async function readAgreementSigningSession(token: string) {
     .eq("organization_id", session.signer.organization_id)
     .eq("packet_id", session.signer.packet_id);
   if (values.error) throw values.error;
+  const template = { ...session.packet.template_snapshot };
+  if (template.paperworkManaged && template.content) {
+    template.embeddedFieldIds = [...embeddedPaperworkFields(template)];
+    const content = template.content as { blocks: { text: string }[] };
+    template.content = {
+      ...content,
+      blocks: content.blocks.map((block) => ({
+        ...block,
+        text: renderPaperworkText(
+          block.text,
+          template.fields as AgreementField[],
+          new Map(values.data.map((value) => [value.field_id, value.value])),
+          session.packet.data_snapshot,
+        ),
+      })),
+    };
+  }
   const business = await getBusinessConfigForOrganization(
     session.signer.organization_id,
   );
@@ -444,7 +465,7 @@ export async function readAgreementSigningSession(token: string) {
       signingOrder: signer.signing_order,
       status: signer.status,
     })),
-    template: session.packet.template_snapshot,
+    template,
     requiresSignature:
       !session.packet.template_snapshot.paperwork ||
       (session.packet.template_snapshot.paperwork as { completion?: string })
@@ -527,9 +548,9 @@ export async function renderAgreementPacketDocument(session: {
     let page = pdf.addPage([612, 792]);
     let y = 738;
     const write = (text: string, size = 10, heading = false) => {
-      const lines = String(text || "").match(/.{1,92}(?:\s|$)|\S{1,92}/g) || [
-        "",
-      ];
+      const lines = String(text || "")
+        .split(/\r?\n/)
+        .flatMap((line) => line.match(/.{1,92}(?:\s|$)|\S{1,92}/g) || [""]);
       for (const line of lines) {
         if (y < 54) {
           page = pdf.addPage([612, 792]);
@@ -561,7 +582,14 @@ export async function renderAgreementPacketDocument(session: {
         y -= 18;
       } else {
         write(
-          block.text,
+          snapshot.paperworkManaged
+            ? renderPaperworkText(
+                block.text,
+                definition.fields,
+                values,
+                session.packet.data_snapshot,
+              )
+            : block.text,
           block.type === "heading" ? 14 : 10,
           block.type === "heading",
         );
@@ -570,23 +598,9 @@ export async function renderAgreementPacketDocument(session: {
     }
   }
 
-  const quoteDocument =
-    snapshot.generatedDocument &&
-    (snapshot.paperwork as { documentKind?: string } | undefined)
-      ?.documentKind === "current_quote";
+  const embeddedFields = embeddedPaperworkFields(snapshot);
   const detailFields = definition.fields.filter(
-    (field) =>
-      !quoteDocument ||
-      (!["contact.name", "quote.address", "quote.total"].includes(
-        field.bindingKey || "",
-      ) &&
-        !(
-          field.type === "signature" &&
-          definition.signerRoles.some(
-            (role) =>
-              role.id === field.signerRoleId && role.partyType === "customer",
-          )
-        )),
+    (field) => !embeddedFields.has(field.id),
   );
   if (
     snapshot.sourceType !== "uploaded_pdf" &&
