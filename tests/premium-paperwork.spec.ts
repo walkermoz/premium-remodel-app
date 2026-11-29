@@ -514,6 +514,17 @@ cloud(
     expect(ready.status()).toBe(200);
     const msaDocument = await ready.json();
     const msaId = msaDocument.id;
+    for (const schedule of ["30% Deposit\n60% Final", "50% -\n50% Final"]) {
+      const invalidSchedule = await api.put(`/api/paperwork/${msaId}`, {
+        headers,
+        data: {
+          revision: msaDocument.revision,
+          values: { ...msaDocument.values, msa_payment_schedule: schedule },
+          recipients: msaDocument.recipients,
+        },
+      });
+      expect(invalidSchedule.status()).toBe(400);
+    }
     // An existing customer portal must pick up tablet completions without
     // publishing the document, emailing anyone, or accepting the draft quote.
     const linkId = randomUUID();
@@ -539,6 +550,10 @@ cloud(
     const tabletPortal = `/client/${tabletToken}/quote?view=paperwork`;
     expect((await api.get(tabletPortal)).status()).toBe(404);
     customTerms.siteAccess = "Owner will provide access after 8 AM.";
+    customTerms.exclusions =
+      "Review exclusions with the owner: Roof work is excluded.";
+    customTerms.allowances =
+      "Review the allowance amounts with the owner: No material allowances are included.";
     expect(
       (
         await api.put(`/api/paperwork/${msaId}`, {
@@ -548,6 +563,10 @@ cloud(
             values: {
               ...msaDocument.values,
               msa_siteaccess: customTerms.siteAccess,
+              msa_exclusions: customTerms.exclusions,
+              msa_allowances: customTerms.allowances,
+              msa_payment_schedule:
+                "30% Deposit before work begins\n70% After final walkthrough",
             },
             recipients: msaDocument.recipients,
           },
@@ -654,7 +673,49 @@ cloud(
     await expect(statusBadge("Master services agreement")).toHaveText(
       "Awaiting company signature",
     );
-    const staff = await api.post(
+    // Simulate a customer link activated long ago while waiting for the company.
+    expect(
+      (
+        await company.admin
+          .from("remodel_agreement_signers")
+          .update({
+            access_token_hash: "a".repeat(64),
+            access_token_expires_at: "2000-01-01T00:00:00Z",
+          })
+          .eq("organization_id", company.organizationId)
+          .eq("packet_id", msaId)
+          .eq("party_type", "customer")
+      ).error,
+    ).toBeNull();
+    const [staff, parallelStaff] = await Promise.all(
+      [0, 1].map(() =>
+        api.post(staffUrl.replace("/agreement/", "/api/agreement-sign/"), {
+          headers,
+          data: {
+            signedName: "Workspace   Admin",
+            signatureMethod: "typed",
+            signatureStrokes: strokes,
+            accepted: true,
+            values: {},
+          },
+        }),
+      ),
+    );
+    expect(staff.status()).toBe(200);
+    expect(parallelStaff.status()).toBe(200);
+    await expect(statusBadge("Master services agreement")).toHaveText(
+      "Awaiting customer signature",
+    );
+    expect((await api.get(tabletPortal)).status()).toBe(404);
+    const next = (await staff.json()).nextSigningUrl;
+    expect(next).toContain("/agreement/");
+    expect(
+      (
+        await api.get(next.replace("/agreement/", "/api/agreement-sign/"))
+      ).status(),
+    ).toBe(200);
+    // A retry after a lost response must recover the customer handoff, not say the packet is complete.
+    const staffRetry = await api.post(
       staffUrl.replace("/agreement/", "/api/agreement-sign/"),
       {
         headers,
@@ -667,13 +728,25 @@ cloud(
         },
       },
     );
-    expect(staff.status()).toBe(200);
-    await expect(statusBadge("Master services agreement")).toHaveText(
-      "Awaiting customer signature",
-    );
-    expect((await api.get(tabletPortal)).status()).toBe(404);
-    const next = (await staff.json()).nextSigningUrl;
-    expect(next).toContain("/agreement/");
+    expect(staffRetry.status()).toBe(200);
+    const retriedHandoff = await staffRetry.json();
+    expect(retriedHandoff.completed).toBe(false);
+    expect(retriedHandoff.alreadySigned).toBe(true);
+    expect(retriedHandoff.nextSigningUrl).toBe(next);
+    expect(
+      (
+        await api.post(next.replace("/agreement/", "/api/agreement-sign/"), {
+          headers,
+          data: {
+            signedName: "Different Customer",
+            signatureMethod: "typed",
+            signatureStrokes: strokes,
+            accepted: true,
+            values: {},
+          },
+        })
+      ).status(),
+    ).toBe(400);
     const customer = await api.post(
       next.replace("/agreement/", "/api/agreement-sign/"),
       {
@@ -691,6 +764,31 @@ cloud(
     await expect(statusBadge("Master services agreement")).toHaveText(
       "Completed",
     );
+    const completedRetry = await api.post(
+      staffUrl.replace("/agreement/", "/api/agreement-sign/"),
+      {
+        headers,
+        data: {
+          signedName: "Workspace Admin",
+          signatureMethod: "typed",
+          signatureStrokes: strokes,
+          accepted: true,
+          values: {},
+        },
+      },
+    );
+    expect(completedRetry.status()).toBe(200);
+    expect((await completedRetry.json()).completed).toBe(true);
+    expect(
+      (
+        await company.admin
+          .from("remodel_agreement_packets")
+          .select("status")
+          .eq("organization_id", company.organizationId)
+          .eq("id", msaId)
+          .single()
+      ).data?.status,
+    ).toBe("completed");
     const evidence = await company.admin
       .from("remodel_agreement_signers")
       .select("signature_evidence")

@@ -64,7 +64,7 @@ export default function CustomerAcceptance({
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending) return;
-    if (!signatureFieldComplete(signature)) {
+    if (!signatureFieldComplete(signature, { maxNameLength: 100 })) {
       setError("Add your signature before accepting the quote.");
       return;
     }
@@ -146,6 +146,7 @@ export default function CustomerAcceptance({
         </div>
       </div>
       <SignatureField
+        maxNameLength={100}
         value={signature}
         onChange={(value) => {
           setSignature(value);
@@ -174,7 +175,11 @@ export default function CustomerAcceptance({
       <button
         type="submit"
         className={styles.signButton}
-        disabled={pending || !agreed || !signatureFieldComplete(signature)}
+        disabled={
+          pending ||
+          !agreed ||
+          !signatureFieldComplete(signature, { maxNameLength: 100 })
+        }
       >
         {pending ? "Saving signature…" : "Sign and accept quote"}
       </button>

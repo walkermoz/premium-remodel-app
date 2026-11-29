@@ -318,8 +318,8 @@ cloudTest(
         .filter((item): item is typeof item & { str: string } => "str" in item)
         .map((item) => item.str)
         .join(" ");
-      expect(unsignedText).toContain("Signature: __________________________");
-      expect(text).not.toContain("Signature: __________________________");
+      expect(unsignedText).toContain("Signature will appear here");
+      expect(text).not.toContain("Signature will appear here");
     } finally {
       await unsignedTask.destroy();
       await signedTask.destroy();

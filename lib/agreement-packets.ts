@@ -22,6 +22,7 @@ import {
   signatureStrokesSchema,
 } from "./quote-signature";
 import { supabaseAdmin } from "./supabase/server";
+import { signerNamesMatch } from "./signature-validation";
 
 const signerTokenDays = 30;
 
@@ -157,9 +158,9 @@ export function fieldValue(field: AgreementField, value: unknown) {
     return field.type === "checkbox" ? false : "";
   if (field.type === "checkbox") {
     if (typeof value !== "boolean")
-      throw new Error(`${field.label} is required.`);
+      throw new HttpError(400, `${field.label} is required.`);
     if (field.required && !value)
-      throw new Error(`${field.label} must be checked.`);
+      throw new HttpError(400, `${field.label} must be checked.`);
     return value;
   }
   if (field.type === "number" || field.type === "currency") {
@@ -167,10 +168,10 @@ export function fieldValue(field: AgreementField, value: unknown) {
       field.required &&
       (value === "" || value === undefined || value === null)
     )
-      throw new Error(`${field.label} is required.`);
+      throw new HttpError(400, `${field.label} is required.`);
     const numeric = typeof value === "number" ? value : Number(value);
     if (!Number.isFinite(numeric))
-      throw new Error(`${field.label} must be a number.`);
+      throw new HttpError(400, `${field.label} must be a number.`);
     return numeric;
   }
   if (field.type === "date") {
@@ -180,12 +181,14 @@ export function fieldValue(field: AgreementField, value: unknown) {
       !Number.isFinite(Date.parse(`${text}T00:00:00Z`)) ||
       new Date(`${text}T00:00:00Z`).toISOString().slice(0, 10) !== text
     )
-      throw new Error(`${field.label} must be a date.`);
+      throw new HttpError(400, `${field.label} must be a date.`);
     return text;
   }
   const text = String(value ?? "").trim();
-  if (field.required && !text) throw new Error(`${field.label} is required.`);
-  if (text.length > 20_000) throw new Error(`${field.label} is too long.`);
+  if (field.required && !text)
+    throw new HttpError(400, `${field.label} is required.`);
+  if (text.length > 20_000)
+    throw new HttpError(400, `${field.label} is too long.`);
   return text;
 }
 
@@ -510,6 +513,11 @@ export async function renderAgreementPacketDocument(session: {
   signers: SignerRow[];
 }) {
   const snapshot = session.packet.template_snapshot;
+  const isMsaDocument =
+    (
+      session.packet.data_snapshot.builtinDocument as
+        { kind?: string } | undefined
+    )?.kind === "premium_msa";
   const definition = agreementTemplateDefinitionSchema.parse({
     content: snapshot.content,
     fields: snapshot.fields,
@@ -663,7 +671,7 @@ export async function renderAgreementPacketDocument(session: {
                 y: y - stroke[index][1] * 44,
               },
               thickness: 1.2,
-              color: rgb(0.05, 0.13, 0.2),
+              color: isMsaDocument ? rgb(0, 0, 0) : rgb(0.05, 0.13, 0.2),
             });
         y -= 54;
       }
@@ -711,7 +719,7 @@ export async function renderAgreementPacketDocument(session: {
               y: bottom + (1 - stroke[index][1]) * boxHeight,
             },
             thickness: 1.2,
-            color: rgb(0.05, 0.13, 0.2),
+            color: isMsaDocument ? rgb(0, 0, 0) : rgb(0.05, 0.13, 0.2),
           });
       continue;
     }
@@ -732,7 +740,7 @@ export async function renderAgreementPacketDocument(session: {
         size: Math.max(6, Math.min(11, boxHeight * 0.55)),
         font: fieldFont,
         maxWidth: Math.max(10, boxWidth - 4),
-        color: rgb(0.05, 0.13, 0.2),
+        color: isMsaDocument ? rgb(0, 0, 0) : rgb(0.05, 0.13, 0.2),
       });
   }
 
@@ -751,7 +759,7 @@ export async function renderAgreementPacketDocument(session: {
         y: 730,
         size: 18,
         font: bold,
-        color: rgb(0.08, 0.18, 0.25),
+        color: isMsaDocument ? rgb(0, 0, 0) : rgb(0.08, 0.18, 0.25),
       },
     );
     audit.drawText(`Agreement packet: ${session.packet.id}`, {
@@ -797,6 +805,78 @@ export async function renderAgreementPacketDocument(session: {
   };
 }
 
+async function advanceAgreementSigning(
+  session: Awaited<ReturnType<typeof signerSession>>,
+  alreadySigned = false,
+) {
+  const snapshot = session.packet.template_snapshot;
+  const next = session.signers.find(
+    (signer) =>
+      signer.signing_order > session.signer.signing_order &&
+      signer.status !== "signed",
+  );
+  if (next) {
+    const access = snapshot.paperworkManaged
+      ? {
+          token: paperworkAccessToken(session.packet.id, next.id),
+          hash: tokenHash(paperworkAccessToken(session.packet.id, next.id)),
+          expiresAt: new Date(Date.now() + 30 * 86400_000).toISOString(),
+        }
+      : newSignerToken();
+    let activation = supabaseAdmin()
+      .from("remodel_agreement_signers")
+      .update({
+        access_token_hash: access.hash,
+        access_token_expires_at: access.expiresAt,
+      })
+      .eq("organization_id", session.signer.organization_id)
+      .eq("id", next.id)
+      .in("status", ["pending", "notified", "viewed"]);
+    // Paperwork links are deterministic: renew the same link at handoff, even
+    // if a prior activation expired while the company signature was pending.
+    if (!snapshot.paperworkManaged)
+      activation = activation.is("access_token_hash", null);
+    const activated = await activation;
+    if (activated.error) throw activated.error;
+    const progress = await supabaseAdmin()
+      .from("remodel_agreement_packets")
+      .update({ status: "in_progress" })
+      .eq("organization_id", session.signer.organization_id)
+      .eq("id", session.signer.packet_id)
+      .in("status", ["sent", "in_progress"]);
+    if (progress.error) throw progress.error;
+    return {
+      completed: false as const,
+      alreadySigned,
+      deliveryMode:
+        snapshot.deliveryMode === "onsite"
+          ? ("onsite" as const)
+          : ("email" as const),
+      organizationId: session.signer.organization_id,
+      packetId: session.signer.packet_id,
+      agreementName: String(snapshot.name || "Agreement"),
+      notifyNext: !snapshot.paperworkManaged || Boolean(snapshot.notifyEmail),
+      portalPublished: Boolean(
+        snapshot.paperworkManaged && snapshot.portalPublished,
+      ),
+      nextSigner: {
+        id: next.id,
+        name: next.name,
+        email: next.email,
+        token: access.token,
+      },
+    };
+  }
+  const completed = await supabaseAdmin()
+    .from("remodel_agreement_packets")
+    .update({ status: "completed", completed_at: new Date().toISOString() })
+    .eq("organization_id", session.signer.organization_id)
+    .eq("id", session.signer.packet_id)
+    .in("status", ["sent", "in_progress"]);
+  if (completed.error) throw completed.error;
+  return { completed: true as const, alreadySigned };
+}
+
 export async function signAgreementPacket(
   token: string,
   raw: unknown,
@@ -820,21 +900,20 @@ export async function signAgreementPacket(
           signatureStrokes: [],
         }))
         .parse(raw);
-  if (
-    session.packet.status === "completed" ||
-    session.signer.status === "signed"
-  )
+  if (session.packet.status === "completed")
     return { completed: true as const, alreadySigned: true as const };
+  if (session.signer.status === "signed") {
+    if (!session.packet.template_snapshot.paperworkManaged)
+      return { completed: true as const, alreadySigned: true as const };
+    return advanceAgreementSigning(session, true);
+  }
   const current = session.signers.find((signer) => signer.status !== "signed");
   if (current?.id !== session.signer.id)
     throw new HttpError(
       409,
       "An earlier signer must complete this agreement first.",
     );
-  if (
-    input.signedName.toLocaleLowerCase() !==
-    session.signer.name.toLocaleLowerCase()
-  )
+  if (!signerNamesMatch(input.signedName, session.signer.name))
     throw new HttpError(
       400,
       "The signer name must match the name on this agreement.",
@@ -910,72 +989,21 @@ export async function signAgreementPacket(
     },
   });
   if (signed.error) throw signed.error;
-  if (!signed.data)
+  if (!signed.data) {
+    const refreshed = await signerSession(token);
+    if (refreshed.signer.status === "signed") {
+      if (refreshed.packet.status === "completed")
+        return { completed: true as const, alreadySigned: true as const };
+      if (refreshed.packet.template_snapshot.paperworkManaged)
+        return advanceAgreementSigning(refreshed, true);
+    }
     throw new HttpError(
       409,
       "This agreement was already signed in another window.",
     );
-
-  const next = session.signers.find(
-    (signer) =>
-      signer.signing_order > session.signer.signing_order &&
-      signer.status !== "signed",
-  );
-  if (next) {
-    const access = snapshot.paperworkManaged
-      ? {
-          token: paperworkAccessToken(session.packet.id, next.id),
-          hash: tokenHash(paperworkAccessToken(session.packet.id, next.id)),
-          expiresAt: new Date(Date.now() + 30 * 86400_000).toISOString(),
-        }
-      : newSignerToken();
-    const activated = await supabaseAdmin()
-      .from("remodel_agreement_signers")
-      .update({
-        access_token_hash: access.hash,
-        access_token_expires_at: access.expiresAt,
-      })
-      .eq("organization_id", session.signer.organization_id)
-      .eq("id", next.id)
-      .is("access_token_hash", null);
-    if (activated.error) throw activated.error;
-    await supabaseAdmin()
-      .from("remodel_agreement_packets")
-      .update({ status: "in_progress" })
-      .eq("organization_id", session.signer.organization_id)
-      .eq("id", session.signer.packet_id);
-    return {
-      completed: false as const,
-      deliveryMode:
-        session.packet.template_snapshot.deliveryMode === "onsite"
-          ? ("onsite" as const)
-          : ("email" as const),
-      organizationId: session.signer.organization_id,
-      packetId: session.signer.packet_id,
-      agreementName: String(
-        session.packet.template_snapshot.name || "Agreement",
-      ),
-      notifyNext: !snapshot.paperworkManaged || Boolean(snapshot.notifyEmail),
-      portalPublished: Boolean(
-        snapshot.paperworkManaged && snapshot.portalPublished,
-      ),
-      nextSigner: {
-        id: next.id,
-        name: next.name,
-        email: next.email,
-        token: access.token,
-      },
-    };
   }
 
-  const completed = await supabaseAdmin()
-    .from("remodel_agreement_packets")
-    .update({ status: "completed", completed_at: now })
-    .eq("organization_id", session.signer.organization_id)
-    .eq("id", session.signer.packet_id)
-    .neq("status", "void");
-  if (completed.error) throw completed.error;
-  return { completed: true as const, alreadySigned: false as const };
+  return advanceAgreementSigning(session);
 }
 
 export async function markAgreementSignerNotified(

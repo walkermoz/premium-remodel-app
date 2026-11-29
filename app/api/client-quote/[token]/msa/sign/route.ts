@@ -15,6 +15,7 @@ import { sendMsaEmail } from "@/lib/msa-email";
 import { buildMsaPdf } from "@/lib/msa-pdf";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { MsaAgreement, Project, Quote } from "@/lib/types";
+import { signerNamesMatch } from "@/lib/signature-validation";
 
 export const runtime = "nodejs";
 
@@ -66,10 +67,7 @@ export async function POST(
         409,
         "The agreement changed. Refresh before signing.",
       );
-    if (
-      input.signedName.toLocaleLowerCase() !==
-      agreement.owner.toLocaleLowerCase()
-    )
+    if (!signerNamesMatch(input.signedName, agreement.owner))
       throw new HttpError(
         400,
         "The signer name must match the owner named in this agreement. Contact Premium Remodel to correct it.",

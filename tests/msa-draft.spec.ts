@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { msaPaymentAmounts, msaPrefill } from "@/lib/msa-draft";
+import {
+  msaPaymentAmounts,
+  msaPrefill,
+  isMsaReviewPrompt,
+  msaExclusionsReviewPrompt,
+  msaAllowancesReviewPrompt,
+} from "@/lib/msa-draft";
 import { msaPermitChoices } from "@/lib/msa-permits";
 import type { Project, ScopeItem } from "@/lib/types";
 
@@ -252,4 +258,52 @@ test("saved allowance terms remain authoritative even for planning-only scope", 
     { ...item, title: "Design allowance", details: "Design consultation" },
   ]);
   expect(draft.allowances).toBe(terms.allowances);
+});
+
+test("explicit no-allowance and no-exclusion statements do not generate review blockers", () => {
+  for (const text of [
+    "No exclusions. No material allowances are included.",
+    "Exclusions: none. Allowances: none.",
+    "No work is excluded. No allowances apply.",
+  ]) {
+    const draft = msaPrefill({ ...project, description: text }, [item]);
+    expect(draft.exclusions, text).not.toContain("Review exclusions");
+    expect(draft.allowances, text).toBe("No material allowances are included.");
+  }
+  for (const text of [
+    "No exclusions except roof replacement.",
+    "Exclusions: none. Structural work not included.",
+    "No exclusions beyond roof replacement.",
+    "No exclusions for demolition work.",
+  ]) {
+    expect(
+      msaPrefill({ ...project, description: text }, [item]).exclusions,
+    ).toBe(msaExclusionsReviewPrompt);
+  }
+  expect(
+    msaPrefill(
+      {
+        ...project,
+        description: "No material allowances except a $500 tile allowance.",
+      },
+      [item],
+    ).allowances,
+  ).toBe(msaAllowancesReviewPrompt);
+});
+
+test("only the app's unfinished review prompts are rejected, not actual terms beginning with Review", () => {
+  expect(isMsaReviewPrompt(msaExclusionsReviewPrompt)).toBe(true);
+  expect(
+    isMsaReviewPrompt(`  ${msaAllowancesReviewPrompt.toUpperCase()} `),
+  ).toBe(true);
+  expect(
+    isMsaReviewPrompt(
+      "Review exclusions with the owner: roof replacement is excluded.",
+    ),
+  ).toBe(false);
+  expect(
+    isMsaReviewPrompt(
+      "Review the allowance amounts with the owner: $500 for tile selections.",
+    ),
+  ).toBe(false);
 });

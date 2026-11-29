@@ -111,6 +111,14 @@ export default function MsaSignaturePad({
         className={styles.canvas}
         onPointerDown={(event) => {
           if (disabled || activePointer.current !== null) return;
+          if (
+            currentStrokes.current.length >= 40 ||
+            currentStrokes.current.reduce(
+              (total, stroke) => total + stroke.length,
+              0,
+            ) >= 2999
+          )
+            return;
           event.preventDefault();
           activePointer.current = event.pointerId;
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -122,6 +130,10 @@ export default function MsaSignaturePad({
           const existing = currentStrokes.current;
           const last = existing.at(-1);
           if (!last || last.length >= 1000 || existing.length > 40) return;
+          if (
+            existing.reduce((total, stroke) => total + stroke.length, 0) >= 3000
+          )
+            return;
           const next = point(event);
           const previous = last.at(-1)!;
           if (Math.hypot(next[0] - previous[0], next[1] - previous[1]) < 0.0015)

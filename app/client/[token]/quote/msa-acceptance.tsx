@@ -39,7 +39,7 @@ export default function MsaAcceptance({
       className={styles.signForm}
       onSubmit={async (event) => {
         event.preventDefault();
-        if (!signatureFieldComplete(signature)) {
+        if (!signatureFieldComplete(signature, { maxNameLength: 150 })) {
           setError("Add your signature to sign the agreement.");
           return;
         }
@@ -84,6 +84,7 @@ export default function MsaAcceptance({
       </p>
       <p>Date: {agreement.transactionDate}</p>
       <SignatureField
+        maxNameLength={150}
         value={signature}
         onChange={(value) => {
           setSignature(value);
@@ -113,7 +114,11 @@ export default function MsaAcceptance({
       <button
         type="submit"
         className={styles.signButton}
-        disabled={pending || !agreed || !signatureFieldComplete(signature)}
+        disabled={
+          pending ||
+          !agreed ||
+          !signatureFieldComplete(signature, { maxNameLength: 150 })
+        }
       >
         {pending ? "Saving signature…" : "Sign agreement"}
       </button>
