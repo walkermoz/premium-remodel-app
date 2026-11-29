@@ -18,6 +18,7 @@ import {
 } from "@/lib/paperwork-actions";
 import PaperworkActionBar from "./paperwork-action-bar";
 import PaperworkDocumentCard from "./paperwork-document-card";
+import MsaPermitSelect from "./msa-permit-select";
 
 type Template = {
   id: string;
@@ -719,7 +720,16 @@ export default function QuotePaperworkPanel({
                   .map((field) => (
                     <label key={field.id}>
                       {field.label}
-                      {field.type === "multiline_text" ? (
+                      {selected.paperwork.documentKind === "premium_msa" &&
+                      field.id === "msa_permits" ? (
+                        <MsaPermitSelect
+                          value={String(values[field.id] ?? "")}
+                          required={field.required}
+                          onChange={(value) =>
+                            setValues({ ...values, [field.id]: value })
+                          }
+                        />
+                      ) : field.type === "multiline_text" ? (
                         <textarea
                           value={String(values[field.id] || "")}
                           required={field.required}

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { msaPaymentAmounts, msaPrefill } from "@/lib/msa-draft";
+import { msaPermitChoices } from "@/lib/msa-permits";
 import type { Project, ScopeItem } from "@/lib/types";
 
 const project: Project = {
@@ -37,6 +38,20 @@ const item: ScopeItem = {
   contractorId: "",
   status: "To do",
 };
+
+test("permit payment choices preserve an existing company-obtained, owner-paid agreement", () => {
+  const legacy = "Premium Remodel obtains; owner pays fees";
+  const choices = msaPermitChoices(legacy);
+  expect(choices.map((choice) => choice.label)).toEqual([
+    "Owner pays",
+    "Premium Remodel pays",
+    "No permits",
+  ]);
+  expect(choices[0].value).toBe(legacy);
+  expect(msaPermitChoices("No permit required")[0].value).toBe(
+    "Owner obtains and pays",
+  );
+});
 
 test("MSA prefill uses accepted price and agreed kitchen/bathroom defaults", () => {
   const draft = msaPrefill(project, [item]);

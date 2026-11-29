@@ -64,11 +64,7 @@ export interface MsaContractTerms {
   siteAccess: string;
   plans: string;
 }
-export type MsaPermitResponsibility =
-  | "No permit required"
-  | "Owner obtains and pays"
-  | "Premium Remodel obtains; owner pays fees"
-  | "Premium Remodel obtains and pays";
+export type MsaPermitResponsibility = import("./msa-permits").MsaPermitValue;
 export interface MsaSignature {
   name: string;
   title?: string;

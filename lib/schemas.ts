@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msaPermitValues } from "./msa-permits";
 import {
   workTypes,
   activityTypes,
@@ -301,14 +302,7 @@ export const schemas = {
           "Payment milestones must have unique IDs and total 100%.",
         )
         .optional(),
-      msaPermitResponsibility: z
-        .enum([
-          "No permit required",
-          "Owner obtains and pays",
-          "Premium Remodel obtains; owner pays fees",
-          "Premium Remodel obtains and pays",
-        ])
-        .optional(),
+      msaPermitResponsibility: z.enum(msaPermitValues).optional(),
       msaContractTerms: z
         .object({
           exclusions: text.min(1),
