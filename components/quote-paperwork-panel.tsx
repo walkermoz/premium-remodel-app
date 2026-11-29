@@ -10,6 +10,7 @@ import type {
 import type { PaperworkConfiguration } from "@/lib/paperwork-schema";
 import type { Quote, User } from "@/lib/types";
 import { groupPaperworkVersions } from "@/lib/paperwork-version-history";
+import { paperworkStatusLabel } from "@/lib/paperwork-status";
 
 type Template = {
   id: string;
@@ -42,13 +43,6 @@ type Document = {
   recipients: Recipient[];
   completedAt?: string;
   supersedesId?: string;
-};
-const statusLabel: Record<string, string> = {
-  draft: "Draft",
-  sent: "Awaiting completion",
-  in_progress: "Partially completed",
-  completed: "Completed",
-  void: "Voided",
 };
 
 function PaperworkDialog({
@@ -461,7 +455,7 @@ export default function QuotePaperworkPanel({
                       : "The current quote, ready for the customer to review and sign."}
                   </p>
                 </div>
-                <span className="paperwork-status is-draft">Ready to sign</span>
+                <span className="paperwork-status is-draft">Unsent</span>
               </div>
               <div className="paperwork-actions">
                 <button
@@ -531,13 +525,7 @@ export default function QuotePaperworkPanel({
                   </small>
                 </div>
                 <span className={`paperwork-status is-${document.status}`}>
-                  {document.configuration.documentKind !== "custom" &&
-                  document.status === "draft"
-                    ? "Ready to sign"
-                    : ["sent", "in_progress"].includes(document.status) &&
-                        needsCompanySignature(document)
-                      ? "Company signature needed"
-                      : statusLabel[document.status] || document.status}
+                  {paperworkStatusLabel(document)}
                 </span>
               </div>
               <div className="paperwork-actions">
@@ -690,10 +678,7 @@ export default function QuotePaperworkPanel({
                     <FileText size={20} />
                     <div>
                       <h3>{document.title}</h3>
-                      <p>
-                        Previous version ·{" "}
-                        {statusLabel[document.status] || document.status}
-                      </p>
+                      <p>Previous version · {paperworkStatusLabel(document)}</p>
                     </div>
                   </div>
                   <div className="paperwork-actions">

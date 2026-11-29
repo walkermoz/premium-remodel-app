@@ -456,9 +456,7 @@ cloud(
       ).status(),
     ).toBe(200);
     await expect(msaRow).toHaveCount(1);
-    await expect(
-      msaRow.getByText("Ready to sign", { exact: true }),
-    ).toBeVisible();
+    await expect(msaRow.getByText("Unsent", { exact: true })).toBeVisible();
     const stored = await company.admin
       .from("remodel_agreement_packets")
       .select("data_snapshot,revision")
