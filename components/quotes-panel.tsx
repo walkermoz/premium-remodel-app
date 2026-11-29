@@ -1789,6 +1789,31 @@ export function QuoteDetail({
           onClose={() => setPreviewOpen(false)}
         />
       )}
+      {!handoffDemo && (
+        <QuoteWorkflowStepper
+          active={configuredStageId || workflowStep}
+          quoteReady={quoteDetailsReady}
+          agreementReady={!requiresAgreement || agreementDetailsReady}
+          companyReady={companyApprovalReady}
+          customerReady={signingPacket.status === "completed"}
+          depositReady={
+            !requiresPayment || (depositCents > 0 && dueCents === 0)
+          }
+          projectReady={readyForProjects}
+          configuredStages={configuredStages}
+          completionByStageId={completionByStageId}
+          onSelect={selectWorkflowStage}
+          workspace={
+            unifiedDocuments
+              ? {
+                  section: workspaceSection,
+                  onSelect: setWorkspaceSection,
+                  paperworkEnabled: config.features.agreements,
+                }
+              : undefined
+          }
+        />
+      )}
       {(!unifiedDocuments || !showDocuments) && (
         <div className="quote-overview">
           <div
@@ -1853,31 +1878,6 @@ export function QuoteDetail({
           itemCount={items.length}
           fileCount={files.length}
           agreementDetails={agreementPanel}
-        />
-      )}
-      {!handoffDemo && (
-        <QuoteWorkflowStepper
-          active={configuredStageId || workflowStep}
-          quoteReady={quoteDetailsReady}
-          agreementReady={!requiresAgreement || agreementDetailsReady}
-          companyReady={companyApprovalReady}
-          customerReady={signingPacket.status === "completed"}
-          depositReady={
-            !requiresPayment || (depositCents > 0 && dueCents === 0)
-          }
-          projectReady={readyForProjects}
-          configuredStages={configuredStages}
-          completionByStageId={completionByStageId}
-          onSelect={selectWorkflowStage}
-          workspace={
-            unifiedDocuments
-              ? {
-                  section: workspaceSection,
-                  onSelect: setWorkspaceSection,
-                  paperworkEnabled: config.features.agreements,
-                }
-              : undefined
-          }
         />
       )}
       {!handoffDemo && !unifiedDocuments && !showDocuments && (
