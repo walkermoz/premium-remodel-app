@@ -924,6 +924,9 @@ export async function signAgreementPacket(
         session.packet.template_snapshot.name || "Agreement",
       ),
       notifyNext: !snapshot.paperworkManaged || Boolean(snapshot.notifyEmail),
+      portalPublished: Boolean(
+        snapshot.paperworkManaged && snapshot.portalPublished,
+      ),
       nextSigner: {
         id: next.id,
         name: next.name,

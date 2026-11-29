@@ -6,6 +6,7 @@ import {
 } from "@/lib/agreement-packets";
 import { apiError, limitAttempts, requireUser } from "@/lib/auth";
 import { sendWorkflowEmail } from "@/lib/workflows/workflow-email";
+import { paperworkCustomerPortalPath } from "@/lib/paperwork";
 
 export const runtime = "nodejs";
 
@@ -47,6 +48,13 @@ export async function POST(
           nextSigningUrl = signingUrl;
       } else if (result.notifyNext) {
         try {
+          const portalPath = result.portalPublished
+            ? await paperworkCustomerPortalPath(
+                result.organizationId,
+                result.packetId,
+                result.nextSigner.id,
+              )
+            : null;
           await sendWorkflowEmail({
             organizationId: result.organizationId,
             recipient: result.nextSigner.email,
@@ -55,7 +63,7 @@ export async function POST(
             presentation: "business",
             action: {
               label: "Review and sign agreement",
-              url: signingUrl,
+              url: portalPath ? `${origin}${portalPath}` : signingUrl,
               note: "This private link is valid for 30 days. Please do not forward it.",
             },
             idempotencyKey: `agreement:${result.packetId}:signer:${result.nextSigner.id}`,

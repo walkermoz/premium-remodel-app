@@ -857,6 +857,49 @@ export async function startPaperwork(
     published: channel === "portal",
   };
 }
+/** Customer notifications stay in the portal; staff and external packets keep private signing links. */
+export async function paperworkCustomerPortalPath(
+  organizationId: string,
+  packetId: string,
+  signerId: string,
+) {
+  const record = await paperworkRecord(organizationId, packetId);
+  const recipient = record.signers.find(
+    (signer) => signer.id === signerId && signer.party_type === "customer",
+  );
+  if (!record.packet.template_snapshot.portalPublished || !recipient?.email)
+    return null;
+  const admin = supabaseAdmin();
+  const quote = await admin
+    .from("remodel_records")
+    .select("data")
+    .eq("organization_id", organizationId)
+    .eq("id", record.packet.quote_id)
+    .eq("kind", "quote")
+    .maybeSingle();
+  if (quote.error) throw quote.error;
+  if (
+    quote.data?.data.clientEmail?.toLowerCase() !==
+    recipient.email.toLowerCase()
+  )
+    return null;
+  const link = await admin
+    .from("remodel_client_links")
+    .select("id,quote_snapshot")
+    .eq("organization_id", organizationId)
+    .eq("project_id", record.packet.quote_id)
+    .eq("kind", "quote")
+    .is("revoked_at", null)
+    .maybeSingle();
+  if (link.error) throw link.error;
+  if (
+    link.data?.quote_snapshot?.quote?.clientEmail?.toLowerCase() !==
+    recipient.email.toLowerCase()
+  )
+    return null;
+  return `/client/${createClientEmailToken(link.data.id, recipient.email)}/quote?view=paperwork&document=${packetId}`;
+}
+
 export async function portalPaperwork(token: string) {
   const source = await readClientQuoteSource(token, { recordView: false });
   if (!source) throw new HttpError(404, "Customer portal not found.");

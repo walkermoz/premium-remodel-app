@@ -68,11 +68,10 @@ cloud(
     expect(delivered.status()).toBe(200);
     const delivery = await delivered.json();
     expect(delivery.delivery).toBe("failed");
-    const tokenMatch = (await (await api.get(delivery.portalUrl)).text()).match(
-      /href="(\/agreement\/[^"?]+)[?"]/,
+    expect(await (await api.get(delivery.portalUrl)).text()).toContain(
+      `document=${oldId}`,
     );
-    expect(tokenMatch).toBeTruthy();
-    const oldSigningPath = tokenMatch![1];
+    const oldSigningPath = `${new URL(delivery.portalUrl).pathname}?view=paperwork&document=${oldId}`;
     const revised = await api.post("/api/paperwork", {
       headers,
       data: { templateId: t.id, quoteId: q.id, supersedesId: oldId },
