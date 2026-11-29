@@ -162,3 +162,94 @@ test("quote allowances are flagged when staff has not set project terms", () => 
   ]);
   expect(draft.allowances).toContain("accepted quote");
 });
+
+test("the production planning allowance does not create a material-allowance review prompt", () => {
+  const draft = msaPrefill(
+    {
+      ...project,
+      category: "Kitchen",
+      description: "Kitchen remodeling consultation and estimate.",
+    },
+    [
+      {
+        ...item,
+        title: "Kitchen planning allowance",
+        details:
+          "Preliminary allowance for kitchen layout and finish planning. Final scope and pricing to be confirmed.",
+        estimate: 100,
+        materialCost: 0,
+      },
+    ],
+  );
+  expect(draft.allowances).toBe("No material allowances are included.");
+  expect(draft.scope[0].title).toBe("Kitchen planning allowance");
+  expect(draft.scope[0].amount).toBe(100);
+});
+
+test("planning wording never hides material or ambiguous allowance terms", () => {
+  for (const title of [
+    "Tile allowance",
+    "Kitchen planning allowance includes $1,200 for materials",
+    "Design allowance with cabinet selections",
+    "Design allowance and tile allowance",
+    "General allowance",
+  ]) {
+    const draft = msaPrefill(project, [{ ...item, title, details: "" }]);
+    expect(draft.allowances, title).toContain("Review the allowance amounts");
+  }
+  const mixed = msaPrefill(project, [
+    {
+      ...item,
+      title: "Kitchen planning allowance",
+      details: "Layout planning.",
+    },
+    {
+      ...item,
+      id: "tile",
+      title: "Tile allowance",
+      details: "$1,200 for tile selection.",
+    },
+  ]);
+  expect(mixed.allowances).toContain("Review the allowance amounts");
+  const materialInDescription = msaPrefill(project, [
+    {
+      ...item,
+      title: "Design allowance",
+      details: "Includes $500 for cabinet materials.",
+    },
+  ]);
+  expect(materialInDescription.allowances).toContain(
+    "Review the allowance amounts",
+  );
+  const fixedMaterialWork = msaPrefill(project, [
+    {
+      ...item,
+      title: "Kitchen planning allowance",
+      details: "Allowance for kitchen layout and finish planning.",
+    },
+    {
+      ...item,
+      id: "tile",
+      title: "Tile installation",
+      details: "Install customer-supplied tile for the quoted fixed price.",
+    },
+  ]);
+  expect(fixedMaterialWork.allowances).toBe(
+    "No material allowances are included.",
+  );
+});
+
+test("saved allowance terms remain authoritative even for planning-only scope", () => {
+  const terms = {
+    exclusions: "None",
+    allowances: "$500 approved selection allowance",
+    retainage: "None",
+    buildersRisk: "None",
+    siteAccess: "Weekdays",
+    plans: "Quote scope",
+  };
+  const draft = msaPrefill({ ...project, msaContractTerms: terms }, [
+    { ...item, title: "Design allowance", details: "Design consultation" },
+  ]);
+  expect(draft.allowances).toBe(terms.allowances);
+});

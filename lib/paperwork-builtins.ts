@@ -110,7 +110,9 @@ function msaTerms(
     if (!value || /^Review (?:exclusions|the allowance amounts)/i.test(value))
       throw new HttpError(
         400,
-        `Review the MSA ${key} before saving this paperwork.`,
+        key === "allowances"
+          ? "Open MSA Edit details and complete Selections and allowances with the actual allowance terms before saving."
+          : `Review the MSA ${key} before saving this paperwork.`,
       );
     terms[key] = value;
   }
