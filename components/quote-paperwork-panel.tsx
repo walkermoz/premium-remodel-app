@@ -22,6 +22,7 @@ type Template = {
 type Recipient = {
   id?: string;
   roleId: string;
+  partyType?: string;
   name: string;
   email: string;
   label?: string;
@@ -271,6 +272,21 @@ export default function QuotePaperworkPanel({
       setBusy("");
     }
   }
+  function needsCompanySignature(document: Document) {
+    return (
+      document.recipients.find((r) => r.status !== "signed")?.partyType ===
+      "staff"
+    );
+  }
+  function sendingRecipient(recipient: Recipient, document: Document) {
+    return document.status === "draft" &&
+      document.configuration.documentKind === "premium_msa" &&
+      recipient.partyType === "staff" &&
+      recipient.status !== "signed" &&
+      recipient.email.toLowerCase() !== user.email.toLowerCase()
+      ? { ...recipient, name: user.name, email: user.email }
+      : recipient;
+  }
   async function act(document: Document, action: "onsite" | "portal" | "void") {
     setBusy(document.id);
     setError("");
@@ -285,7 +301,7 @@ export default function QuotePaperworkPanel({
       const body = await response.json();
       if (!response.ok)
         throw Error(body.error || "Could not update paperwork.");
-      if (action === "onsite" && body.url) {
+      if ((action === "onsite" || body.requiresSenderSignature) && body.url) {
         window.location.assign(body.url);
         return;
       }
@@ -333,7 +349,9 @@ export default function QuotePaperworkPanel({
       if (action === "preview") setPreview(document);
       if (action === "portal") {
         setDelivery(document);
-        setNotify(false);
+        setNotify(
+          needsCompanySignature(document) && document.configuration.email,
+        );
       }
       if (action === "download")
         window.location.assign(
@@ -513,7 +531,10 @@ export default function QuotePaperworkPanel({
                   {document.configuration.documentKind !== "custom" &&
                   document.status === "draft"
                     ? "Ready to sign"
-                    : statusLabel[document.status] || document.status}
+                    : ["sent", "in_progress"].includes(document.status) &&
+                        needsCompanySignature(document)
+                      ? "Company signature needed"
+                      : statusLabel[document.status] || document.status}
                 </span>
               </div>
               <div className="paperwork-actions">
@@ -586,7 +607,10 @@ export default function QuotePaperworkPanel({
                           disabled={Boolean(busy)}
                           onClick={() => {
                             setDelivery(document);
-                            setNotify(false);
+                            setNotify(
+                              needsCompanySignature(document) &&
+                                document.configuration.email,
+                            );
                           }}
                         >
                           <Send size={15} />
@@ -875,9 +899,14 @@ export default function QuotePaperworkPanel({
           <p>
             <strong>{delivery.title}</strong>
           </p>
-          <p>The assigned customer will see this paperwork in their portal.</p>
+          <p>
+            {needsCompanySignature(delivery)
+              ? "Sign as the company representative first. After your signature is saved, this document will be shared with the customer."
+              : "The assigned customer will see this paperwork in their portal."}
+          </p>
           <p>
             {delivery.recipients
+              .map((r) => sendingRecipient(r, delivery))
               .map(
                 (r) =>
                   `${r.name}${r.email ? ` · ${r.email}` : " · email missing"}`,
@@ -902,7 +931,11 @@ export default function QuotePaperworkPanel({
               disabled={Boolean(busy)}
               onClick={() => void act(delivery, "portal")}
             >
-              {busy ? "Publishing…" : "Publish to portal"}
+              {busy
+                ? "Opening…"
+                : needsCompanySignature(delivery)
+                  ? "Sign & send to customer"
+                  : "Publish to portal"}
             </button>
           </footer>
         </PaperworkDialog>

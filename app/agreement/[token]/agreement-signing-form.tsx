@@ -15,12 +15,19 @@ export default function AgreementSigningForm({
   fields,
   onsite = false,
   requiresSignature = true,
+  sender,
 }: {
   token: string;
   signerName: string;
   fields: AgreementField[];
   onsite?: boolean;
   requiresSignature?: boolean;
+  sender?: {
+    packetId: string;
+    notify: boolean;
+    alreadySigned: boolean;
+    published: boolean;
+  };
 }) {
   const router = useRouter();
   const [signature, setSignature] = useState<SignatureFieldValue>({
@@ -31,6 +38,85 @@ export default function AgreementSigningForm({
   const [accepted, setAccepted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [senderResult, setSenderResult] = useState<{
+    published: boolean;
+    delivery: string;
+    error?: string;
+  } | null>(
+    sender?.alreadySigned
+      ? { published: sender.published, delivery: "not_requested" }
+      : null,
+  );
+
+  if (sender && senderResult)
+    return (
+      <section className={styles.complete}>
+        <h2>{requiresSignature ? "Signature saved" : "Form submitted"}</h2>
+        <p>
+          {senderResult.published
+            ? "This agreement is available to the customer in their portal."
+            : requiresSignature
+              ? "Your company signature is saved. Send the agreement to the customer when ready."
+              : "Your form is saved. Send the document to the customer when ready."}
+        </p>
+        {(error ||
+          senderResult.error ||
+          senderResult.delivery === "failed") && (
+          <p role="alert">
+            {error ||
+              senderResult.error ||
+              "The customer email could not be sent. Your signature is saved; retry the email below."}
+          </p>
+        )}
+        {(!senderResult.published || senderResult.delivery === "failed") && (
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              try {
+                const response = await fetch(
+                  `/api/paperwork/${sender.packetId}`,
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      action: "portal",
+                      notify: sender.notify,
+                    }),
+                  },
+                );
+                const body = await response.json();
+                if (!response.ok)
+                  throw Error(body.error || "Could not send this document.");
+                if (body.requiresSenderSignature && body.url) {
+                  window.location.assign(body.url);
+                  return;
+                }
+                setSenderResult(body);
+                router.refresh();
+              } catch (cause) {
+                setError(
+                  cause instanceof Error
+                    ? cause.message
+                    : "Could not send this document.",
+                );
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy
+              ? "Sending…"
+              : senderResult.published
+                ? "Retry customer email"
+                : "Send to customer"}
+          </button>
+        )}
+      </section>
+    );
 
   return (
     <form
@@ -69,6 +155,7 @@ export default function AgreementSigningForm({
                     }
                   : {}),
                 values,
+                ...(sender ? { sendToPortal: { notify: sender.notify } } : {}),
               }),
             },
           );
@@ -80,6 +167,12 @@ export default function AgreementSigningForm({
                   ? "Could not sign this document."
                   : "Could not submit this form."),
             );
+          if (sender && body.senderDelivery) {
+            setSenderResult(body.senderDelivery);
+            setBusy(false);
+            router.refresh();
+            return;
+          }
           if (onsite && body.nextSigningUrl) {
             window.location.assign(body.nextSigningUrl);
             return;
@@ -186,7 +279,15 @@ export default function AgreementSigningForm({
           (requiresSignature && !signatureFieldComplete(signature))
         }
       >
-        {busy ? "Saving…" : requiresSignature ? "Sign document" : "Submit form"}
+        {busy
+          ? "Saving…"
+          : sender
+            ? requiresSignature
+              ? "Sign & send to customer"
+              : "Complete & send to customer"
+            : requiresSignature
+              ? "Sign document"
+              : "Submit form"}
       </button>
     </form>
   );

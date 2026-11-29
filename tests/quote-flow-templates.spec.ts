@@ -472,7 +472,7 @@ test("server-owned delivery mode protects remote and on-device signing", () => {
   );
   const packetRuntime = readFileSync("lib/agreement-packets.ts", "utf8");
   expect(signingPage).toContain(
-    'const onsite = !embedded && session.deliveryMode === "onsite"',
+    'const onsite = !embedded && !sender && session.deliveryMode === "onsite"',
   );
   expect(signingPage).not.toContain('query.mode === "onsite"');
   expect(signingRoute).toContain('result.deliveryMode === "onsite"');

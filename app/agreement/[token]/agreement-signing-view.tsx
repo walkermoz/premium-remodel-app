@@ -14,13 +14,20 @@ export default function AgreementSigningView({
   session,
   portalReturn = null,
   embedded = false,
+  sender,
 }: {
   token: string;
   session: Awaited<ReturnType<typeof readAgreementSigningSession>>;
   portalReturn?: string | null;
   embedded?: boolean;
+  sender?: {
+    packetId: string;
+    notify: boolean;
+    alreadySigned: boolean;
+    published: boolean;
+  };
 }) {
-  const onsite = !embedded && session.deliveryMode === "onsite";
+  const onsite = !embedded && !sender && session.deliveryMode === "onsite";
   const template = session.template as {
     name: string;
     description: string;
@@ -45,7 +52,15 @@ export default function AgreementSigningView({
       (signer) => signer.roleLabel === session.signer.roleLabel,
     ),
   );
-  const signingState = complete ? (
+  const signingState = sender ? (
+    <AgreementSigningForm
+      token={token}
+      signerName={session.signer.name}
+      fields={assignedFields}
+      requiresSignature={session.requiresSignature}
+      sender={sender}
+    />
+  ) : complete ? (
     <>
       <section className={styles.complete}>
         <h2>
@@ -162,10 +177,23 @@ export default function AgreementSigningView({
             </div>
           ) : (
             <span>
-              {session.requiresSignature ? "Secure agreement" : "Secure form"}
+              {sender
+                ? "Sign before sending"
+                : session.requiresSignature
+                  ? "Secure agreement"
+                  : "Secure form"}
             </span>
           )}
         </header>
+      )}
+      {sender && (
+        <p className={styles.senderNotice}>
+          Sign as {session.signer.name}. This agreement will be shared with the
+          customer after your signature is saved.{" "}
+          <Link href={`/?view=Quotes&project=${session.quoteId}&tab=paperwork`}>
+            Back to quote
+          </Link>
+        </p>
       )}
       {!onsite && portalReturn && (
         <Link

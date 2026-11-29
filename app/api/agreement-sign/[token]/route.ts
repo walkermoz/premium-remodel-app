@@ -4,9 +4,20 @@ import {
   readAgreementSigningSession,
   signAgreementPacket,
 } from "@/lib/agreement-packets";
-import { apiError, limitAttempts, requireUser } from "@/lib/auth";
+import {
+  apiError,
+  appOrigin,
+  checkOrigin,
+  limitAttempts,
+  requireUser,
+} from "@/lib/auth";
+import { z } from "zod";
 import { sendWorkflowEmail } from "@/lib/workflows/workflow-email";
-import { paperworkCustomerPortalPath } from "@/lib/paperwork";
+import {
+  paperworkCustomerPortalPath,
+  requirePaperworkSender,
+  startPaperwork,
+} from "@/lib/paperwork";
 
 export const runtime = "nodejs";
 
@@ -34,10 +45,44 @@ export async function POST(
     await limitAttempts(`agreement-sign-write:${token}`, 12);
     const ip =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "";
-    const result = await signAgreementPacket(token, await request.json(), {
+    const raw = await request.json();
+    const intent = z
+      .object({ sendToPortal: z.object({ notify: z.boolean() }).optional() })
+      .parse(raw);
+    if (intent.sendToPortal) checkOrigin(request);
+    const operator = intent.sendToPortal ? await requireUser() : null;
+    const sender = operator
+      ? await requirePaperworkSender(operator, token)
+      : null;
+    const result = await signAgreementPacket(token, raw, {
       ipHash: agreementSigningIpHash(ip),
       userAgent: request.headers.get("user-agent")?.slice(0, 300),
     });
+    if (sender && operator && intent.sendToPortal) {
+      try {
+        const delivery = await startPaperwork(
+          operator,
+          sender.session.packetId,
+          "portal",
+          intent.sendToPortal.notify,
+          appOrigin(request),
+        );
+        return Response.json({
+          completed: result.completed,
+          senderDelivery: delivery,
+        });
+      } catch {
+        return Response.json({
+          completed: result.completed,
+          senderDelivery: {
+            published: false,
+            delivery: "failed",
+            error:
+              "Your signature was saved, but the document could not be sent. Try sending again.",
+          },
+        });
+      }
+    }
     let nextSigningUrl: string | undefined;
     if (!result.completed && result.nextSigner) {
       const origin = new URL(request.url).origin;
