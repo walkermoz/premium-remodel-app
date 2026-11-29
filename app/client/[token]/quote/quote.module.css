@@ -3193,3 +3193,14 @@
     justify-content: center;
   }
 }
+
+.paperworkHistory {
+  margin-top: 28px;
+  border-top: 1px solid #d8e2e9;
+  padding-top: 20px;
+}
+.paperworkHistory > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #52626d;
+}

@@ -150,7 +150,7 @@ test("generic agreement signing has an organization-branded public UI", () => {
     "utf8",
   );
   expect(page).toContain("session.business.logoUrl");
-  expect(page).toContain("Signing order");
+  expect(page).not.toContain('aria-label="Signing order"');
   expect(page).toContain("/document");
   expect(page).toContain("Download completed document");
   expect(page).toContain("Staff workspace hidden");

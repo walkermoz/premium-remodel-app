@@ -65,6 +65,21 @@
   color: #236148;
   background: #eaf5ef;
 }
+.paperwork-history {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.paperwork-history > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+}
+.paperwork-history > p {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
 .paperwork-actions {
   display: flex;
   align-items: center;

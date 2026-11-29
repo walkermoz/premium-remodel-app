@@ -6,6 +6,8 @@ import { supabaseAdmin } from "./supabase/server";
 import { getBusinessConfigForOrganization } from "./business-config";
 import { getBusinessLogoBytes } from "./business-logo";
 import { buildQuotePdf } from "./quote-pdf";
+import { fillQuotePdfAcceptance } from "./quote-pdf-acceptance";
+import { signatureStrokesSchema } from "./quote-signature";
 import { loadQuotePhotos } from "./quote-photos";
 import { isValidClientQuoteSnapshot } from "./client-quote";
 import {
@@ -286,7 +288,32 @@ export async function renderBuiltinDocument(
         409,
         "The frozen quote PDF failed its integrity check.",
       );
-    return bytes;
+    const signer = signers.find(
+      (s) => s.party_type === "customer" && s.status === "signed",
+    );
+    if (!signer?.signed_at) return bytes;
+    const field = (packet.template_snapshot.fields as AgreementField[]).find(
+      (f) => f.type === "signature" && f.signerRoleId === signer.role_id,
+    );
+    const evidence = field
+      ? (values.get(field.id) as Record<string, unknown> | undefined)
+      : undefined;
+    if (!evidence)
+      throw new HttpError(409, "The quote signature evidence is unavailable.");
+    return fillQuotePdfAcceptance(
+      bytes,
+      {
+        signedName: String(evidence.signedName || signer.name),
+        signatureMethod:
+          evidence.signatureMethod === "typed" ? "typed" : "drawn",
+        signatureStrokes: signatureStrokesSchema.parse(
+          evidence.signatureStrokes,
+        ),
+        signedAt: signer.signed_at,
+      },
+      packet.data_snapshot.regional as
+        { locale?: string; timezone?: string } | undefined,
+    );
   }
   if (source.kind !== "premium_msa")
     throw new HttpError(409, "Unsupported paperwork document.");

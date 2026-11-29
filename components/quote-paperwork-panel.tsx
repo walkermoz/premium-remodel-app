@@ -9,6 +9,7 @@ import type {
 } from "@/lib/agreement-template-schema";
 import type { PaperworkConfiguration } from "@/lib/paperwork-schema";
 import type { Quote, User } from "@/lib/types";
+import { groupPaperworkVersions } from "@/lib/paperwork-version-history";
 
 type Template = {
   id: string;
@@ -40,6 +41,7 @@ type Document = {
   values: Record<string, unknown>;
   recipients: Recipient[];
   completedAt?: string;
+  supersedesId?: string;
 };
 const statusLabel: Record<string, string> = {
   draft: "Draft",
@@ -149,6 +151,7 @@ export default function QuotePaperworkPanel({
   const [delivery, setDelivery] = useState<Document | null>(null);
   const [notify, setNotify] = useState(false);
   const [portalUrl, setPortalUrl] = useState("");
+  const versions = groupPaperworkVersions(documents);
   const defaultTemplates = ["premium_msa", "current_quote"].flatMap((kind) => {
     const template = templates.find((t) => t.paperwork.documentKind === kind);
     return template &&
@@ -506,7 +509,7 @@ export default function QuotePaperworkPanel({
               </div>
             </article>
           ))}
-          {documents.map((document) => (
+          {versions.current.map((document) => (
             <article className="paperwork-row" key={document.id}>
               <div className="paperwork-row-content">
                 <FileText size={20} />
@@ -674,6 +677,44 @@ export default function QuotePaperworkPanel({
               </details>
             </article>
           ))}
+          {versions.history.length > 0 && (
+            <details className="paperwork-history">
+              <summary>Previous versions ({versions.history.length})</summary>
+              <p>
+                Earlier copies are kept for reference. A previous request
+                remains active until its replacement is sent.
+              </p>
+              {versions.history.map((document) => (
+                <article className="paperwork-row" key={document.id}>
+                  <div className="paperwork-row-content">
+                    <FileText size={20} />
+                    <div>
+                      <h3>{document.title}</h3>
+                      <p>
+                        Previous version ·{" "}
+                        {statusLabel[document.status] || document.status}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="paperwork-actions">
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => setPreview(document)}
+                    >
+                      Preview previous version
+                    </button>
+                    <a
+                      className="paperwork-download"
+                      href={`/api/paperwork/${document.id}/document?download=1`}
+                    >
+                      Download PDF
+                    </a>
+                  </div>
+                </article>
+              ))}
+            </details>
+          )}
         </div>
       )}
       {adding && (

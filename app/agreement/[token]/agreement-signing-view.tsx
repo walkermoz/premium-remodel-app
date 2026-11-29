@@ -222,7 +222,7 @@ export default function AgreementSigningView({
           template.generatedDocument ? (
             <iframe
               className={styles.pdfFrame}
-              src={`/api/agreement-sign/${encodeURIComponent(token)}/document`}
+              src={`/api/agreement-sign/${encodeURIComponent(token)}/document${complete ? `?completion=${session.status}` : ""}`}
               title={template.name}
             />
           ) : template.content ? (
@@ -261,26 +261,6 @@ export default function AgreementSigningView({
               </dl>
             </section>
           )}
-          <ol
-            className={styles.progress}
-            aria-label={
-              session.requiresSignature ? "Signing order" : "Completion order"
-            }
-          >
-            {session.signers.map((signer) => (
-              <li key={`${signer.signingOrder}-${signer.roleLabel}`}>
-                <span>{signer.signingOrder}</span>
-                <strong>{signer.roleLabel}</strong>
-                <small>
-                  {signer.status === "signed"
-                    ? session.requiresSignature
-                      ? "Signed"
-                      : "Completed"
-                    : signer.status}
-                </small>
-              </li>
-            ))}
-          </ol>
           {!onsite && (
             <section
               id="required-signing"

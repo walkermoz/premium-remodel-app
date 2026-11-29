@@ -155,6 +155,7 @@ async function quoteSnapshot(
     regional: {
       locale: business.regional.locale,
       currency: business.regional.currency,
+      timezone: business.regional.timezone,
     },
     sourceQuoteUpdatedAt: quote.updatedAt,
   };
@@ -224,6 +225,8 @@ export async function listPaperwork(organizationId: string, quoteId: string) {
         revision: record.packet.revision,
         templateId: record.packet.template_id,
         templateVersion: record.packet.template_version,
+        supersedesId: record.packet.template_snapshot.supersedesId as
+          string | undefined,
         configuration: paperworkConfigurationSchema.parse(
           record.packet.template_snapshot.paperwork,
         ),
@@ -1062,6 +1065,12 @@ export async function portalPaperwork(token: string) {
       canOpen,
       url,
       completedAt: row.completed_at,
+      supersedesId: row.template_snapshot.supersedesId as string | undefined,
+      configuration: {
+        documentKind: String(
+          row.template_snapshot.paperwork?.documentKind || "custom",
+        ),
+      },
     });
   }
   return output;

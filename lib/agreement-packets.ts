@@ -570,9 +570,27 @@ export async function renderAgreementPacketDocument(session: {
     }
   }
 
+  const quoteDocument =
+    snapshot.generatedDocument &&
+    (snapshot.paperwork as { documentKind?: string } | undefined)
+      ?.documentKind === "current_quote";
+  const detailFields = definition.fields.filter(
+    (field) =>
+      !quoteDocument ||
+      (!["contact.name", "quote.address", "quote.total"].includes(
+        field.bindingKey || "",
+      ) &&
+        !(
+          field.type === "signature" &&
+          definition.signerRoles.some(
+            (role) =>
+              role.id === field.signerRoleId && role.partyType === "customer",
+          )
+        )),
+  );
   if (
     snapshot.sourceType !== "uploaded_pdf" &&
-    definition.fields.some((field) => values.has(field.id))
+    detailFields.some((field) => values.has(field.id))
   ) {
     const details = pdf.addPage([612, 792]);
     const regular = await pdf.embedFont(StandardFonts.Helvetica);
@@ -581,7 +599,7 @@ export async function renderAgreementPacketDocument(session: {
     let y = 735;
     page.drawText("Document details", { x: 54, y, size: 17, font: bold });
     y -= 32;
-    for (const field of definition.fields) {
+    for (const field of detailFields) {
       if (!values.has(field.id)) continue;
       const value = values.get(field.id);
       const text =
