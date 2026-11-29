@@ -145,6 +145,11 @@ export default function QuotePaperworkPanel({
   const [delivery, setDelivery] = useState<Document | null>(null);
   const [notify, setNotify] = useState(false);
   const [portalUrl, setPortalUrl] = useState("");
+  const loadVersion = useRef(0);
+  const loadPending = useRef(false);
+  const invalidatePendingLoads = useCallback(() => {
+    loadVersion.current++;
+  }, []);
   const versions = groupPaperworkVersions(documents);
   const defaultTemplates = ["premium_msa", "current_quote"].flatMap((kind) => {
     const template = templates.find((t) => t.paperwork.documentKind === kind);
@@ -157,28 +162,64 @@ export default function QuotePaperworkPanel({
       ? [template]
       : [];
   });
-  const load = useCallback(async () => {
-    if (demo || !canManage) return;
-    try {
-      const response = await fetch(`/api/paperwork?quoteId=${quote.id}`, {
-        cache: "no-store",
-      });
-      const body = await response.json();
-      if (!response.ok) throw Error(body.error || "Could not load paperwork.");
-      setTemplates(body.templates);
-      setDocuments(body.documents);
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not load paperwork.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [quote.id, demo, canManage]);
+  const load = useCallback(
+    async (background = false) => {
+      if (demo || !canManage) return;
+      if (background && loadPending.current) return;
+      const version = ++loadVersion.current;
+      loadPending.current = true;
+      try {
+        const response = await fetch(`/api/paperwork?quoteId=${quote.id}`, {
+          cache: "no-store",
+        });
+        const body = await response.json();
+        if (!response.ok)
+          throw Error(body.error || "Could not load paperwork.");
+        if (version !== loadVersion.current) return;
+        setTemplates(body.templates);
+        setDocuments(body.documents);
+      } catch (cause) {
+        if (!background && version === loadVersion.current)
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Could not load paperwork.",
+          );
+      } finally {
+        if (version === loadVersion.current) {
+          loadPending.current = false;
+          setLoading(false);
+        }
+      }
+    },
+    [quote.id, demo, canManage],
+  );
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
-    return () => window.clearTimeout(timer);
-  }, [load, quote.updatedAt]);
+    return () => {
+      window.clearTimeout(timer);
+      invalidatePendingLoads();
+    };
+  }, [load, quote.updatedAt, invalidatePendingLoads]);
+  const awaitingCompletion = documents.some((document) =>
+    ["sent", "in_progress"].includes(document.status),
+  );
+  useEffect(() => {
+    if (demo || !canManage) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void load(true);
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const timer = awaitingCompletion
+      ? window.setInterval(refresh, 5000)
+      : undefined;
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      if (timer !== undefined) window.clearInterval(timer);
+    };
+  }, [load, awaitingCompletion, demo, canManage]);
   const selected = editing
     ? {
         id: editing.templateId || "",
