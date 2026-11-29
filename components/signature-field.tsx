@@ -3,6 +3,8 @@
 import type { SignatureMethod, SignatureStroke } from "@/lib/types";
 import MsaSignaturePad from "./msa-signature-pad";
 import styles from "./signature-field.module.css";
+import { signatureValueComplete } from "@/lib/signature-validation";
+import { signatureStrokesSchema } from "@/lib/quote-signature";
 
 export type SignatureFieldValue = {
   signedName: string;
@@ -17,12 +19,7 @@ const typedSignatureEvidence: SignatureStroke[] = [
   ],
 ];
 
-export function signatureFieldComplete(value: SignatureFieldValue) {
-  return (
-    value.signedName.trim().length >= 2 &&
-    (value.signatureMethod === "typed" || value.signatureStrokes.length > 0)
-  );
-}
+export const signatureFieldComplete = signatureValueComplete;
 
 export default function SignatureField({
   value,
@@ -30,12 +27,16 @@ export default function SignatureField({
   disabled = false,
   nameLabel = "Print name",
   nameReadOnly = false,
+  minNameLength = 2,
+  maxNameLength = 200,
 }: {
   value: SignatureFieldValue;
   onChange: (value: SignatureFieldValue) => void;
   disabled?: boolean;
   nameLabel?: string;
   nameReadOnly?: boolean;
+  minNameLength?: number;
+  maxNameLength?: number;
 }) {
   const typed = value.signatureMethod === "typed";
 
@@ -49,8 +50,8 @@ export default function SignatureField({
         <span>{nameLabel}</span>
         <input
           value={value.signedName}
-          minLength={2}
-          maxLength={200}
+          minLength={minNameLength}
+          maxLength={maxNameLength}
           autoComplete="name"
           required
           readOnly={nameReadOnly}
@@ -108,6 +109,13 @@ export default function SignatureField({
           disabled={disabled}
         />
       )}
+      {!typed &&
+        value.signatureStrokes.length > 0 &&
+        !signatureStrokesSchema.safeParse(value.signatureStrokes).success && (
+          <p className={styles.description} role="status">
+            Draw a fuller signature, or choose Type name.
+          </p>
+        )}
     </fieldset>
   );
 }

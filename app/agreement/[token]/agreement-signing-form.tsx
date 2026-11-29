@@ -8,6 +8,7 @@ import SignatureField, {
 } from "@/components/signature-field";
 import type { AgreementField } from "@/lib/agreement-template-schema";
 import styles from "./page.module.css";
+import { signerNamesMatch } from "@/lib/signature-validation";
 
 export default function AgreementSigningForm({
   token,
@@ -123,8 +124,20 @@ export default function AgreementSigningForm({
       className={styles.signingForm}
       onSubmit={async (event) => {
         event.preventDefault();
-        if (requiresSignature && !signatureFieldComplete(signature)) {
+        if (
+          requiresSignature &&
+          !signatureFieldComplete(signature, { minNameLength: 1 })
+        ) {
           setError("Add your signature before signing this agreement.");
+          return;
+        }
+        if (
+          requiresSignature &&
+          !signerNamesMatch(signature.signedName, signerName)
+        ) {
+          setError(
+            `Use the assigned signer name: ${signerName}. Ask the sender to correct the recipient if needed.`,
+          );
           return;
         }
         setBusy(true);
@@ -249,6 +262,7 @@ export default function AgreementSigningForm({
             setError("");
           }}
           disabled={busy}
+          minNameLength={1}
         />
       )}
       <label className={styles.consent}>
@@ -276,7 +290,8 @@ export default function AgreementSigningForm({
         disabled={
           busy ||
           !accepted ||
-          (requiresSignature && !signatureFieldComplete(signature))
+          (requiresSignature &&
+            !signatureFieldComplete(signature, { minNameLength: 1 }))
         }
       >
         {busy

@@ -95,6 +95,16 @@ cloud(
     });
     expect(createdScope.status()).toBe(201);
     const scope = await createdScope.json();
+    const blankTerm = await api.post("/api/paperwork", {
+      headers,
+      data: {
+        templateId: draft.id,
+        quoteId: quote.id,
+        values: { msa_exclusions: "   " },
+      },
+    });
+    expect(blankTerm.status()).toBe(400);
+    expect((await blankTerm.json()).error).toContain("Exclusions is required");
 
     await page.goto(`/?view=Quotes&project=${quote.id}&tab=paperwork`);
     const msa = page.getByRole("article").filter({

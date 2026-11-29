@@ -15,6 +15,7 @@ import {
   acceptedScopeSnapshot,
   msaPrefill,
   defaultMsaContractTerms,
+  isMsaReviewPrompt,
 } from "./msa-draft";
 import {
   msaGeneralTerms,
@@ -70,7 +71,9 @@ function msaTerms(
     .split(/\r?\n/)
     .filter((line) => line.trim())
     .map((line, index) => {
-      const match = line.match(/^\s*(\d+(?:\.\d+)?)\s*%\s*(?:—|–|-|:)\s*(.+)$/);
+      const match = line.match(
+        /^\s*(\d+(?:\.\d+)?)\s*%\s*(?:[—–:-]\s*)?([^\s—–:-].*)$/,
+      );
       if (!match)
         throw new HttpError(
           400,
@@ -107,7 +110,7 @@ function msaTerms(
     "plans",
   ] as const) {
     const value = String(values[`msa_${key.toLowerCase()}`] || "").trim();
-    if (!value || /^Review (?:exclusions|the allowance amounts)/i.test(value))
+    if (!value || isMsaReviewPrompt(value))
       throw new HttpError(
         400,
         key === "allowances"

@@ -7,6 +7,7 @@ import {
   defaultMsaPaymentSchedule,
   msaPaymentAmounts,
   msaPrefill,
+  isMsaReviewPrompt,
 } from "@/lib/msa-draft";
 import type {
   MsaContractTerms,
@@ -183,12 +184,8 @@ export default function MsaDraftPanel({
     (value) => value.trim().length > 0 && value.length <= 15000,
   );
   const needsQuotedTerms =
-    /^Review (?:exclusions|the allowance amounts)/i.test(
-      contractTerms.exclusions,
-    ) ||
-    /^Review (?:exclusions|the allowance amounts)/i.test(
-      contractTerms.allowances,
-    );
+    isMsaReviewPrompt(contractTerms.exclusions) ||
+    isMsaReviewPrompt(contractTerms.allowances);
   const [contractTermsOpen, setContractTermsOpen] = useState(compact);
   const previewAgreement =
     draft.contractPrice && draft.scope.length && steps.length

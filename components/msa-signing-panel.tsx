@@ -296,6 +296,7 @@ export default function MsaSigningPanel({
             </div>
             <SignatureField
               value={customerSignature}
+              maxNameLength={150}
               onChange={(value) => {
                 setCustomerSignature(value);
                 setCustomerSigningError("");
@@ -338,7 +339,9 @@ export default function MsaSigningPanel({
                 disabled={
                   customerSigningBusy ||
                   !customerAgreed ||
-                  !signatureFieldComplete(customerSignature)
+                  !signatureFieldComplete(customerSignature, {
+                    maxNameLength: 150,
+                  })
                 }
                 onClick={() => void signCustomerAgreement()}
               >

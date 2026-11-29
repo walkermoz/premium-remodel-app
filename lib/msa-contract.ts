@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import source from "./msa-general-terms.json" with { type: "json" };
-import { msaPaymentAmounts, msaPrefill } from "./msa-draft";
+import { msaPaymentAmounts, msaPrefill, isMsaReviewPrompt } from "./msa-draft";
 import {
   signatureMethodSchema,
   signatureStrokesSchema,
@@ -144,12 +144,8 @@ export function prepareMsa(
   if (Object.values(project.msaContractTerms).some((value) => !value.trim()))
     throw new Error("Complete every contract term before sending.");
   if (
-    /^Review (?:exclusions|the allowance amounts)/i.test(
-      project.msaContractTerms.exclusions,
-    ) ||
-    /^Review (?:exclusions|the allowance amounts)/i.test(
-      project.msaContractTerms.allowances,
-    )
+    isMsaReviewPrompt(project.msaContractTerms.exclusions) ||
+    isMsaReviewPrompt(project.msaContractTerms.allowances)
   )
     throw new Error(
       "Replace the quoted exclusions or allowance review prompts with the actual accepted terms before sending.",

@@ -47,7 +47,36 @@ export const defaultMsaDepositCollection =
 export const msaCancellationAddress =
   "Premium Living Home Improvement LLC d/b/a Premium Remodel, 309 Amiable Loop, Cary, North Carolina 27519";
 
+export const msaExclusionsReviewPrompt =
+  "Review exclusions stated in the accepted quote; no additional exclusions are added by default.";
+export const msaAllowancesReviewPrompt =
+  "Review the allowance amounts and selection terms stated in the accepted quote.";
+export function isMsaReviewPrompt(value: string) {
+  const normalize = (text: string) =>
+    text.trim().replace(/\s+/g, " ").toLowerCase();
+  return [msaExclusionsReviewPrompt, msaAllowancesReviewPrompt].some(
+    (prompt) => normalize(prompt) === normalize(value),
+  );
+}
+
+function removeExplicitNone(text: string, kind: "allowances" | "exclusions") {
+  const pattern =
+    kind === "allowances"
+      ? /\b(?:no\s+(?:material\s+)?allowances?(?:\s+(?:are\s+)?(?:included|apply|provided))?|allowances?\s*:\s*(?:none|not applicable|n\/a))\b(?=\s*$)/gi
+      : /\b(?:no\s+(?:(?:additional|project-specific)\s+)?exclusions?(?:\s+(?:are\s+)?(?:listed|apply))?|exclusions?\s*:\s*(?:none|not applicable|n\/a)|nothing\s+is\s+excluded|no\s+work\s+is\s+excluded)\b(?=\s*$)/gi;
+  // Leave statements with exceptions under review rather than inferring their terms.
+  return text
+    .split(/([\n;.!?]+)/)
+    .map((clause) =>
+      /\b(?:except|excluding|but|unless|other than)\b/i.test(clause)
+        ? clause
+        : clause.replace(pattern, ""),
+    )
+    .join("");
+}
+
 function quotedAllowancesNeedReview(text: string) {
+  text = removeExplicitNone(text, "allowances");
   if (!/\ballowances?\b/i.test(text)) return false;
   // Keep an item's title and description together so a planning title cannot
   // hide material allowances described elsewhere in that same scope item.
@@ -80,11 +109,13 @@ export function defaultMsaContractTerms(
   ];
   const quoteText = quoteTextBlocks.join("\n");
   return {
-    exclusions: /\b(exclusions?|excluded|not included)\b/i.test(quoteText)
-      ? "Review exclusions stated in the accepted quote; no additional exclusions are added by default."
+    exclusions: /\b(exclusions?|excluded|not included)\b/i.test(
+      removeExplicitNone(quoteText, "exclusions"),
+    )
+      ? msaExclusionsReviewPrompt
       : defaultMsaExclusions,
     allowances: quoteTextBlocks.some(quotedAllowancesNeedReview)
-      ? "Review the allowance amounts and selection terms stated in the accepted quote."
+      ? msaAllowancesReviewPrompt
       : defaultMsaAllowances,
     retainage: defaultMsaRetainage,
     buildersRisk: defaultMsaBuildersRisk,
