@@ -394,6 +394,15 @@ cloud(
       "Customer paperwork · Signatures required",
     );
     await expect(defaultQuoteRow.locator("details")).toContainText("Not sent.");
+    const quoteSigners = defaultQuoteRow.getByRole("region", {
+      name: "Signers",
+      exact: true,
+    });
+    await expect(quoteSigners.locator("dt")).toHaveText(["Customer"]);
+    await expect(quoteSigners.locator("dd")).toContainText(["Taylor Customer"]);
+    await expect(quoteSigners.locator("dd")).toContainText([
+      "taylor@example.com",
+    ]);
     await expect(
       defaultQuoteRow.getByRole("button", { name: "Void paperwork" }),
     ).toHaveCount(0);
@@ -404,6 +413,28 @@ cloud(
         exact: true,
       }),
     });
+    await msaRow.locator("details > summary").click();
+    const msaSigners = msaRow.getByRole("region", {
+      name: "Signers",
+      exact: true,
+    });
+    await expect(msaSigners.locator("dt")).toHaveText([
+      "Premium Remodel representative",
+      "Customer",
+    ]);
+    await expect(msaSigners.locator("dd").last()).toContainText(
+      "Taylor Customer",
+    );
+    await expect(msaSigners.locator("dd").last()).toContainText(
+      "taylor@example.com",
+    );
+    const defaultRepresentative = await msaSigners
+      .locator("dd")
+      .first()
+      .locator("span")
+      .allTextContents();
+    expect(defaultRepresentative[0]).not.toBe("Premium Remodel representative");
+    await msaRow.locator("details > summary").click();
     await expect(
       msaRow.locator(".paperwork-actions > :is(button, a)"),
     ).toHaveText([
@@ -441,6 +472,16 @@ cloud(
     ).toHaveText(["Details & history", "Details & history"]);
     await msaRow.locator("details > summary").click();
     await expect(msaRow.locator("details")).toContainText("Not sent.");
+    await expect(msaSigners.locator("dt")).toHaveText([
+      "Premium Remodel representative",
+      "Customer",
+    ]);
+    await expect(msaSigners.locator("dd").first().locator("span")).toHaveText(
+      defaultRepresentative,
+    );
+    await expect(msaSigners.locator("dd").last()).toContainText(
+      "Taylor Customer",
+    );
     await expect(
       msaRow.getByRole("button", { name: "Void paperwork" }),
     ).toBeVisible();
