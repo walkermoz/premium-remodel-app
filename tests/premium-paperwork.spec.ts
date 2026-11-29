@@ -671,11 +671,26 @@ cloud(
 
     // Sending a fresh MSA requires the authenticated company sender's signature first.
     await page.setViewportSize({ width: 1280, height: 844 });
+    const pendingPrevious = await api.post("/api/paperwork", {
+      headers,
+      data: { templateId: ids[0], quoteId: quote.id },
+    });
+    expect(pendingPrevious.status()).toBe(201);
+    const previousId = (await pendingPrevious.json()).id;
+    expect(
+      (
+        await api.post(`/api/paperwork/${previousId}`, {
+          headers,
+          data: { action: "onsite", notify: false },
+        })
+      ).status(),
+    ).toBe(200);
     const senderDraft = await api.post("/api/paperwork", {
       headers,
       data: {
         templateId: ids[0],
         quoteId: quote.id,
+        supersedesId: previousId,
         recipients: [
           { roleId: "staff", name: "Workspace Owner", email: company.email },
           {
@@ -768,6 +783,16 @@ cloud(
     expect(internal.error).toBeNull();
     expect(internal.data?.template_snapshot.portalPublished).toBe(false);
     expect(internal.data?.template_snapshot.notifyEmail).toBe(false);
+    expect(
+      (
+        await company.admin
+          .from("remodel_agreement_packets")
+          .select("status")
+          .eq("organization_id", company.organizationId)
+          .eq("id", previousId)
+          .single()
+      ).data?.status,
+    ).toBe("sent");
     await page.screenshot({
       path: test.info().outputPath("sender-sign-before-send.png"),
       fullPage: true,
@@ -810,6 +835,16 @@ cloud(
     expect(companySignature.data).toHaveLength(1);
     expect(companySignature.data![0].status).toBe("signed");
     expect(companySignature.data![0].signed_at).toBeTruthy();
+    expect(
+      (
+        await company.admin
+          .from("remodel_agreement_packets")
+          .select("status")
+          .eq("organization_id", company.organizationId)
+          .eq("id", previousId)
+          .single()
+      ).data?.status,
+    ).toBe("void");
     await page.goto(portalUrl);
     await page
       .getByRole("link", { name: "Review & complete", exact: true })

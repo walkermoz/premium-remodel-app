@@ -273,8 +273,9 @@ export default function QuotePaperworkPanel({
     }
   }
   function needsCompanySignature(document: Document) {
-    return document.recipients.some(
-      (r) => r.partyType === "staff" && r.status !== "signed",
+    return (
+      document.recipients.find((r) => r.status !== "signed")?.partyType ===
+      "staff"
     );
   }
   function sendingRecipient(recipient: Recipient, document: Document) {
@@ -530,7 +531,10 @@ export default function QuotePaperworkPanel({
                   {document.configuration.documentKind !== "custom" &&
                   document.status === "draft"
                     ? "Ready to sign"
-                    : statusLabel[document.status] || document.status}
+                    : ["sent", "in_progress"].includes(document.status) &&
+                        needsCompanySignature(document)
+                      ? "Company signature needed"
+                      : statusLabel[document.status] || document.status}
                 </span>
               </div>
               <div className="paperwork-actions">

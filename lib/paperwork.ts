@@ -795,15 +795,31 @@ export async function startPaperwork(
         "Confirm the quote customer email and document recipient before signing and sending.",
       );
     // Freeze for internal signature collection without exposing a new packet to the customer.
-    const prepared = await supabaseAdmin().rpc("remodel_publish_paperwork", {
-      p_org: user.organizationId,
-      p_id: id,
-      p_revision: record.packet.revision,
-      p_channel: "onsite",
-      p_notify: false,
-    });
+    // Preparing the employee signature must not revoke a previous customer copy.
+    // The normal publish RPC supersedes it only once the replacement is sent.
+    const prepared = await supabaseAdmin()
+      .from("remodel_agreement_packets")
+      .update({
+        status:
+          record.packet.status === "draft" ? "sent" : record.packet.status,
+        revision: record.packet.revision + 1,
+        sent_at: record.packet.sent_at || new Date().toISOString(),
+        template_snapshot: {
+          ...record.packet.template_snapshot,
+          deliveryMode: "onsite",
+          portalPublished: Boolean(
+            record.packet.template_snapshot.portalPublished,
+          ),
+          notifyEmail: false,
+        },
+      })
+      .eq("organization_id", user.organizationId)
+      .eq("id", id)
+      .eq("revision", record.packet.revision)
+      .eq("status", record.packet.status)
+      .select("id");
     if (prepared.error) throw prepared.error;
-    if (!prepared.data)
+    if (!prepared.data?.length)
       throw new HttpError(409, "Paperwork changed. Refresh before signing.");
     return {
       requiresSenderSignature: true,
