@@ -64,6 +64,8 @@ import ClientQuoteFlow from "./client-quote-flow";
 import { getPublicQuoteFlowInstance } from "@/lib/quote-flow-instances";
 import styles from "./quote.module.css";
 import { portalPaperwork } from "@/lib/paperwork";
+import { readAgreementSigningSession } from "@/lib/agreement-packets";
+import AgreementSigningView from "@/app/agreement/[token]/agreement-signing-view";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -262,6 +264,8 @@ async function ClientSectionView({
   schedule,
   scheduleProjectName,
   projectPortal,
+  paperwork,
+  documentId,
 }: {
   section: Exclude<PortalView, "detail">;
   quoteUrl: string;
@@ -277,11 +281,30 @@ async function ClientSectionView({
   schedule: Array<ClientScheduleItem & { projectName?: string }>;
   scheduleProjectName: string;
   projectPortal: boolean;
+  paperwork: Awaited<ReturnType<typeof portalPaperwork>>;
+  documentId: string;
 }) {
   const { quote, total } = quoteView;
   const requestUrl = `${quoteUrl}?view=new-request`;
   if (section === "paperwork") {
-    const paperwork = await portalPaperwork(token);
+    if (documentId) {
+      // Resolve the signer only from paperwork authorized by this portal.
+      const document = paperwork.find((document) => document.id === documentId);
+      if (!document?.canOpen || !document.url) notFound();
+      const signingToken = document.url.slice("/agreement/".length);
+      const session = await readAgreementSigningSession(signingToken).catch(
+        () => null,
+      );
+      if (!session || session.packetId !== document.id) notFound();
+      return (
+        <AgreementSigningView
+          token={signingToken}
+          session={session}
+          embedded
+          portalReturn={`${quoteUrl}?view=paperwork`}
+        />
+      );
+    }
     const pending = paperwork.filter(
       (d) => !d.recipientComplete && d.status !== "completed",
     );
@@ -306,7 +329,7 @@ async function ClientSectionView({
                 {d.url && (
                   <a
                     className={styles.outlineAction}
-                    href={`${d.url}?returnTo=${encodeURIComponent(`${quoteUrl}?view=paperwork`)}`}
+                    href={`${quoteUrl}?view=paperwork&document=${d.id}`}
                   >
                     Review & complete
                   </a>
@@ -331,7 +354,7 @@ async function ClientSectionView({
                 {d.url && (
                   <a
                     className={styles.outlineAction}
-                    href={`${d.url}?returnTo=${encodeURIComponent(`${quoteUrl}?view=paperwork`)}`}
+                    href={`${quoteUrl}?view=paperwork&document=${d.id}`}
                   >
                     View document
                   </a>
@@ -789,6 +812,7 @@ export default async function ClientQuotePage({
     result?: string | string[];
     onsite?: string | string[];
     projects?: string | string[];
+    document?: string | string[];
   }>;
 }) {
   const [{ token }, query] = await Promise.all([params, searchParams]);
@@ -1269,6 +1293,10 @@ export default async function ClientQuotePage({
         ) : (
           <ClientSectionView
             section={section}
+            paperwork={paperwork}
+            documentId={
+              typeof query.document === "string" ? query.document : ""
+            }
             quoteUrl={quoteUrl}
             quoteView={view}
             contactPhone={contactPhone}

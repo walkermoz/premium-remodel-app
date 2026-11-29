@@ -486,3 +486,25 @@
 :global([data-theme="dark"]) .brand img {
   filter: brightness(0) invert(1);
 }
+
+/* Customer document review stays in the existing light portal shell. */
+.embeddedShell {
+  --bg: var(--surface);
+  --blue-soft: #eaf1f8;
+  --theme-heading: var(--ink);
+  --theme-text-strong: var(--ink);
+  --theme-text-secondary: #52626d;
+  --theme-surface-soft: #f4f7fa;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+}
+.embeddedShell .document {
+  width: 100%;
+  padding: clamp(18px, 3vw, 32px);
+  box-shadow: none;
+}
+.portalBack {
+  display: inline-flex;
+  margin-bottom: 18px;
+}

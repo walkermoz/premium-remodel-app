@@ -602,13 +602,52 @@ cloud(
     );
     expect(frozen).toContain("12,000.00");
     expect(frozen).not.toContain("14,000.00");
-    await page.goto((await share.json()).portalUrl);
+    const portalUrl = (await share.json()).portalUrl;
+    await page.goto(portalUrl);
     await page
       .getByRole("link", { name: "Review & complete", exact: true })
       .click();
     await expect(
       page.locator('iframe[title="Quote acceptance"]'),
     ).toBeVisible();
+    expect(new URL(page.url()).pathname).toContain("/client/");
+    expect(new URL(page.url()).searchParams.get("document")).toBe(quoteId);
+    await expect(
+      page.getByRole("link", { name: "Back to your paperwork" }),
+    ).toBeVisible();
+    // Legacy portal signing URLs must keep the same customer portal, too.
+    const documentSrc = await page
+      .locator('iframe[title="Quote acceptance"]')
+      .getAttribute("src");
+    const legacyPath = documentSrc!
+      .replace("/api/agreement-sign/", "/agreement/")
+      .replace(/\/document$/, "");
+    await page.goto(
+      `${legacyPath}?returnTo=${encodeURIComponent(new URL(portalUrl).pathname + "?view=paperwork")}`,
+    );
+    await expect(page).toHaveURL(new RegExp(`document=${quoteId}`));
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const navigation = page.getByRole("navigation", {
+        name: "Client navigation",
+      });
+      if (width === 390) await page.getByText("Menu", { exact: true }).click();
+      await expect(
+        navigation
+          .filter({ visible: true })
+          .getByRole("link", { name: "Paperwork", exact: true }),
+      ).toHaveAttribute("aria-current", "page");
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+      if (width === 390) await page.getByText("Menu", { exact: true }).click();
+      await page.screenshot({
+        path: test.info().outputPath(`portal-paperwork-${width}.png`),
+        fullPage: true,
+      });
+    }
     await page.getByRole("button", { name: "Type name", exact: true }).click();
     await page
       .getByRole("checkbox", { name: /I have reviewed this document/ })
@@ -618,6 +657,11 @@ cloud(
       .click();
     await expect(
       page.getByRole("heading", { name: "Signature saved" }),
+    ).toBeVisible();
+    expect(new URL(page.url()).pathname).toContain("/client/");
+    await page.getByRole("link", { name: "Back to your paperwork" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Completed by you" }),
     ).toBeVisible();
     const workspace = await (await api.get("/api/workspace")).json();
     expect(
