@@ -495,6 +495,20 @@ cloud(
       page.getByRole("heading", { name: "Agreement details", exact: true }),
     ).toHaveCount(0);
     const staffUrl = page.url();
+    const staffMonitor = await page.context().newPage();
+    const staffPaperworkPath = `/?view=Quotes&project=${quote.id}&tab=paperwork`;
+    const statusBadge = (title: string) =>
+      staffMonitor
+        .getByRole("article")
+        .filter({
+          has: staffMonitor.getByRole("heading", { name: title, exact: true }),
+        })
+        .filter({ visible: true })
+        .locator(".paperwork-status");
+    await staffMonitor.goto(staffPaperworkPath);
+    await expect(statusBadge("Master services agreement")).toHaveText(
+      "Awaiting company signature",
+    );
     const staff = await api.post(
       staffUrl.replace("/agreement/", "/api/agreement-sign/"),
       {
@@ -509,6 +523,9 @@ cloud(
       },
     );
     expect(staff.status()).toBe(200);
+    await expect(statusBadge("Master services agreement")).toHaveText(
+      "Awaiting customer signature",
+    );
     expect((await api.get(tabletPortal)).status()).toBe(404);
     const next = (await staff.json()).nextSigningUrl;
     expect(next).toContain("/agreement/");
@@ -526,6 +543,9 @@ cloud(
       },
     );
     expect(customer.status()).toBe(200);
+    await expect(statusBadge("Master services agreement")).toHaveText(
+      "Completed",
+    );
     const evidence = await company.admin
       .from("remodel_agreement_signers")
       .select("signature_evidence")
@@ -705,6 +725,10 @@ cloud(
     expect(frozen).toContain("12,000.00");
     expect(frozen).not.toContain("14,000.00");
     const portalUrl = (await share.json()).portalUrl;
+    await staffMonitor.goto(staffPaperworkPath);
+    await expect(statusBadge("Quote acceptance")).toHaveText(
+      "Awaiting customer signature",
+    );
     await page.goto(portalUrl);
     await page
       .getByRole("link", { name: "Review & complete", exact: true })
@@ -763,6 +787,8 @@ cloud(
     await expect(
       page.getByRole("heading", { name: "Signature saved" }),
     ).toBeVisible();
+    await staffMonitor.bringToFront();
+    await expect(statusBadge("Quote acceptance")).toHaveText("Completed");
     const acceptedPdf = await pdfText(
       await (await api.get(`/api/paperwork/${quoteId}/document`)).body(),
     );
@@ -863,6 +889,10 @@ cloud(
       .click();
     await page.waitForURL("**/agreement/**sender=1**");
     const senderUrl = page.url();
+    await staffMonitor.goto(staffPaperworkPath);
+    await expect(statusBadge("Master services agreement")).toHaveText(
+      "Awaiting company signature",
+    );
     const senderSigningApi = new URL(senderUrl).pathname.replace(
       "/agreement/",
       "/api/agreement-sign/",
@@ -946,6 +976,10 @@ cloud(
         "This agreement is available to the customer in their portal.",
       ),
     ).toBeVisible();
+    await staffMonitor.bringToFront();
+    await expect(statusBadge("Master services agreement")).toHaveText(
+      "Awaiting customer signature",
+    );
     // Missing test mailbox credentials must not erase a signature or force a re-sign.
     await expect(
       page.getByRole("button", { name: "Retry customer email", exact: true }),
@@ -1013,6 +1047,10 @@ cloud(
       page.getByRole("heading", { name: "Signature saved", exact: true }),
     ).toBeVisible();
     // The current-quote document follows the same tablet-to-portal path as the MSA.
+    await staffMonitor.bringToFront();
+    await expect(statusBadge("Master services agreement")).toHaveText(
+      "Completed",
+    );
     const tabletQuote = await api.post("/api/paperwork", {
       headers,
       data: { templateId: ids[1], quoteId: quote.id, supersedesId: quoteId },
@@ -1025,6 +1063,10 @@ cloud(
     });
     expect(tabletQuoteStart.status()).toBe(200);
     const tabletQuoteUrl = (await tabletQuoteStart.json()).url;
+    await staffMonitor.goto(staffPaperworkPath);
+    await expect(statusBadge("Quote acceptance")).toHaveText(
+      "Awaiting customer signature",
+    );
     const tabletQuotePortal = `${portalUrl}&document=${tabletQuoteId}`;
     expect((await api.get(tabletQuotePortal)).status()).toBe(404);
     expect(
@@ -1067,5 +1109,8 @@ cloud(
     await expect(
       page.locator('iframe[title="Quote acceptance"]'),
     ).toBeVisible();
+    await staffMonitor.bringToFront();
+    await expect(statusBadge("Quote acceptance")).toHaveText("Completed");
+    await staffMonitor.close();
   },
 );
