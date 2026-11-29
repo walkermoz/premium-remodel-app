@@ -231,6 +231,83 @@ function quoteSectionKey(item: ScopeItem) {
       : "ungrouped";
 }
 
+export function drawQuotePdfAcceptance(
+  page: PDFPage,
+  cursor: number,
+  acceptance: Pick<
+    NonNullable<Quote["quoteAcceptance"]>,
+    "signedName" | "signedAt" | "signatureMethod" | "signatureStrokes"
+  >,
+  regular: PDFFont,
+  regional?: { locale?: string; timezone?: string },
+) {
+  drawTop(page, "Signature", LEFT, cursor, regular, 8);
+  drawTop(page, "Print name", 280, cursor, regular, 8);
+  const signatureLeft = LEFT + 4;
+  const signatureBottom = PAGE_HEIGHT - cursor - 55;
+  if (acceptance.signatureMethod === "typed")
+    drawTop(
+      page,
+      acceptance.signedName,
+      signatureLeft,
+      cursor + 23,
+      regular,
+      Math.min(
+        17,
+        190 /
+          Math.max(
+            regular.widthOfTextAtSize(safeText(acceptance.signedName), 1),
+            1,
+          ),
+      ),
+    );
+  else
+    for (const stroke of acceptance.signatureStrokes) {
+      for (let index = 1; index < stroke.length; index++) {
+        page.drawLine({
+          start: {
+            x: signatureLeft + stroke[index - 1][0] * 195,
+            y: signatureBottom + (1 - stroke[index - 1][1]) * 40,
+          },
+          end: {
+            x: signatureLeft + stroke[index][0] * 195,
+            y: signatureBottom + (1 - stroke[index][1]) * 40,
+          },
+          thickness: 1.4,
+          color: colors.navy,
+        });
+      }
+    }
+  drawTop(
+    page,
+    acceptance.signedName,
+    280,
+    cursor + 22,
+    regular,
+    Math.min(
+      9,
+      (RIGHT - 284) /
+        Math.max(
+          regular.widthOfTextAtSize(safeText(acceptance.signedName), 1),
+          1,
+        ),
+    ),
+  );
+  drawTop(
+    page,
+    `Date: ${new Intl.DateTimeFormat(regional?.locale || "en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      timeZone: regional?.timezone || "America/New_York",
+    }).format(new Date(acceptance.signedAt))}`,
+    LEFT,
+    cursor + 58,
+    regular,
+    8,
+  );
+}
+
 export async function buildQuotePdf(
   quote: Quote,
   scope: ScopeItem[],
@@ -488,51 +565,17 @@ export async function buildQuotePdf(
   }
   drawTop(page, "CUSTOMER ACCEPTANCE", LEFT, cursor, bold, 7, colors.muted);
   cursor += 18;
+  pdf.setKeywords([
+    `servicebuddy_acceptance_v1=${pages.indexOf(page)},${PAGE_HEIGHT - cursor - 8}`,
+  ]);
   const acceptance = quote.quoteAcceptance;
   if (acceptance) {
-    drawTop(page, "Signature", LEFT, cursor, regular, 8);
-    drawTop(page, "Print name", 280, cursor, regular, 8);
-    const signatureLeft = LEFT + 4;
-    const signatureBottom = PAGE_HEIGHT - cursor - 55;
-    if (acceptance.signatureMethod === "typed")
-      drawTop(
-        page,
-        acceptance.signedName,
-        signatureLeft,
-        cursor + 23,
-        regular,
-        17,
-      );
-    else
-      for (const stroke of acceptance.signatureStrokes) {
-        for (let index = 1; index < stroke.length; index++) {
-          page.drawLine({
-            start: {
-              x: signatureLeft + stroke[index - 1][0] * 195,
-              y: signatureBottom + (1 - stroke[index - 1][1]) * 40,
-            },
-            end: {
-              x: signatureLeft + stroke[index][0] * 195,
-              y: signatureBottom + (1 - stroke[index][1]) * 40,
-            },
-            thickness: 1.4,
-            color: colors.navy,
-          });
-        }
-      }
-    drawTop(page, acceptance.signedName, 280, cursor + 22, regular, 9);
-    drawTop(
+    drawQuotePdfAcceptance(
       page,
-      `Date: ${new Intl.DateTimeFormat(business.regional?.locale || "en-US", {
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-        timeZone: business.regional?.timezone || "America/New_York",
-      }).format(new Date(acceptance.signedAt))}`,
-      LEFT,
-      cursor + 58,
+      cursor,
+      acceptance,
       regular,
-      8,
+      business.regional,
     );
   } else {
     drawTop(

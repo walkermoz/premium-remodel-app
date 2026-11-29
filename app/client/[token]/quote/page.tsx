@@ -64,6 +64,7 @@ import ClientQuoteFlow from "./client-quote-flow";
 import { getPublicQuoteFlowInstance } from "@/lib/quote-flow-instances";
 import styles from "./quote.module.css";
 import { portalPaperwork } from "@/lib/paperwork";
+import { groupPaperworkVersions } from "@/lib/paperwork-version-history";
 import { readAgreementSigningSession } from "@/lib/agreement-packets";
 import AgreementSigningView from "@/app/agreement/[token]/agreement-signing-view";
 
@@ -305,10 +306,11 @@ async function ClientSectionView({
         />
       );
     }
-    const pending = paperwork.filter(
+    const versions = groupPaperworkVersions(paperwork);
+    const pending = versions.current.filter(
       (d) => !d.recipientComplete && d.status !== "completed",
     );
-    const complete = paperwork.filter(
+    const complete = versions.current.filter(
       (d) => d.recipientComplete || d.status === "completed",
     );
     return (
@@ -362,6 +364,30 @@ async function ClientSectionView({
               </article>
             ))}
           </section>
+        )}
+        {versions.history.length > 0 && (
+          <details className={styles.paperworkHistory}>
+            <summary>Previous versions ({versions.history.length})</summary>
+            {versions.history.map((document) => (
+              <article key={document.id}>
+                <div>
+                  <h3>{document.title}</h3>
+                  <p>
+                    Previous version
+                    {document.status === "completed" ? " · Completed" : ""}
+                  </p>
+                </div>
+                {document.url && (
+                  <a
+                    className={styles.outlineAction}
+                    href={`${quoteUrl}?view=paperwork&document=${document.id}`}
+                  >
+                    View previous version
+                  </a>
+                )}
+              </article>
+            ))}
+          </details>
         )}
       </section>
     );

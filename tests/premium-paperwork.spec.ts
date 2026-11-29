@@ -532,6 +532,7 @@ cloud(
     expect(packets).toHaveLength(2);
     const quotePdf = await api.get(`/api/paperwork/${quoteId}/document`);
     const before = await pdfText(await quotePdf.body());
+    expect(before).not.toContain("Document details");
     expect(before).toContain("Cabinet installation");
     expect(before).toContain("10,000.00");
     expect(before).not.toContain("765,432");
@@ -610,6 +611,9 @@ cloud(
     await expect(
       page.locator('iframe[title="Quote acceptance"]'),
     ).toBeVisible();
+    await expect(page.getByRole("list", { name: "Signing order" })).toHaveCount(
+      0,
+    );
     expect(new URL(page.url()).pathname).toContain("/client/");
     expect(new URL(page.url()).searchParams.get("document")).toBe(quoteId);
     await expect(
@@ -658,6 +662,17 @@ cloud(
     await expect(
       page.getByRole("heading", { name: "Signature saved" }),
     ).toBeVisible();
+    const acceptedPdf = await pdfText(
+      await (await api.get(`/api/paperwork/${quoteId}/document`)).body(),
+    );
+    await expect(
+      page.locator('iframe[title="Quote acceptance"]'),
+    ).toHaveAttribute("src", /completion=completed/);
+    expect(acceptedPdf).not.toContain("Document details");
+    expect(acceptedPdf).toContain("Electronic signature audit");
+    expect(
+      acceptedPdf.match(/Taylor Customer/g)!.length,
+    ).toBeGreaterThanOrEqual(3);
     expect(new URL(page.url()).pathname).toContain("/client/");
     await page.getByRole("link", { name: "Back to your paperwork" }).click();
     await expect(
@@ -704,6 +719,21 @@ cloud(
     expect(senderDraft.status()).toBe(201);
     const senderPacketId = (await senderDraft.json()).id;
     await page.goto(`/?view=Quotes&project=${quote.id}&tab=paperwork`);
+    await expect(
+      page.getByRole("heading", {
+        name: "Master services agreement",
+        exact: true,
+      }),
+    ).toHaveCount(1);
+    await expect(page.locator(".paperwork-history > summary")).toBeVisible();
+    await page.locator(".paperwork-history > summary").click();
+    await expect(
+      page.getByRole("button", {
+        name: "Preview previous version",
+        exact: true,
+      }),
+    ).toHaveCount(2);
+    await page.locator(".paperwork-history > summary").click();
     const senderRow = page
       .getByRole("article")
       .filter({

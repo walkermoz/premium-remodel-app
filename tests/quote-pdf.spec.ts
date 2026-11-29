@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { buildQuotePdf, quotePdfFileName } from "../lib/quote-pdf";
 import { UNGROUPED_SCOPE_PROJECT_ID } from "../lib/scope-projects";
 import type { Quote, ScopeItem } from "../lib/types";
+import { fillQuotePdfAcceptance } from "../lib/quote-pdf-acceptance";
 
 const timestamp = "2026-09-28T14:44:39.000Z";
 const quote: Quote = {
@@ -35,6 +36,77 @@ const premiumBusiness = {
   website: "https://premiumremodel.com",
   phone: "(919) 454-4012",
 };
+
+for (const legacy of [false, true])
+  for (const method of ["typed", "drawn"] as const)
+    test(`quote acceptance fills the original page (${legacy ? "older frozen PDF" : "current PDF"}, ${method})`, async ({}, testInfo) => {
+      const testQuote = {
+        ...quote,
+        name: "TEST ONLY - quote acceptance preview",
+        client: "TEST Customer With A Very Long Printed Name",
+        clientPhone: "",
+        preparedBy: "TEST Company Representative",
+        preparedByPhone: "",
+        address: "TEST ONLY - no construction site",
+        quoteNotes:
+          "TEST ONLY: software verification. No real services, payment, or legal acceptance are authorized.",
+      };
+      const unsigned = await buildQuotePdf(
+        testQuote,
+        [scopeItem(0)],
+        null,
+        [],
+        premiumBusiness,
+      );
+      const source = await PDFDocument.load(unsigned);
+      if (legacy) source.setKeywords([]);
+      const frozen = legacy ? await source.save() : unsigned;
+      const original = Buffer.from(frozen);
+      const bytes = await fillQuotePdfAcceptance(frozen, {
+        signedName: testQuote.client,
+        signatureMethod: method,
+        signatureStrokes:
+          method === "typed"
+            ? []
+            : [
+                [
+                  [0.1, 0.8],
+                  [0.3, 0.1],
+                  [0.5, 0.8],
+                  [0.8, 0.2],
+                ],
+              ],
+        signedAt: "2026-11-29T01:02:03Z",
+      });
+      const signed = await PDFDocument.load(bytes);
+      expect(signed.getPageCount()).toBe(source.getPageCount());
+      expect(Buffer.from(frozen).equals(original)).toBe(true);
+      const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+      const task = getDocument({ data: new Uint8Array(bytes) });
+      const parsed = await task.promise;
+      const page = await parsed.getPage(1);
+      const text = await page.getTextContent();
+      const names = text.items.filter(
+        (item): item is typeof item & { str: string; transform: number[] } =>
+          "str" in item && item.str === testQuote.client,
+      );
+      if (method === "typed") {
+        const signatureText = names.find(
+          (item) => item.transform[4] === 48,
+        ) as (typeof names)[number] & { width: number };
+        expect(signatureText).toBeTruthy();
+        expect(signatureText.width).toBeLessThanOrEqual(195.1);
+      }
+      expect(names.some((item) => item.transform[4] === 280)).toBe(true);
+      expect(
+        text.items.some(
+          (item) => "str" in item && item.str === "Date: November 28, 2026",
+        ),
+      ).toBe(true);
+      await task.destroy();
+      const { writeFile } = await import("node:fs/promises");
+      await writeFile(testInfo.outputPath("accepted-quote.pdf"), bytes);
+    });
 
 function scopeItem(index: number): ScopeItem {
   return {
@@ -100,20 +172,26 @@ test("selected before and concept photos are included on a labeled quote page", 
   })
     .jpeg()
     .toBuffer();
-  const bytes = await buildQuotePdf(quote, [scopeItem(0)], logo, [
-    {
-      attachmentId: crypto.randomUUID(),
-      kind: "before",
-      caption: "Existing bath",
-      bytes: image,
-    },
-    {
-      attachmentId: crypto.randomUUID(),
-      kind: "concept",
-      caption: "Warm spa concept",
-      bytes: image,
-    },
-  ], premiumBusiness);
+  const bytes = await buildQuotePdf(
+    quote,
+    [scopeItem(0)],
+    logo,
+    [
+      {
+        attachmentId: crypto.randomUUID(),
+        kind: "before",
+        caption: "Existing bath",
+        bytes: image,
+      },
+      {
+        attachmentId: crypto.randomUUID(),
+        kind: "concept",
+        caption: "Warm spa concept",
+        bytes: image,
+      },
+    ],
+    premiumBusiness,
+  );
   const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const document = await getDocument({ data: bytes }).promise;
   expect(document.numPages).toBe(2);
