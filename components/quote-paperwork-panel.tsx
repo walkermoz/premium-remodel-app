@@ -720,6 +720,7 @@ export default function QuotePaperworkPanel({
       {adding && (
         <PaperworkDialog
           title={editing ? "Edit paperwork draft" : "Add paperwork"}
+          dismissOnBackdrop
           onClose={() => {
             setAdding(false);
             setEditing(null);
