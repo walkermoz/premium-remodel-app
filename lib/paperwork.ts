@@ -13,6 +13,7 @@ import {
   paperworkAccessToken,
   publishedTemplate,
   renderAgreementPacketDocument,
+  readAgreementSigningSession,
   tokenHash,
   type PacketRow,
   type SignerRow,
@@ -29,6 +30,7 @@ import { createClientEmailToken } from "./client-portal";
 import { updateRecord } from "./repository";
 import { appearsOnCustomerQuote } from "./customer-quote-scope";
 import type { Quote, ScopeItem } from "./types";
+import { requireOrganizationCapability } from "./organization-permissions";
 import {
   captureBuiltinDocument,
   msaPaperworkDefaults,
@@ -707,7 +709,7 @@ export async function startPaperwork(
   origin: string,
 ) {
   await refreshQuotePaperwork(user, id);
-  const record = await paperworkRecord(user.organizationId, id);
+  let record = await paperworkRecord(user.organizationId, id);
   const config = paperworkConfigurationSchema.parse(
     record.packet.template_snapshot.paperwork,
   );
@@ -722,9 +724,32 @@ export async function startPaperwork(
     throw new HttpError(409, "Customer portal delivery is not configured.");
   if (notify && (!config.email || channel !== "portal"))
     throw new HttpError(409, "Email notifications are not configured.");
-  const current =
+  let current =
     record.signers.find((s) => s.status !== "signed") || record.signers[0];
   if (!current) throw new HttpError(409, "Configure a recipient first.");
+  // An unsigned MSA draft is signed by the employee actually sending it.
+  // Previously shared or signed copies retain their frozen representative.
+  if (
+    channel === "portal" &&
+    record.packet.status === "draft" &&
+    config.documentKind === "premium_msa" &&
+    current.party_type === "staff" &&
+    current.email.toLowerCase() !== user.email.toLowerCase()
+  ) {
+    const senderId = current.id;
+    await savePaperworkDraft(user, id, {
+      revision: record.packet.revision,
+      refreshFromQuote: false,
+      values: record.values,
+      recipients: record.signers.map((s) => ({
+        roleId: s.role_id,
+        name: s.id === senderId ? user.name : s.name,
+        email: s.id === senderId ? user.email : s.email,
+      })),
+    });
+    record = await paperworkRecord(user.organizationId, id);
+    current = record.signers.find((s) => s.id === senderId)!;
+  }
   if (
     channel === "portal" &&
     record.signers.some((s) => s.party_type === "customer" && !s.email)
@@ -746,6 +771,47 @@ export async function startPaperwork(
     .eq("id", current.id);
   if (activated.error) throw activated.error;
   const signingUrl = `${origin}/agreement/${access}`;
+  if (
+    channel === "portal" &&
+    current.party_type === "staff" &&
+    current.status !== "signed"
+  ) {
+    if (current.email.toLowerCase() !== user.email.toLowerCase())
+      throw new HttpError(
+        409,
+        `This document needs ${current.name}'s company signature. Have them send it, or revise the assigned representative.`,
+      );
+    const { quote } = await quoteSnapshot(user, record.packet.quote_id);
+    if (
+      !quote.clientEmail ||
+      !record.signers.some(
+        (s) =>
+          s.party_type === "customer" &&
+          s.email.toLowerCase() === quote.clientEmail?.toLowerCase(),
+      )
+    )
+      throw new HttpError(
+        400,
+        "Confirm the quote customer email and document recipient before signing and sending.",
+      );
+    // Freeze for internal signature collection without exposing a new packet to the customer.
+    const prepared = await supabaseAdmin().rpc("remodel_publish_paperwork", {
+      p_org: user.organizationId,
+      p_id: id,
+      p_revision: record.packet.revision,
+      p_channel: "onsite",
+      p_notify: false,
+    });
+    if (prepared.error) throw prepared.error;
+    if (!prepared.data)
+      throw new HttpError(409, "Paperwork changed. Refresh before signing.");
+    return {
+      requiresSenderSignature: true,
+      url: `${signingUrl}?sender=1&notify=${notify ? "1" : "0"}`,
+      published: false,
+      delivery: "not_requested" as const,
+    };
+  }
   let portalUrl = signingUrl;
   let customerPortalEmail = "";
   if (channel === "portal") {
@@ -856,6 +922,27 @@ export async function startPaperwork(
     delivery,
     published: channel === "portal",
   };
+}
+export async function requirePaperworkSender(
+  user: WorkspaceUser,
+  token: string,
+) {
+  await requireOrganizationCapability(user, "agreements.manage");
+  const session = await readAgreementSigningSession(token);
+  const record = await paperworkRecord(user.organizationId, session.packetId);
+  const signer = record.signers.find(
+    (s) => s.role_id === session.signer.roleId,
+  );
+  if (
+    !signer ||
+    signer.party_type !== "staff" ||
+    signer.email.toLowerCase() !== user.email.toLowerCase()
+  )
+    throw new HttpError(
+      403,
+      "Sign in as the assigned company representative to sign and send this document.",
+    );
+  return { session, record };
 }
 /** Customer notifications stay in the portal; staff and external packets keep private signing links. */
 export async function paperworkCustomerPortalPath(

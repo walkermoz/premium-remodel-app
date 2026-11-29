@@ -508,3 +508,16 @@
   display: inline-flex;
   margin-bottom: 18px;
 }
+.senderNotice {
+  width: min(100%, 860px);
+  margin: 12px auto 20px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--blue-soft);
+  line-height: 1.6;
+}
+.senderNotice a {
+  display: block;
+  margin-top: 8px;
+}

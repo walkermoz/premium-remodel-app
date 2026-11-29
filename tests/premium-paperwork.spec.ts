@@ -48,7 +48,7 @@ async function pdfText(bytes: Uint8Array) {
 
 cloud(
   "real MSA terms and exact quote PDFs sign independently without changing quote status",
-  async ({ company, page }) => {
+  async ({ company, page, request }) => {
     const api = page.request;
     expect(
       (await api.post("/api/paperwork/ready", { headers, data: {} })).status(),
@@ -668,5 +668,183 @@ cloud(
       workspace.quotes.find((q: { id: string }) => q.id === quote.id).status,
     ).toBe("Draft");
     expect(workspace.projects).toHaveLength(0);
+
+    // Sending a fresh MSA requires the authenticated company sender's signature first.
+    await page.setViewportSize({ width: 1280, height: 844 });
+    const senderDraft = await api.post("/api/paperwork", {
+      headers,
+      data: {
+        templateId: ids[0],
+        quoteId: quote.id,
+        recipients: [
+          { roleId: "staff", name: "Workspace Owner", email: company.email },
+          {
+            roleId: "customer",
+            name: "Taylor Customer",
+            email: "taylor@example.com",
+          },
+        ],
+      },
+    });
+    expect(senderDraft.status()).toBe(201);
+    const senderPacketId = (await senderDraft.json()).id;
+    await page.goto(`/?view=Quotes&project=${quote.id}&tab=paperwork`);
+    const senderRow = page
+      .getByRole("article")
+      .filter({
+        has: page.getByRole("heading", {
+          name: "Master services agreement",
+          exact: true,
+        }),
+      })
+      .filter({
+        has: page.getByRole("button", { name: "Edit details", exact: true }),
+      });
+    await senderRow
+      .getByRole("button", { name: "Send to portal", exact: true })
+      .click();
+    const sendDialog = page.getByRole("dialog", {
+      name: "Send paperwork to portal",
+    });
+    await expect(
+      sendDialog.getByText(/Sign as the company representative first/),
+    ).toBeVisible();
+    await sendDialog
+      .getByRole("checkbox", { name: "Notify by email", exact: true })
+      .check();
+    await sendDialog
+      .getByRole("button", { name: "Sign & send to customer", exact: true })
+      .click();
+    await page.waitForURL("**/agreement/**sender=1**");
+    const senderUrl = page.url();
+    const senderSigningApi = new URL(senderUrl).pathname.replace(
+      "/agreement/",
+      "/api/agreement-sign/",
+    );
+    await expect(
+      page.getByText("Sign before sending", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("textbox", { name: "Print name", exact: true }),
+    ).toHaveValue("Workspace Admin");
+    expect(
+      (
+        await request.post(senderSigningApi, {
+          headers,
+          data: { sendToPortal: { notify: true } },
+        })
+      ).status(),
+    ).toBe(401);
+    expect(
+      (
+        await request.post("/api/auth", {
+          headers,
+          data: { action: "login", email: company.email, password },
+        })
+      ).status(),
+    ).toBe(200);
+    expect(
+      (
+        await request.post(senderSigningApi, {
+          headers,
+          data: { sendToPortal: { notify: true } },
+        })
+      ).status(),
+    ).toBe(403);
+    expect(
+      (
+        await api.post(senderSigningApi, {
+          headers: { Origin: "https://untrusted.example" },
+          data: { sendToPortal: { notify: true } },
+        })
+      ).status(),
+    ).toBe(403);
+    const internal = await company.admin
+      .from("remodel_agreement_packets")
+      .select("template_snapshot")
+      .eq("organization_id", company.organizationId)
+      .eq("id", senderPacketId)
+      .single();
+    expect(internal.error).toBeNull();
+    expect(internal.data?.template_snapshot.portalPublished).toBe(false);
+    expect(internal.data?.template_snapshot.notifyEmail).toBe(false);
+    await page.screenshot({
+      path: test.info().outputPath("sender-sign-before-send.png"),
+      fullPage: true,
+    });
+    expect(await (await api.get(portalUrl)).text()).not.toContain(
+      `document=${senderPacketId}`,
+    );
+    await page.getByRole("button", { name: "Type name", exact: true }).click();
+    await page
+      .getByRole("checkbox", { name: /I have reviewed this document/ })
+      .check();
+    await page
+      .getByRole("button", { name: "Sign & send to customer", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Signature saved", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "This agreement is available to the customer in their portal.",
+      ),
+    ).toBeVisible();
+    // Missing test mailbox credentials must not erase a signature or force a re-sign.
+    await expect(
+      page.getByRole("button", { name: "Retry customer email", exact: true }),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Retry customer email", exact: true })
+      .click();
+    await expect(
+      page.getByRole("button", { name: "Retry customer email", exact: true }),
+    ).toBeEnabled();
+    const companySignature = await company.admin
+      .from("remodel_agreement_signers")
+      .select("id,status,signed_at")
+      .eq("organization_id", company.organizationId)
+      .eq("packet_id", senderPacketId)
+      .eq("party_type", "staff");
+    expect(companySignature.error).toBeNull();
+    expect(companySignature.data).toHaveLength(1);
+    expect(companySignature.data![0].status).toBe("signed");
+    expect(companySignature.data![0].signed_at).toBeTruthy();
+    await page.goto(portalUrl);
+    await page
+      .getByRole("link", { name: "Review & complete", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", {
+        name: "Master services agreement",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("navigation", { name: "Client navigation" }),
+    ).toBeVisible();
+    const customerToken = (await page
+      .locator('iframe[title="Master services agreement"]')
+      .getAttribute("src"))!
+      .replace("/api/agreement-sign/", "")
+      .replace("/document", "");
+    expect(
+      (
+        await api.post(`/api/agreement-sign/${customerToken}`, {
+          headers,
+          data: { sendToPortal: { notify: true } },
+        })
+      ).status(),
+    ).toBe(403);
+    await page.getByRole("button", { name: "Type name", exact: true }).click();
+    await page
+      .getByRole("checkbox", { name: /I have reviewed this document/ })
+      .check();
+    await page
+      .getByRole("button", { name: "Sign document", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { name: "Signature saved", exact: true }),
+    ).toBeVisible();
   },
 );
