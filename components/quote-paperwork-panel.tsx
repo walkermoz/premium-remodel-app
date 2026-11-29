@@ -31,7 +31,7 @@ type Template = {
 type Recipient = {
   id?: string;
   roleId: string;
-  partyType?: string;
+  partyType?: AgreementSignerRole["partyType"];
   name: string;
   email: string;
   label?: string;
@@ -248,7 +248,7 @@ export default function QuotePaperworkPanel({
         signerRoles: editing.recipients.map((r, index) => ({
           id: r.roleId,
           label: r.label || r.name,
-          partyType: "customer" as const,
+          partyType: r.partyType || ("customer" as const),
           order: index + 1,
           required: true,
           nameBinding: null,
@@ -257,6 +257,19 @@ export default function QuotePaperworkPanel({
         paperwork: editing.configuration,
       }
     : templates.find((t) => t.id === templateId);
+  function templateRecipients(template: Template | undefined): Recipient[] {
+    return (template?.signerRoles || [])
+      .filter((role) => role.required)
+      .sort((a, b) => a.order - b.order)
+      .map((role) => ({
+        roleId: role.id,
+        label: role.label,
+        partyType: role.partyType,
+        name: role.partyType === "staff" ? user.name : quote.client,
+        email:
+          role.partyType === "staff" ? user.email : quote.clientEmail || "",
+      }));
+  }
   function choose(id: string) {
     setRefreshFromQuote(false);
     setTemplateId(id);
@@ -265,16 +278,7 @@ export default function QuotePaperworkPanel({
     );
     setError("");
     const template = templates.find((t) => t.id === id);
-    setRecipients(
-      (template?.signerRoles || [])
-        .filter((role) => role.required)
-        .map((role) => ({
-          roleId: role.id,
-          name: role.partyType === "staff" ? user.name : quote.client,
-          email:
-            role.partyType === "staff" ? user.email : quote.clientEmail || "",
-        })),
-    );
+    setRecipients(templateRecipients(template));
   }
   async function add(event: React.FormEvent) {
     event.preventDefault();
@@ -508,9 +512,7 @@ export default function QuotePaperworkPanel({
               status="draft"
               statusLabel="Unsent"
               configuration={template.paperwork}
-              recipients={template.signerRoles.map((role) => ({
-                name: role.label,
-              }))}
+              recipients={templateRecipients(template)}
               actions={
                 <PaperworkActionBar
                   className="paperwork-actions"

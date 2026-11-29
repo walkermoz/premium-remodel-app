@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { FileText } from "lucide-react";
 import type { PaperworkConfiguration } from "@/lib/paperwork-schema";
+import styles from "./paperwork-document-card.module.css";
 
 export default function PaperworkDocumentCard({
   title,
@@ -19,7 +20,13 @@ export default function PaperworkDocumentCard({
   status: string;
   statusLabel: string;
   configuration: Pick<PaperworkConfiguration, "audience" | "completion">;
-  recipients: { name: string; email?: string }[];
+  recipients: {
+    roleId: string;
+    label?: string;
+    partyType?: string;
+    name: string;
+    email?: string;
+  }[];
   templateVersion?: number;
   completedAt?: string;
   actions: ReactNode;
@@ -57,14 +64,37 @@ export default function PaperworkDocumentCard({
               ? "Answers required"
               : "For review"}
         </p>
-        <p>
-          {recipients
-            .map(
-              (recipient) =>
-                `${recipient.name}${recipient.email ? ` (${recipient.email})` : ""}`,
-            )
-            .join(" · ")}
-        </p>
+        <section
+          aria-label={
+            configuration.completion === "signature" ? "Signers" : "Recipients"
+          }
+        >
+          <h4 className={styles.heading}>
+            {configuration.completion === "signature"
+              ? "Signers"
+              : "Recipients"}
+          </h4>
+          <dl className={styles.recipients}>
+            {recipients.map((recipient) => (
+              <div key={recipient.roleId} className={styles.recipient}>
+                <dt>
+                  {recipient.label ||
+                    (recipient.partyType === "staff"
+                      ? "Company representative"
+                      : recipient.partyType === "customer"
+                        ? "Customer"
+                        : "Recipient")}
+                </dt>
+                <dd>
+                  <span className={styles.name}>
+                    {recipient.name.trim() || "Not assigned"}
+                  </span>
+                  {recipient.email && <span>{recipient.email}</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
         {status === "draft" && <p>Not sent.</p>}
         {managementActions}
       </details>
