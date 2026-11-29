@@ -380,6 +380,24 @@ cloud(
     await expect(
       paperwork.getByRole("button", { name: /Prepare/ }),
     ).toHaveCount(0);
+    await expect(
+      paperwork.locator(".paperwork-row > details > summary"),
+    ).toHaveText(["Details & history", "Details & history"]);
+    const defaultQuoteRow = paperwork.getByRole("article").filter({
+      has: page.getByRole("heading", {
+        name: "Quote acceptance",
+        exact: true,
+      }),
+    });
+    await defaultQuoteRow.locator("details > summary").click();
+    await expect(defaultQuoteRow.locator("details")).toContainText(
+      "Customer paperwork · Signatures required",
+    );
+    await expect(defaultQuoteRow.locator("details")).toContainText("Not sent.");
+    await expect(
+      defaultQuoteRow.getByRole("button", { name: "Void paperwork" }),
+    ).toHaveCount(0);
+    await defaultQuoteRow.locator("details > summary").click();
     const msaRow = paperwork.getByRole("article").filter({
       has: page.getByRole("heading", {
         name: "Master services agreement",
@@ -418,6 +436,15 @@ cloud(
       "Send to portal",
     ]);
     await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(
+      paperwork.locator(".paperwork-row > details > summary"),
+    ).toHaveText(["Details & history", "Details & history"]);
+    await msaRow.locator("details > summary").click();
+    await expect(msaRow.locator("details")).toContainText("Not sent.");
+    await expect(
+      msaRow.getByRole("button", { name: "Void paperwork" }),
+    ).toBeVisible();
+    await msaRow.locator("details > summary").click();
     const ready = await api.post("/api/paperwork/ready", {
       headers,
       data: { templateId: ids[0], quoteId: quote.id },

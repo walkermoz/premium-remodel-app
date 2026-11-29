@@ -17,6 +17,7 @@ import {
   staffPaperworkManagementActions,
 } from "@/lib/paperwork-actions";
 import PaperworkActionBar from "./paperwork-action-bar";
+import PaperworkDocumentCard from "./paperwork-document-card";
 
 type Template = {
   id: string;
@@ -496,126 +497,105 @@ export default function QuotePaperworkPanel({
       ) : (
         <div className="paperwork-list">
           {defaultTemplates.map((template) => (
-            <article className="paperwork-row" key={`default-${template.id}`}>
-              <div className="paperwork-row-content">
-                <FileText size={20} />
-                <div>
-                  <h3>{template.name}</h3>
-                  <p>
-                    {template.paperwork.documentKind === "premium_msa"
-                      ? "Your MSA with the company representative and customer signatures."
-                      : "The current quote, ready for the customer to review and sign."}
-                  </p>
-                </div>
-                <span className="paperwork-status is-draft">Unsent</span>
-              </div>
-              <PaperworkActionBar
-                className="paperwork-actions"
-                disabled={Boolean(busy)}
-                actions={staffPaperworkActions({
-                  status: "draft",
-                  configuration: template.paperwork,
-                  canEdit: template.paperwork.documentKind === "premium_msa",
-                })}
-                bindings={{
-                  edit: {
-                    onClick: () => {
-                      setEditing(null);
-                      setReplacing(null);
-                      choose(template.id);
-                      setAdding(true);
+            <PaperworkDocumentCard
+              key={`default-${template.id}`}
+              title={template.name}
+              description={
+                template.paperwork.documentKind === "premium_msa"
+                  ? "Your MSA with the company representative and customer signatures."
+                  : "The current quote, ready for the customer to review and sign."
+              }
+              status="draft"
+              statusLabel="Unsent"
+              configuration={template.paperwork}
+              recipients={template.signerRoles.map((role) => ({
+                name: role.label,
+              }))}
+              actions={
+                <PaperworkActionBar
+                  className="paperwork-actions"
+                  disabled={Boolean(busy)}
+                  actions={staffPaperworkActions({
+                    status: "draft",
+                    configuration: template.paperwork,
+                    canEdit: template.paperwork.documentKind === "premium_msa",
+                  })}
+                  bindings={{
+                    edit: {
+                      onClick: () => {
+                        setEditing(null);
+                        setReplacing(null);
+                        choose(template.id);
+                        setAdding(true);
+                      },
                     },
-                  },
-                  preview: {
-                    onClick: () => void readyAction(template.id, "preview"),
-                  },
-                  onsite: {
-                    onClick: () => void readyAction(template.id, "onsite"),
-                  },
-                  portal: {
-                    onClick: () => void readyAction(template.id, "portal"),
-                  },
-                }}
-              />
-            </article>
+                    preview: {
+                      onClick: () => void readyAction(template.id, "preview"),
+                    },
+                    onsite: {
+                      onClick: () => void readyAction(template.id, "onsite"),
+                    },
+                    portal: {
+                      onClick: () => void readyAction(template.id, "portal"),
+                    },
+                  }}
+                />
+              }
+            />
           ))}
           {versions.current.map((document) => (
-            <article className="paperwork-row" key={document.id}>
-              <div className="paperwork-row-content">
-                <FileText size={20} />
-                <div>
-                  <h3>{document.title}</h3>
-                  <p>
-                    {document.recipients
-                      .map(
-                        (r) =>
-                          `${r.label || r.name}: ${r.status === "signed" ? "completed" : "pending"}`,
-                      )
-                      .join(" · ")}
-                  </p>
-                  <small>
-                    Template version {document.templateVersion}
-                    {document.completedAt
-                      ? ` · Completed ${new Date(document.completedAt).toLocaleDateString()}`
-                      : ""}
-                  </small>
-                </div>
-                <span className={`paperwork-status is-${document.status}`}>
-                  {paperworkStatusLabel(document)}
-                </span>
-              </div>
-              <PaperworkActionBar
-                className="paperwork-actions"
-                disabled={Boolean(busy)}
-                actions={staffPaperworkActions(document)}
-                bindings={{
-                  edit: {
-                    onClick: () => {
-                      setEditing(document);
-                      setRefreshFromQuote(false);
-                      setValues(document.values);
-                      setRecipients(document.recipients);
-                      setAdding(true);
-                      setError("");
+            <PaperworkDocumentCard
+              key={document.id}
+              title={document.title}
+              description={document.recipients
+                .map(
+                  (r) =>
+                    `${r.label || r.name}: ${r.status === "signed" ? "completed" : "pending"}`,
+                )
+                .join(" · ")}
+              status={document.status}
+              statusLabel={paperworkStatusLabel(document)}
+              configuration={document.configuration}
+              recipients={document.recipients}
+              templateVersion={document.templateVersion}
+              completedAt={document.completedAt}
+              actions={
+                <PaperworkActionBar
+                  className="paperwork-actions"
+                  disabled={Boolean(busy)}
+                  actions={staffPaperworkActions(document)}
+                  bindings={{
+                    edit: {
+                      onClick: () => {
+                        setEditing(document);
+                        setRefreshFromQuote(false);
+                        setValues(document.values);
+                        setRecipients(document.recipients);
+                        setAdding(true);
+                        setError("");
+                      },
                     },
-                  },
-                  preview: {
-                    onClick: () =>
-                      document.configuration.documentKind !== "custom" &&
-                      document.status === "draft"
-                        ? void readyAction(document.templateId, "preview")
-                        : setPreview(document),
-                  },
-                  onsite: { onClick: () => void act(document, "onsite") },
-                  portal: {
-                    onClick: () => {
-                      setDelivery(document);
-                      setNotify(
-                        needsCompanySignature(document) &&
-                          document.configuration.email,
-                      );
+                    preview: {
+                      onClick: () =>
+                        document.configuration.documentKind !== "custom" &&
+                        document.status === "draft"
+                          ? void readyAction(document.templateId, "preview")
+                          : setPreview(document),
                     },
-                  },
-                }}
-              />
-              <details>
-                <summary>Details & history</summary>
-                <p>
-                  {document.configuration.audience === "staff"
-                    ? "Staff only"
-                    : "Customer paperwork"}{" "}
-                  ·{" "}
-                  {document.configuration.completion === "signature"
-                    ? "Signatures required"
-                    : document.configuration.completion === "form"
-                      ? "Answers required"
-                      : "For review"}
-                </p>
-                <p>
-                  {document.recipients
-                    .map((r) => `${r.name}${r.email ? ` (${r.email})` : ""}`)
-                    .join(" · ")}
-                </p>
+                    onsite: { onClick: () => void act(document, "onsite") },
+                    portal: {
+                      onClick: () => {
+                        setDelivery(document);
+                        setNotify(
+                          needsCompanySignature(document) &&
+                            document.configuration.email,
+                        );
+                      },
+                    },
+                  }}
+                />
+              }
+              managementActions={
                 <PaperworkActionBar
                   disabled={Boolean(busy)}
                   actions={staffPaperworkManagementActions(
@@ -644,8 +624,8 @@ export default function QuotePaperworkPanel({
                     },
                   }}
                 />
-              </details>
-            </article>
+              }
+            />
           ))}
           {versions.history.length > 0 && (
             <details className="paperwork-history">

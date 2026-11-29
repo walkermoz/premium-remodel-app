@@ -2,6 +2,8 @@
 
 `lib/paperwork-actions.ts` is the fixed action registry and display policy for paperwork. `components/paperwork-action-bar.tsx` renders it in registry order, including DOM and keyboard order. Do not hand-code paperwork action rows or reorder them with CSS.
 
+`components/paperwork-document-card.tsx` owns the staff card layout for both default templates and saved documents. Both always include Details & history, including before the first preview. Unsaved templates show recipient roles and Not sent; saved copies show their actual recipient names, version, completion date, and permitted management actions. Do not create a separate template-card layout that gains sections only after saving.
+
 Each action has a stable identifier, label, and emphasis. Screens bind an identifier to its existing endpoint, handler, or URL. A screen may choose a business capability, but cannot set a different order. The staff draft order is Edit details, Preview, Sign in person, Send to portal. Portal recipients see Preview followed by Sign document, Complete form, or Review document, according to the configured completion type. Preview dialog headers use Download PDF followed by Close.
 
 The state policies omit editing for shared copies and omit signing/sending for completed or voided copies. History lists offer reference actions. Portal policies omit staff actions and withhold completion controls until the recipient is eligible. After the recipient completes their part, only Preview remains on their card. Downloads remain in document previews and history, rather than current staff cards.
