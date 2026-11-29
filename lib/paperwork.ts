@@ -1028,8 +1028,15 @@ export async function portalPaperwork(token: string) {
   }
   const output = [];
   for (const row of rows.data) {
+    // A completed in-person customer copy belongs in their portal without a
+    // separate send action. Internal drafts and unfinished tablet sessions stay private.
+    const completedOnsite =
+      row.status === "completed" &&
+      row.template_snapshot?.paperworkManaged === true &&
+      row.template_snapshot?.deliveryMode === "onsite" &&
+      row.template_snapshot?.paperwork?.portal === true;
     if (
-      !row.template_snapshot?.portalPublished ||
+      (!row.template_snapshot?.portalPublished && !completedOnsite) ||
       row.template_snapshot?.paperwork?.audience !== "customer"
     )
       continue;

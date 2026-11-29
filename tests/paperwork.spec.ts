@@ -584,7 +584,7 @@ cloud(
       page.getByRole("heading", { name: "Your paperwork" }),
     ).toBeVisible();
     await expect(
-      page.getByText("Completed by you", { exact: true }),
+      page.getByText("Completed Paperwork", { exact: true }),
     ).toBeVisible();
     const unrelated = await quote(api, "other@example.com");
     const other = await api.post("/api/paperwork", {
