@@ -380,12 +380,38 @@ cloud(
     await expect(
       paperwork.getByRole("button", { name: /Prepare/ }),
     ).toHaveCount(0);
+    await expect(
+      paperwork.locator(".paperwork-row > details > summary"),
+    ).toHaveText(["Details & history", "Details & history"]);
+    const defaultQuoteRow = paperwork.getByRole("article").filter({
+      has: page.getByRole("heading", {
+        name: "Quote acceptance",
+        exact: true,
+      }),
+    });
+    await defaultQuoteRow.locator("details > summary").click();
+    await expect(defaultQuoteRow.locator("details")).toContainText(
+      "Customer paperwork · Signatures required",
+    );
+    await expect(defaultQuoteRow.locator("details")).toContainText("Not sent.");
+    await expect(
+      defaultQuoteRow.getByRole("button", { name: "Void paperwork" }),
+    ).toHaveCount(0);
+    await defaultQuoteRow.locator("details > summary").click();
     const msaRow = paperwork.getByRole("article").filter({
       has: page.getByRole("heading", {
         name: "Master services agreement",
         exact: true,
       }),
     });
+    await expect(
+      msaRow.locator(".paperwork-actions > :is(button, a)"),
+    ).toHaveText([
+      "Edit details",
+      "Preview",
+      "Sign in person",
+      "Send to portal",
+    ]);
     await msaRow.getByRole("button", { name: "Preview", exact: true }).click();
     const previewDialog = page.getByRole("dialog", {
       name: "Master services agreement",
@@ -393,12 +419,32 @@ cloud(
     });
     await expect(previewDialog.locator("iframe")).toBeVisible();
     await expect(
+      previewDialog.locator("header [data-paperwork-action]"),
+    ).toHaveText(["Download PDF", "Close"]);
+    await expect(
       page.getByRole("dialog", { name: "Add paperwork" }),
     ).toHaveCount(0);
     await previewDialog
       .getByRole("button", { name: "Close", exact: true })
       .click();
+    await expect(
+      msaRow.locator(".paperwork-actions > :is(button, a)"),
+    ).toHaveText([
+      "Edit details",
+      "Preview",
+      "Sign in person",
+      "Send to portal",
+    ]);
     await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(
+      paperwork.locator(".paperwork-row > details > summary"),
+    ).toHaveText(["Details & history", "Details & history"]);
+    await msaRow.locator("details > summary").click();
+    await expect(msaRow.locator("details")).toContainText("Not sent.");
+    await expect(
+      msaRow.getByRole("button", { name: "Void paperwork" }),
+    ).toBeVisible();
+    await msaRow.locator("details > summary").click();
     const ready = await api.post("/api/paperwork/ready", {
       headers,
       data: { templateId: ids[0], quoteId: quote.id },
@@ -572,9 +618,7 @@ cloud(
     await expect(
       page.getByRole("heading", { name: "Completed Paperwork", exact: true }),
     ).toBeVisible();
-    await page
-      .getByRole("link", { name: "View document", exact: true })
-      .click();
+    await page.getByRole("link", { name: "Preview", exact: true }).click();
     await expect(
       page.locator('iframe[title="Master services agreement"]'),
     ).toBeVisible();
@@ -730,8 +774,34 @@ cloud(
       "Awaiting customer signature",
     );
     await page.goto(portalUrl);
+    const pendingQuoteRow = page.getByRole("article").filter({
+      has: page.getByRole("heading", {
+        name: "Quote acceptance",
+        exact: true,
+      }),
+    });
+    await expect(pendingQuoteRow.locator("[data-paperwork-action]")).toHaveText(
+      ["Preview", "Sign document"],
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(pendingQuoteRow.locator("[data-paperwork-action]")).toHaveText(
+      ["Preview", "Sign document"],
+    );
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    for (const button of await pendingQuoteRow
+      .locator("[data-paperwork-action]")
+      .all()) {
+      const bounds = await button.boundingBox();
+      expect(bounds!.height).toBeGreaterThanOrEqual(44);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(390);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page
-      .getByRole("link", { name: "Review & complete", exact: true })
+      .getByRole("link", { name: "Sign document", exact: true })
       .click();
     await expect(
       page.locator('iframe[title="Quote acceptance"]'),
@@ -855,8 +925,8 @@ cloud(
     await expect(page.locator(".paperwork-history > summary")).toBeVisible();
     await page.locator(".paperwork-history > summary").click();
     await expect(
-      page.getByRole("button", {
-        name: "Preview previous version",
+      page.locator(".paperwork-history").getByRole("button", {
+        name: "Preview",
         exact: true,
       }),
     ).toHaveCount(2);
@@ -1012,7 +1082,7 @@ cloud(
     ).toBe("void");
     await page.goto(portalUrl);
     await page
-      .getByRole("link", { name: "Review & complete", exact: true })
+      .getByRole("link", { name: "Sign document", exact: true })
       .click();
     await expect(
       page.getByRole("heading", {
@@ -1099,12 +1169,12 @@ cloud(
     await expect(completedQuoteRow).toHaveCount(1);
     await expect(
       completedQuoteRow.getByRole("link", {
-        name: "View document",
+        name: "Preview",
         exact: true,
       }),
     ).toHaveAttribute("href", new RegExp(`document=${tabletQuoteId}`));
     await completedQuoteRow
-      .getByRole("link", { name: "View document", exact: true })
+      .getByRole("link", { name: "Preview", exact: true })
       .click();
     await expect(
       page.locator('iframe[title="Quote acceptance"]'),

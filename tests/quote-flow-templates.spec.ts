@@ -371,7 +371,7 @@ test("customer navigation highlights and scrolls to the next required block", ()
   expect(customer).toContain("scrollIntoView");
   expect(customer).toContain("highlightedBlockId");
   expect(renderer).toContain("data-flow-block-id");
-  expect(agreement).toContain('href="#required-signing"');
+  expect(agreement).toContain('"#required-signing"');
   expect(agreement).toContain("Required signing section");
 });
 

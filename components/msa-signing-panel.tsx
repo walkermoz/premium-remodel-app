@@ -1,12 +1,14 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Check, Tablet } from "lucide-react";
+import { Check } from "lucide-react";
 import type { SigningDocumentView } from "@/lib/document-signing";
 import type { Quote } from "@/lib/types";
 import { projectMoney } from "@/lib/project-finances";
 import { makeMsaPreview } from "@/lib/msa-preview";
 import DocumentSigningPanel from "./document-signing-panel";
+import PaperworkActionBar from "./paperwork-action-bar";
+import { paperworkActions } from "@/lib/paperwork-actions";
 import MsaDocument from "./msa-document";
 import SignatureField, {
   signatureFieldComplete,
@@ -206,41 +208,37 @@ export default function MsaSigningPanel({
         compact={compact}
         onEditData={onEditData}
         actions={
-          !signed && accepted ? (
-            <>
-              <button
-                type="button"
-                className={compact ? "button secondary" : "button primary"}
-                disabled={customerSigningBusy || demo}
-                onClick={() => void openCustomerSigning()}
-              >
-                <Tablet size={15} aria-hidden="true" />
-                {customerSigningBusy
-                  ? "Opening…"
-                  : customerSigningOpen
-                    ? "Close signing"
-                    : compact
-                      ? "Sign agreement on this device"
-                      : "Sign MSA on this device"}
-              </button>
-            </>
-          ) : null
-        }
-        secondaryActions={
-          <>
-            <a
-              href={`/api/msa/${encodeURIComponent(quote.id)}/pdf?view=1`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {compact ? "Preview agreement" : "Preview document"}
-            </a>
-            {signed && (
-              <a href={`/api/msa/${encodeURIComponent(quote.id)}/pdf`} download>
-                Download signed PDF
-              </a>
-            )}
-          </>
+          <PaperworkActionBar
+            actions={paperworkActions([
+              "preview",
+              ...(signed ? ["download" as const] : []),
+              ...(!signed && accepted
+                ? [
+                    customerSigningOpen
+                      ? ("close" as const)
+                      : ("onsite" as const),
+                  ]
+                : []),
+            ])}
+            bindings={{
+              preview: {
+                href: `/api/msa/${encodeURIComponent(quote.id)}/pdf?view=1`,
+                target: "_blank",
+              },
+              onsite: {
+                onClick: () => void openCustomerSigning(),
+                disabled: customerSigningBusy || demo,
+              },
+              close: {
+                onClick: () => setCustomerSigningOpen(false),
+                disabled: customerSigningBusy,
+              },
+              download: {
+                href: `/api/msa/${encodeURIComponent(quote.id)}/pdf`,
+                download: true,
+              },
+            }}
+          />
         }
       >
         {preparation}

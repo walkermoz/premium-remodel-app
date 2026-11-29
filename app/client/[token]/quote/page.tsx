@@ -67,6 +67,8 @@ import { portalPaperwork } from "@/lib/paperwork";
 import { groupPaperworkVersions } from "@/lib/paperwork-version-history";
 import { readAgreementSigningSession } from "@/lib/agreement-packets";
 import AgreementSigningView from "@/app/agreement/[token]/agreement-signing-view";
+import PaperworkActionBar from "@/components/paperwork-action-bar";
+import { portalPaperworkActions } from "@/lib/paperwork-actions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -250,6 +252,46 @@ function ClientNavigation({
   );
 }
 
+function ClientPaperworkRow({
+  document,
+  quoteUrl,
+  history = false,
+}: {
+  document: Awaited<ReturnType<typeof portalPaperwork>>[number];
+  quoteUrl: string;
+  history?: boolean;
+}) {
+  const href = `${quoteUrl}?view=paperwork&document=${document.id}`;
+  return (
+    <article>
+      <div>
+        <h3>{document.title}</h3>
+        <p>
+          {history
+            ? "Previous version"
+            : document.status === "completed"
+              ? "Completed"
+              : document.recipientComplete
+                ? "Your part is complete; another signer is pending"
+                : document.canOpen
+                  ? "Ready for you"
+                  : "Waiting for another signer"}
+        </p>
+      </div>
+      <PaperworkActionBar
+        className={styles.paperworkActions}
+        buttonClassName={styles.outlineAction}
+        primaryClassName={`${styles.outlineAction} ${styles.paperworkPrimary}`}
+        actions={portalPaperworkActions({ ...document, history })}
+        bindings={{
+          preview: { href },
+          complete: { href: `${href}#required-signing` },
+        }}
+      />
+    </article>
+  );
+}
+
 async function ClientSectionView({
   section,
   quoteUrl,
@@ -321,22 +363,7 @@ async function ClientSectionView({
           <section>
             <h2>Needs your attention</h2>
             {pending.map((d) => (
-              <article key={d.id}>
-                <div>
-                  <h3>{d.title}</h3>
-                  <p>
-                    {d.canOpen ? "Ready for you" : "Waiting for another signer"}
-                  </p>
-                </div>
-                {d.url && (
-                  <a
-                    className={styles.outlineAction}
-                    href={`${quoteUrl}?view=paperwork&document=${d.id}`}
-                  >
-                    Review & complete
-                  </a>
-                )}
-              </article>
+              <ClientPaperworkRow key={d.id} document={d} quoteUrl={quoteUrl} />
             ))}
           </section>
         )}
@@ -344,24 +371,7 @@ async function ClientSectionView({
           <section>
             <h2>Completed Paperwork</h2>
             {complete.map((d) => (
-              <article key={d.id}>
-                <div>
-                  <h3>{d.title}</h3>
-                  <p>
-                    {d.status === "completed"
-                      ? "Completed"
-                      : "Your part is complete; another signer is pending"}
-                  </p>
-                </div>
-                {d.url && (
-                  <a
-                    className={styles.outlineAction}
-                    href={`${quoteUrl}?view=paperwork&document=${d.id}`}
-                  >
-                    View document
-                  </a>
-                )}
-              </article>
+              <ClientPaperworkRow key={d.id} document={d} quoteUrl={quoteUrl} />
             ))}
           </section>
         )}
@@ -369,23 +379,12 @@ async function ClientSectionView({
           <details className={styles.paperworkHistory}>
             <summary>Previous versions ({versions.history.length})</summary>
             {versions.history.map((document) => (
-              <article key={document.id}>
-                <div>
-                  <h3>{document.title}</h3>
-                  <p>
-                    Previous version
-                    {document.status === "completed" ? " · Completed" : ""}
-                  </p>
-                </div>
-                {document.url && (
-                  <a
-                    className={styles.outlineAction}
-                    href={`${quoteUrl}?view=paperwork&document=${document.id}`}
-                  >
-                    View previous version
-                  </a>
-                )}
-              </article>
+              <ClientPaperworkRow
+                key={document.id}
+                document={document}
+                quoteUrl={quoteUrl}
+                history
+              />
             ))}
           </details>
         )}

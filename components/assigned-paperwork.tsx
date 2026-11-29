@@ -1,8 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
+import PaperworkActionBar from "./paperwork-action-bar";
+import { paperworkActions } from "@/lib/paperwork-actions";
+import type { PaperworkConfiguration } from "@/lib/paperwork-schema";
 export default function AssignedPaperwork({ demo }: { demo: boolean }) {
   const [documents, setDocuments] = useState<
-    Array<{ id: string; title: string; quoteName: string }>
+    Array<{
+      id: string;
+      title: string;
+      quoteName: string;
+      completion: PaperworkConfiguration["completion"];
+    }>
   >([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -31,33 +39,37 @@ export default function AssignedPaperwork({ demo }: { demo: boolean }) {
               <h3>{document.title}</h3>
               <p>{document.quoteName}</p>
             </div>
-            <button
-              className="button secondary"
+            <PaperworkActionBar
+              actions={paperworkActions(["complete"], document.completion)}
               disabled={Boolean(busy)}
-              onClick={async () => {
-                setBusy(document.id);
-                setError("");
-                try {
-                  const response = await fetch(
-                    `/api/paperwork/${document.id}/assigned`,
-                    { method: "POST" },
-                  );
-                  const body = await response.json();
-                  if (!response.ok)
-                    throw Error(body.error || "Could not open your paperwork.");
-                  window.location.assign(body.url);
-                } catch (cause) {
-                  setError(
-                    cause instanceof Error
-                      ? cause.message
-                      : "Could not open paperwork.",
-                  );
-                  setBusy("");
-                }
+              bindings={{
+                complete: {
+                  onClick: async () => {
+                    setBusy(document.id);
+                    setError("");
+                    try {
+                      const response = await fetch(
+                        `/api/paperwork/${document.id}/assigned`,
+                        { method: "POST" },
+                      );
+                      const body = await response.json();
+                      if (!response.ok)
+                        throw Error(
+                          body.error || "Could not open your paperwork.",
+                        );
+                      window.location.assign(body.url);
+                    } catch (cause) {
+                      setError(
+                        cause instanceof Error
+                          ? cause.message
+                          : "Could not open paperwork.",
+                      );
+                      setBusy("");
+                    }
+                  },
+                },
               }}
-            >
-              {busy === document.id ? "Opening…" : "Review & complete"}
-            </button>
+            />
           </div>
         </article>
       ))}
