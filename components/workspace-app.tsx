@@ -74,6 +74,7 @@ import {
 } from "@/lib/project-finances";
 import { nextQuoteNumber, preserveProjectHistory } from "@/lib/quotes";
 import {
+  isActiveFunnelLead,
   leadDisposition,
   leadPatchFromQuote,
   quotePrefillFromLead,
@@ -1334,7 +1335,7 @@ export default function WorkspaceApp({
           {
             name: "Leads",
             icon: Inbox,
-            count: workspace.leads.length,
+            count: workspace.leads.filter(isActiveFunnelLead).length,
           },
           { name: "Automation", icon: Workflow },
           { name: "Analytics", icon: ChartNoAxesCombined },

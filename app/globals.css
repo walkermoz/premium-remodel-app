@@ -9907,7 +9907,7 @@ small {
   align-self: flex-end;
 }
 .row-junk-action {
-  align-self: center;
+  align-self: flex-end;
   justify-self: center;
   display: inline-flex;
   align-items: center;
