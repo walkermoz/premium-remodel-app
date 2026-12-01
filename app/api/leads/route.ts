@@ -7,7 +7,11 @@ import { getWebsiteLeadAutomation } from "@/lib/automation-store";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { Contact, Lead } from "@/lib/types";
 import { parseWebsiteLead } from "@/lib/website-lead-input";
-import { verifyWebsiteLeadCaptcha } from "@/lib/website-lead-captcha";
+import {
+  loadIntakeCaptcha,
+  verifyIntakeCaptcha,
+} from "@/lib/workflows/intake-captcha.server";
+import { stripIntakeCaptchaTokens } from "@/lib/workflows/intake-captcha";
 import { websiteSmsConsentEvidence } from "@/lib/sms-consent";
 import { getBusinessConfigForOrganization } from "@/lib/business-config";
 import { readClientQuoteSource } from "@/lib/client-quote";
@@ -144,8 +148,15 @@ export async function POST(request: Request) {
     if (!organizationId || !z.uuid().safeParse(organizationId).success)
       throw new Error("Lead intake organization is not configured.");
 
-    const { data, otherSubmittedFields, leadAttribution } =
-      parseWebsiteLead(rawInput);
+    // Validate contact input before loading connections; transient CAPTCHA fields
+    // are removed before constructing the saved submission and retry identity.
+    parseWebsiteLead(rawInput);
+    const captchaPolicies = portalSource
+      ? []
+      : await loadIntakeCaptcha(organizationId, "trigger.websiteFormSubmitted");
+    const { data, otherSubmittedFields, leadAttribution } = parseWebsiteLead(
+      stripIntakeCaptchaTokens(rawInput, captchaPolicies),
+    );
     const business = await getBusinessConfigForOrganization(organizationId);
     const smsPolicyReady = Boolean(
       business.compliance.smsPolicyVersion &&
@@ -213,11 +224,12 @@ export async function POST(request: Request) {
     // Exact duplicate receipts above perform no new writes and remain retryable
     // even after the original single-use CAPTCHA token has been consumed.
     if (!portalSource) {
-      const captcha = await verifyWebsiteLeadCaptcha({
-        token: rawInput.turnstile_token,
-        hostname: new URL(origin).hostname,
+      await verifyIntakeCaptcha({
+        organizationId,
+        policies: captchaPolicies,
+        payload: rawInput,
+        origin,
       });
-      if (!captcha.ok) throw new HttpError(captcha.status, captcha.message);
     }
 
     const admin = supabaseAdmin();

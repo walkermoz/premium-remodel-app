@@ -5,6 +5,8 @@ export interface WebsiteLeadCaptchaConfig {
   enabled?: string;
   secret?: string;
   deploymentEnvironment?: string;
+  allowedHostnames?: string[];
+  expectedAction?: string;
 }
 
 const unavailable: CaptchaResult = {
@@ -20,12 +22,8 @@ const invalid: CaptchaResult = {
 
 // Only the server calls Siteverify. Never persist or log tokens or secret keys.
 export async function verifyWebsiteLeadCaptcha(
-  input: { token: unknown; hostname: string },
-  config: WebsiteLeadCaptchaConfig = {
-    enabled: process.env.WEBSITE_LEAD_CAPTCHA_ENABLED,
-    secret: process.env.TURNSTILE_SECRET_KEY,
-    deploymentEnvironment: process.env.VERCEL_ENV,
-  },
+  input: { token: unknown; hostname?: string },
+  config: WebsiteLeadCaptchaConfig,
   request: typeof fetch = fetch,
 ): Promise<CaptchaResult> {
   if (config.enabled !== "true") return { ok: true };
@@ -33,6 +31,7 @@ export async function verifyWebsiteLeadCaptcha(
   // Cloudflare's public test secrets must never enable production intake.
   if (
     !secret ||
+    !config.allowedHostnames?.length ||
     (config.deploymentEnvironment === "production" &&
       /^[123]x0+AA$/.test(secret))
   )
@@ -58,10 +57,29 @@ export async function verifyWebsiteLeadCaptcha(
     const result: unknown = await response.json();
     if (!result || typeof result !== "object") return unavailable;
     const proof = result as Record<string, unknown>;
-    if (proof.success !== true) return invalid;
+    if (proof.success !== true) {
+      const codes = proof["error-codes"];
+      if (
+        Array.isArray(codes) &&
+        codes.some((code) =>
+          [
+            "missing-input-secret",
+            "invalid-input-secret",
+            "internal-error",
+          ].includes(code),
+        )
+      )
+        return unavailable;
+      return invalid;
+    }
     // Bind the proof to this form and the submitting site's exact hostname.
     // CORS alone is not bot protection: an HTTP client can forge Origin.
-    if (proof.hostname !== input.hostname || proof.action !== "lead_form")
+    if (
+      typeof proof.hostname !== "string" ||
+      !config.allowedHostnames.includes(proof.hostname) ||
+      (input.hostname !== undefined && proof.hostname !== input.hostname) ||
+      proof.action !== (config.expectedAction || "lead_form")
+    )
       return invalid;
     return { ok: true };
   } catch {

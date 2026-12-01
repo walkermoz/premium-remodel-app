@@ -1,5 +1,9 @@
 import { workflowNodeDefinition } from "./registry";
 import {
+  intakeCaptchaTriggerTypes,
+  workflowIntakeCaptchaSchema,
+} from "./intake-captcha";
+import {
   workflowDefinitionSchema,
   type WorkflowDefinition,
   type WorkflowEdge,
@@ -88,6 +92,27 @@ export function validateWorkflowDefinition(input: unknown): {
   }
 
   const incoming = new Map<string, WorkflowNode[]>();
+  const captchaFields = new Map<string, string>();
+  for (const node of definition.graph.nodes) {
+    if (!intakeCaptchaTriggerTypes.some((type) => type === node.type)) continue;
+    const parsed = workflowIntakeCaptchaSchema.safeParse(node.config.captcha);
+    if (!parsed.success || !parsed.data.enabled) continue;
+    const policy = parsed.data;
+    const key = `${node.type}:${policy.tokenField}`;
+    const signature = JSON.stringify([
+      policy.secretId,
+      policy.expectedAction,
+      [...policy.allowedHostnames].sort(),
+    ]);
+    if (captchaFields.has(key) && captchaFields.get(key) !== signature)
+      issues.push({
+        severity: "error",
+        code: "captcha_token_conflict",
+        message: "Different CAPTCHA checks must use different token fields.",
+        nodeId: node.id,
+      });
+    captchaFields.set(key, signature);
+  }
   for (const node of definition.graph.nodes)
     for (const edge of node.outgoing)
       incoming.set(edge.to, [...(incoming.get(edge.to) || []), node]);

@@ -5,6 +5,19 @@ const origin = {
   Origin: `http://localhost:${process.env.PLAYWRIGHT_PORT || 3100}`,
 };
 
+test("demo exposes CAPTCHA on the intake trigger without allowing configuration changes", async ({page}) => {
+  await page.setViewportSize({width:1440,height:1000});
+  await page.goto("/demo?view=Automation");
+  await page.getByRole("button", {name:/^TRIGGER Website form submitted/}).click();
+  const inspector = page.getByLabel("Workflow inspector");
+  const control = inspector.getByRole("checkbox", {name:"Require CAPTCHA for this trigger"});
+  await expect(control).toBeVisible();
+  await expect(control).toBeDisabled();
+  await expect(control).not.toBeChecked();
+  await expect(inspector.getByText(/Changes take effect when this workflow is published/)).toBeVisible();
+  await page.screenshot({path:"test-results/workflow-captcha-preview.png"});
+});
+
 test("automation workspace visualizes the website lead workflow", async ({
   page,
 }) => {

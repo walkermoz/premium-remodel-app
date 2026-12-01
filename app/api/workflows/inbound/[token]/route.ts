@@ -5,6 +5,12 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { z } from "zod";
+import { isDeepStrictEqual } from "node:util";
+import {
+  loadIntakeCaptcha,
+  verifyIntakeCaptcha,
+} from "@/lib/workflows/intake-captcha.server";
+import { stripIntakeCaptchaTokens } from "@/lib/workflows/intake-captcha";
 import { apiError, HttpError, limitAttempts } from "@/lib/auth";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { enqueueWorkflowEvent } from "@/lib/workflows/events";
@@ -81,9 +87,57 @@ export async function POST(
       )
         throw new HttpError(401, "Webhook authentication failed.");
     }
-    const payload = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
-    if (!payload || typeof payload !== "object" || Array.isArray(payload))
+    const rawPayload = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+    if (
+      !rawPayload ||
+      typeof rawPayload !== "object" ||
+      Array.isArray(rawPayload)
+    )
       throw new HttpError(400, "Webhook payload must be a JSON object.");
+    const captchaPolicies = await loadIntakeCaptcha(
+      hook.data.organization_id,
+      "trigger.inboundWebhook",
+      hook.data.workflow_id,
+    );
+    const payload = stripIntakeCaptchaTokens(
+      rawPayload as Record<string, unknown>,
+      captchaPolicies,
+    );
+    const eventPayload = {
+      ...payload,
+      targetWorkflowId: hook.data.workflow_id,
+      webhookId: hook.data.id,
+    };
+    const eventKey = `inbound:${hook.data.id}:${idempotencyKey}`;
+    const existing = await supabaseAdmin()
+      .from("remodel_workflow_events")
+      .select("id,payload")
+      .eq("organization_id", hook.data.organization_id)
+      .eq("idempotency_key", eventKey)
+      .maybeSingle();
+    if (existing.error) throw existing.error;
+    if (existing.data) {
+      if (
+        !isDeepStrictEqual(
+          stripIntakeCaptchaTokens(existing.data.payload, captchaPolicies),
+          eventPayload,
+        )
+      )
+        throw new HttpError(
+          409,
+          "This idempotency key was already used for another submission.",
+        );
+      return Response.json(
+        { received: true, eventId: existing.data.id, duplicate: true },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    await verifyIntakeCaptcha({
+      organizationId: hook.data.organization_id,
+      policies: captchaPolicies,
+      payload: rawPayload as Record<string, unknown>,
+      origin: request.headers.get("origin"),
+    });
     const consent = webhookConsentEnvelopeSchema.parse(payload);
     if (
       consent.smsAppointmentOptIn === true ||
@@ -139,13 +193,28 @@ export async function POST(
       objectType: "event",
       objectId: eventId,
       actor: { type: "integration", id: hook.data.id, name: "Inbound webhook" },
-      idempotencyKey: `inbound:${hook.data.id}:${idempotencyKey}`,
-      payload: {
-        ...(payload as Record<string, unknown>),
-        targetWorkflowId: hook.data.workflow_id,
-        webhookId: hook.data.id,
-      },
+      idempotencyKey: eventKey,
+      payload: eventPayload,
     });
+    if (!queued.created) {
+      const winner = await supabaseAdmin()
+        .from("remodel_workflow_events")
+        .select("payload")
+        .eq("organization_id", hook.data.organization_id)
+        .eq("id", queued.event.id)
+        .single();
+      if (winner.error) throw winner.error;
+      if (
+        !isDeepStrictEqual(
+          stripIntakeCaptchaTokens(winner.data.payload, captchaPolicies),
+          eventPayload,
+        )
+      )
+        throw new HttpError(
+          409,
+          "This idempotency key was already used for another submission.",
+        );
+    }
     await supabaseAdmin()
       .from("remodel_workflow_inbound_webhooks")
       .update({ last_used_at: new Date().toISOString() })

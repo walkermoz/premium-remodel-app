@@ -5,6 +5,16 @@ import type {
 } from "../organization-connections.types";
 import type { WorkflowDefinition, WorkflowNode } from "./schema";
 import type { WorkflowValidationIssue } from "./validate";
+import {
+  intakeCaptchaTriggerTypes,
+  workflowIntakeCaptchaSchema,
+} from "./intake-captcha";
+
+function captchaSecretId(node: WorkflowNode) {
+  if (!intakeCaptchaTriggerTypes.some((type) => type === node.type)) return "";
+  const parsed = workflowIntakeCaptchaSchema.safeParse(node.config.captcha);
+  return parsed.success && parsed.data.enabled ? parsed.data.secretId : "";
+}
 
 export type WorkflowConnectionRequirement = {
   capabilityId: OrganizationConnectionId;
@@ -14,13 +24,15 @@ export type WorkflowConnectionRequirement = {
 export function workflowNodeConnectionRequirement(
   node: WorkflowNode,
 ): WorkflowConnectionRequirement | null {
+  if (captchaSecretId(node))
+    return {
+      capabilityId: "workflow_secrets",
+      label: "workflow CAPTCHA secrets",
+    };
   if (node.config.enabled === false) return null;
   if (node.type === "action.sendEmail")
     return { capabilityId: "google_mail", label: "company email" };
-  if (
-    node.type === "action.sendSms" ||
-    node.type === "action.sendDirectSms"
-  )
+  if (node.type === "action.sendSms" || node.type === "action.sendDirectSms")
     return { capabilityId: "twilio_sms", label: "company texting" };
   if (node.type === "action.internalNotification")
     return {
@@ -50,6 +62,8 @@ function missingSecret(
   node: WorkflowNode,
   availableSecretIds: ReadonlySet<string>,
 ) {
+  const captchaSecret = captchaSecretId(node);
+  if (captchaSecret) return !availableSecretIds.has(captchaSecret);
   if (node.type !== "action.webhook") return false;
   const ids = [
     typeof node.config.urlSecretId === "string" ? node.config.urlSecretId : "",
@@ -85,7 +99,9 @@ export function workflowConnectionIssues(
     const unavailable = capability.state !== "ready";
     const referencesMissingSecret = missingSecret(node, availableSecretIds);
     if (!unavailable && !referencesMissingSecret) continue;
-    const optional = node.config.connectionFailureBehavior === "skip";
+    const optional =
+      !captchaSecretId(node) &&
+      node.config.connectionFailureBehavior === "skip";
     const detail = referencesMissingSecret
       ? "One or more selected organization secrets no longer exist."
       : capability.detail;
