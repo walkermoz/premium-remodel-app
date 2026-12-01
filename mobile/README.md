@@ -14,6 +14,10 @@ npx expo run:ios
 
 Background location requires a native development or release build. It does not run in Expo Go.
 
+The `minimatch` override keeps Expo fingerprint tooling on the patched 11.x
+release while upstream still requests 10.x. Keep `node ../scripts/audit-mobile.mjs`
+passing when refreshing dependencies; do not bypass the dependency audit.
+
 ## Room scanning
 
 The quote workspace can create a private 20-minute room-scan session. Opening
