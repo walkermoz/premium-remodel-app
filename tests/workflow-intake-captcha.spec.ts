@@ -192,6 +192,14 @@ test("other businesses cannot borrow a connection, proof, or caller-supplied byp
 });
 
 test("unprotected businesses do not inherit platform CAPTCHA settings", async () => {
+  expect(
+    workflowIntakeCaptchaSchema.safeParse({
+      enabled: false,
+      secretId: "",
+      allowedHostnames: [],
+      tokenField: "",
+    }).success,
+  ).toBe(true);
   const company = fixture("company-b.example", "book_visit");
   company.definition.graph.nodes[0].config.captcha = { enabled: false };
   const result = await verifyIntakeCaptchaPolicies(

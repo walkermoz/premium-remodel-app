@@ -25,10 +25,15 @@ const hostname = z
 export const workflowIntakeCaptchaSchema = z.discriminatedUnion("enabled", [
   z.object({
     enabled: z.literal(false),
-    tokenField: z
-      .string()
-      .regex(/^[A-Za-z][A-Za-z0-9_-]{0,79}$/)
-      .optional(),
+    tokenField: z.preprocess(
+      (value) =>
+        typeof value === "string" &&
+        /^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(value) &&
+        !["constructor", "prototype", "__proto__"].includes(value)
+          ? value
+          : undefined,
+      z.string().optional(),
+    ),
   }),
   z.object({
     enabled: z.literal(true),
