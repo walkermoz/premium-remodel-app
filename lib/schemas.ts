@@ -116,6 +116,32 @@ export const schemas = {
         .optional(),
       status: z.enum(leadStages),
       disposition: z.enum(leadDispositions).optional(),
+      spamQuarantine: z
+        .object({
+          quarantinedAt: z.iso.datetime(),
+          signals: z
+            .array(
+              z.object({
+                code: z.enum([
+                  "honeypot",
+                  "too_fast",
+                  "numeric_description",
+                  "out_of_area",
+                  "gibberish_name",
+                  "suspicious_email",
+                  "address_without_number",
+                  "invalid_area_code",
+                ]),
+                label: z.string().max(200),
+                hard: z.boolean(),
+              }),
+            )
+            .max(20),
+          restoredAt: z.iso.datetime().optional(),
+          restoredById: z.string().max(100).optional(),
+          restoredByName: z.string().max(200).optional(),
+        })
+        .optional(),
       notes: text.optional(),
       nextAction: short.optional(),
       nextActionDue: date.optional(),

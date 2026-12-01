@@ -269,6 +269,7 @@ async function save(request: Request, editing: boolean) {
         "otherSubmittedFields",
         "leadAttribution",
         "websiteSubmission",
+        "spamQuarantine",
       ] as const) {
         if (key in currentLead && !(key in data))
           (data as Record<string, unknown>)[key] =

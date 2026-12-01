@@ -19,6 +19,17 @@ function serializeLead(lead: Lead, contact: Contact | null) {
     leadAttribution: lead.leadAttribution || null,
     status: lead.status,
     disposition: leadDisposition(lead),
+    ...(lead.spamQuarantine
+      ? {
+          spamQuarantine: {
+            quarantinedAt: lead.spamQuarantine.quarantinedAt,
+            reasons: lead.spamQuarantine.signals.map((signal) => signal.label),
+            ...(lead.spamQuarantine.restoredAt
+              ? { restoredAt: lead.spamQuarantine.restoredAt }
+              : {}),
+          },
+        }
+      : {}),
     notes: lead.notes || "",
     nextAction: lead.nextAction || "",
     nextActionDue: lead.nextActionDue || "",

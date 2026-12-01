@@ -42,6 +42,34 @@ export async function captureWebsiteLead(
   return capture("remodel_capture_workflow_website_lead", args);
 }
 
+/**
+ * Save a spam-screened lead without any workflow event or delivery job.
+ * Returns available=false only when the RPC is not installed yet (PGRST202,
+ * which never executed); the caller then processes the lead normally.
+ */
+export async function captureQuarantinedWebsiteLead(
+  args: {
+    p_organization_id: string;
+    p_contact: unknown;
+    p_lead: unknown;
+    p_match_existing: boolean;
+  },
+  capture: (
+    name: string,
+    args: Record<string, unknown>,
+  ) => Promise<CaptureResult>,
+): Promise<
+  | { available: false }
+  | { available: true; error: CaptureResult["error"]; data: unknown }
+> {
+  const result = await capture(
+    "remodel_capture_quarantined_website_lead",
+    args,
+  );
+  if (result.error?.code === "PGRST202") return { available: false };
+  return { available: true, error: result.error, data: result.data };
+}
+
 export async function runCapturedLeadFollowups(
   capture: { eventId: string; deliveryId?: string },
   handlers: {
