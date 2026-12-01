@@ -77,6 +77,7 @@ import {
 import type { Lead } from "@/lib/types";
 import { useRegionalFormat } from "./regional-format-context";
 import ConnectionRequirement from "./connection-requirement";
+import WorkflowIntakeCaptchaFields from "./workflow-intake-captcha-fields";
 
 type StudioMode = "build" | "test" | "versions" | "runs";
 type InsertionPoint = { sourceId: string; edgeId: string };
@@ -489,10 +490,7 @@ function nodeIcon(node: WorkflowNode) {
   if (node.type === "logic.wait") return Clock3;
   if (node.type.startsWith("system.")) return ShieldCheck;
   if (node.type === "control.end") return CircleStop;
-  if (
-    node.type === "action.sendSms" ||
-    node.type === "action.sendDirectSms"
-  )
+  if (node.type === "action.sendSms" || node.type === "action.sendDirectSms")
     return MessageSquareText;
   if (node.type === "action.webhook") return Webhook;
   return Workflow;
@@ -1575,11 +1573,16 @@ export default function WorkflowAutomationPanel({
     webhookState.workflowId === detail?.id && webhookState.configured;
   const webhookUrl =
     webhookState.workflowId === detail?.id ? webhookState.url : "";
-  const webhookExample = inboundWebhookExample(detail?.key || "", webhookUrl, {
-    businessName,
-    website,
-    ...smsPolicy,
-  });
+  const webhookExample = inboundWebhookExample(
+    detail?.key || "",
+    webhookUrl,
+    {
+      businessName,
+      website,
+      ...smsPolicy,
+    },
+    selectedNode?.config.captcha,
+  );
   useEffect(() => {
     let active = true;
     if (demo || !detailId || selectedNode?.type !== "trigger.inboundWebhook") {
@@ -3969,6 +3972,21 @@ export default function WorkflowAutomationPanel({
                       queued by an older version.
                     </p>
                   </div>
+                )}
+                {[
+                  "trigger.websiteFormSubmitted",
+                  "trigger.inboundWebhook",
+                ].includes(selectedNode.type) && (
+                  <WorkflowIntakeCaptchaFields
+                    value={selectedNode.config.captcha}
+                    disabled={!editable}
+                    secrets={senderOptions.secrets}
+                    onChange={(captcha) =>
+                      updateNode({
+                        config: { ...selectedNode.config, captcha },
+                      })
+                    }
+                  />
                 )}
                 {selectedNode.type === "trigger.inboundWebhook" && (
                   <div className="workflow-schedule-editor">
@@ -6852,6 +6870,7 @@ function inboundWebhookExample(
     privacyUrl: string;
     termsUrl: string;
   },
+  captcha?: unknown,
 ) {
   let websiteOrigin = "https://your-website.example";
   try {
@@ -6887,10 +6906,25 @@ function inboundWebhookExample(
           },
         }
       : { event: "example", objectId: "your-object-id", data: {} };
-  const json = JSON.stringify(payload, null, 2);
+  const captchaConfig =
+    captcha && typeof captcha === "object"
+      ? (captcha as Record<string, unknown>)
+      : {};
+  const requestPayload = {
+    ...payload,
+    ...(captchaConfig.enabled === true
+      ? {
+          [typeof captchaConfig.tokenField === "string" &&
+          captchaConfig.tokenField
+            ? captchaConfig.tokenField
+            : "turnstile_token"]: "FRESH_TURNSTILE_TOKEN_FROM_YOUR_WEBSITE",
+        }
+      : {}),
+  };
+  const json = JSON.stringify(requestPayload, null, 2);
   const url = endpoint || "YOUR_SECRET_WEBHOOK_URL";
   return {
     json,
-    curl: `curl --request POST '${url}' \\\n  --header 'Content-Type: application/json' \\\n  --header 'Idempotency-Key: lead-UNIQUE_SUBMISSION_ID' \\\n  --data '${JSON.stringify(payload)}'`,
+    curl: `curl --request POST '${url}' \\\n  --header 'Content-Type: application/json' \\\n  --header 'Idempotency-Key: lead-UNIQUE_SUBMISSION_ID' \\\n  --data '${JSON.stringify(requestPayload)}'`,
   };
 }

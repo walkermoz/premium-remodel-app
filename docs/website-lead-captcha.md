@@ -1,5 +1,10 @@
 # Website lead CAPTCHA
 
+The initial deployment described below is superseded by
+[workflow-configured CAPTCHA](./workflow-intake-captcha.md). The environment
+variables now serve only to import the existing primary company's connection;
+each published intake trigger controls its own organization's enforcement.
+
 `POST /api/leads` verifies `turnstile_token` with Cloudflare Siteverify before any
 new unsigned lead is captured when `WEBSITE_LEAD_CAPTCHA_ENABLED=true`.
 

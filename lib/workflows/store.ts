@@ -27,6 +27,7 @@ import { workflowCanPublish } from "./validate";
 import { workflowConnectionIssues } from "./connection-validation";
 import { getOrganizationConnectionRegistry } from "../organization-connections.server";
 import { listOrganizationSecrets } from "../organization-secrets";
+import { importLegacyIntakeCaptcha } from "./intake-captcha.server";
 
 export type WorkflowSummary = {
   id: string;
@@ -408,6 +409,7 @@ export async function ensureSeededWorkflows(organizationId: string) {
       organizationId,
       teamNotificationUrlSecretId,
     );
+  if (original) await importLegacyIntakeCaptcha(organizationId);
   await createSeed({
     organizationId,
     key: seedKeys.sms,

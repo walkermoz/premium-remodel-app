@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  workflowIntakeCaptchaSchema,
+  intakeCaptchaTriggerTypes,
+} from "./intake-captcha";
+import {
   workflowConditionSchema,
   workflowEventSchema,
   workflowEventTypeSchema,
@@ -63,6 +67,9 @@ export type WorkflowNodeDefinition = {
 const triggerConfigSchema = z.object({
   eventType: workflowEventTypeSchema,
   filters: workflowConditionSchema.optional(),
+});
+const intakeTriggerConfigSchema = triggerConfigSchema.extend({
+  captcha: workflowIntakeCaptchaSchema.optional(),
 });
 
 const scheduledTriggerConfigSchema = z.object({
@@ -471,7 +478,9 @@ for (const [type, name] of Object.entries(triggerNames))
     configSchema:
       type === "trigger.schedule"
         ? scheduledTriggerConfigSchema
-        : triggerConfigSchema,
+        : intakeCaptchaTriggerTypes.some((triggerType) => triggerType === type)
+          ? intakeTriggerConfigSchema
+          : triggerConfigSchema,
     executor: "trigger.event",
   });
 

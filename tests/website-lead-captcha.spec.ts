@@ -6,6 +6,7 @@ const config = {
   enabled: "true",
   secret: "private-test-fixture",
   deploymentEnvironment: "preview",
+  allowedHostnames: ["www.premiumremodel.com"],
 };
 const input = { token: "fresh-token", hostname: "www.premiumremodel.com" };
 const proof = { success: true, hostname: input.hostname, action: "lead_form" };
