@@ -1,13 +1,22 @@
-import type { Contact, Lead, Project, Task, Workspace } from "./types";
+import type {
+  Contact,
+  Lead,
+  Project,
+  ScopeItem,
+  Task,
+  Workspace,
+} from "./types";
 
 export type CalendarKind = "task" | "start" | "finish" | "appointment";
 export interface CalendarEntry {
   id: string;
   date: string;
+  endDate?: string;
   title: string;
   kind: CalendarKind;
   project?: Project;
   task?: Task;
+  scope?: ScopeItem;
   lead?: Lead;
   contact?: Contact;
   completed: boolean;
@@ -26,6 +35,13 @@ export function validCalendarDate(value: string) {
     /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     calendarKey(calendarDate(value)) === value
   );
+}
+/** Inclusive date range, shared by dashboard and customer calendars. */
+export function occursOn(
+  entry: { date: string; endDate?: string },
+  day: string,
+) {
+  return entry.date <= day && (entry.endDate || entry.date) >= day;
 }
 export function shiftMonth(month: string, offset: number) {
   const first = calendarDate(`${month}-01`);
@@ -89,6 +105,25 @@ export function calendarEntries(
       project,
       task,
       completed,
+    });
+  }
+  for (const item of workspace.scope || []) {
+    const project = projects.get(item.projectId);
+    if (
+      !project ||
+      !validCalendarDate(item.dueDate || "") ||
+      (item.status === "Done" && !showCompleted)
+    )
+      continue;
+    entries.push({
+      id: `scope:${item.id}`,
+      date: item.dueDate!,
+      endDate: item.endDate,
+      title: item.title,
+      kind: "task",
+      project,
+      scope: item,
+      completed: item.status === "Done",
     });
   }
   if (!projectId) {

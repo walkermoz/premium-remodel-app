@@ -1710,6 +1710,8 @@ export default function WorkspaceApp({
               user={user}
               demo={demo}
               onBack={() => navigate("Projects")}
+              canEditScope={canEditWorkspaceRecord(config, user.group, "scope")}
+              initialScopeId={recordId}
               onEdit={setEditor}
               onLogActivity={(id) => logActivity(id)}
               onLogPayment={(id) => logActivity(id, "Payment received")}
@@ -2162,6 +2164,7 @@ export default function WorkspaceApp({
                     onEditTask={(task) =>
                       setEditor({ kind: "task", entity: task })
                     }
+                    onEditScope={(item) => { navigate("Projects", item.projectId, "Scope & costs"); setRecordId(item.id); }}
                     onEditProject={(project) =>
                       setEditor({ kind: "project", entity: project })
                     }

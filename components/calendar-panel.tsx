@@ -8,11 +8,12 @@ import {
   Flag,
   CalendarClock,
 } from "lucide-react";
-import type { Project, Task, Workspace } from "@/lib/types";
+import type { Project, ScopeItem, Task, Workspace } from "@/lib/types";
 import { entryTiming, entryType, timeLabel, workToday } from "@/lib/work";
 import {
   calendarDate,
   calendarDays,
+  occursOn,
   validCalendarDate,
   shiftMonth,
   type CalendarEntry,
@@ -23,6 +24,7 @@ export default function CalendarPanel({
   workspace,
   projectId,
   onEditTask,
+  onEditScope,
   onEditProject,
   onOpenProject,
   onOpenLead,
@@ -34,6 +36,7 @@ export default function CalendarPanel({
   workspace: Workspace;
   projectId?: string;
   onEditTask: (task: Task) => void;
+  onEditScope?: (item: ScopeItem) => void;
   onEditProject: (project: Project) => void;
   onOpenProject?: (id: string) => void;
   onOpenLead?: (id: string) => void;
@@ -53,13 +56,13 @@ export default function CalendarPanel({
   const [month, setMonth] = useState(() => selectedDay.slice(0, 7));
   const [upcomingLimit, setUpcomingLimit] = useState(8);
   const entries = allEntries.filter((entry) => validCalendarDate(entry.date));
-  const byDate = new Map<string, CalendarEntry[]>();
-  for (const entry of entries)
-    byDate.set(entry.date, [...(byDate.get(entry.date) || []), entry]);
   const days = calendarDays(month);
-  const selected = byDate.get(selectedDay) || [];
+  const byDate = new Map(
+    days.map((day) => [day, entries.filter((entry) => occursOn(entry, day))]),
+  );
+  const selected = entries.filter((entry) => occursOn(entry, selectedDay));
   const upcoming = entries.filter(
-    (entry) => entry.date >= currentDay && !entry.completed,
+    (entry) => (entry.endDate || entry.date) >= currentDay && !entry.completed,
   );
   const unscheduled = allEntries
     .filter((entry) => entry.task && !entry.date)
@@ -79,17 +82,18 @@ export default function CalendarPanel({
   }
   function openEntry(entry: CalendarEntry) {
     if (entry.lead) onOpenLead?.(entry.lead.id);
+    else if (entry.scope) onEditScope?.(entry.scope);
     else if (entry.task) onEditTask(entry.task);
     else if (entry.project) onEditProject(entry.project);
   }
   function agendaEntry(entry: CalendarEntry, withDate = false) {
-    const contractor =
-      entry.task &&
-      workspace.contractors.find((c) => c.id === entry.task?.contractorId);
+    const contractor = workspace.contractors.find(
+      (c) => c.id === (entry.task || entry.scope)?.contractorId,
+    );
     const late =
       (entry.kind === "task" || entry.kind === "appointment") &&
       !entry.completed &&
-      entry.date < currentDay;
+      (entry.endDate || entry.date) < currentDay;
     return (
       <li
         key={entry.id}

@@ -135,11 +135,11 @@ export function Modal({
         className="modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
+        aria-label={title}
       >
         <header>
           <div>
-            <h2 id="modal-title">{title}</h2>
+            <h2>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
           <button

@@ -687,6 +687,7 @@ cloudTest(
 
     const client = await browser.newContext();
     const customerPage = await client.newPage();
+    await customerPage.clock.setFixedTime(new Date("2026-11-09T16:00:00Z"));
     await customerPage.goto(projectLink.url);
     await expect(customerPage.getByText("Current project")).toHaveCount(0);
     await expect(customerPage).toHaveURL(/\/quote\?view=schedule$/);

@@ -16,6 +16,10 @@ const clientScheduleItemSchema = z.object({
   title: z.string().trim().min(1),
   description: z.string().optional().default(""),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   startTime: optionalTimeSchema,
   endTime: optionalTimeSchema,
   workType: z
@@ -33,14 +37,31 @@ export async function readClientProjectSchedule(
 ) {
   const result = await supabaseAdmin()
     .from("remodel_records")
-    .select("data")
+    .select("kind,data")
     .eq("organization_id", organizationId)
     .eq("project_id", projectId)
-    .eq("kind", "task")
-    .limit(500);
+    .in("kind", ["task", "scope"])
+    .limit(1000);
   if (result.error) throw result.error;
   return result.data
-    .map((row) => clientScheduleItemSchema.safeParse(row.data))
+    .filter(
+      (row) => row.kind !== "scope" || row.data?.customerVisible !== false,
+    )
+    .map((row) =>
+      clientScheduleItemSchema.safeParse(
+        row.kind === "scope"
+          ? {
+              id: row.data?.id,
+              title: row.data?.title,
+              description: row.data?.details || "",
+              dueDate: row.data?.dueDate,
+              endDate: row.data?.endDate || undefined,
+              status: row.data?.status,
+              workType: "Task",
+            }
+          : row.data,
+      ),
+    )
     .filter((item) => item.success)
     .map((item) => item.data)
     .sort((a, b) =>

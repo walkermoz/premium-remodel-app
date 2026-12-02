@@ -74,6 +74,8 @@ export default function ProjectDetail({
   onTabChange: setTab,
   upcomingView,
   onUpcomingViewChange,
+  canEditScope = true,
+  initialScopeId = "",
 }: {
   project: Project;
   contractToday: string;
@@ -98,6 +100,8 @@ export default function ProjectDetail({
   onTabChange: (tab: ProjectTab) => void;
   upcomingView: UpcomingView;
   onUpcomingViewChange: (view: UpcomingView) => void;
+  canEditScope?: boolean;
+  initialScopeId?: string;
 }) {
   const regional = useRegionalFormat();
   const percent = (value: number | null) =>
@@ -108,6 +112,11 @@ export default function ProjectDetail({
           maximumFractionDigits: 1,
         });
   const [quoteLinkOpen, setQuoteLinkOpen] = useState(false);
+  const [focusScopeId, setFocusScopeId] = useState(initialScopeId);
+  function focusScope(item: ScopeItem) {
+    setFocusScopeId(item.id);
+    setTab("Scope & costs");
+  }
   const clock = contractClock(project, contractToday, (value) =>
     regional.date(value),
   );
@@ -127,6 +136,9 @@ export default function ProjectDetail({
   }, [tab]);
   const items = workspace.scope.filter((i) => i.projectId === project.id);
   const tasks = workspace.tasks.filter((t) => t.projectId === project.id);
+  const scheduledScope = items.filter(
+    (item) => item.dueDate && item.status !== "Done",
+  );
   const files = workspace.attachments.filter((f) => f.projectId === project.id);
   const comments = workspace.comments.filter((c) => c.projectId === project.id);
   const finances = projectFinances(project, items, workspace.activities);
@@ -271,6 +283,10 @@ export default function ProjectDetail({
       onEdit={(item: ScopeItem) => onEdit({ kind: "scope", entity: item })}
       onDelete={(item) => onDelete("scope", item)}
       defaultSectionName={project.category || "General scope"}
+      onUpdateWork={
+        canEditScope ? (data, item) => onSave("scope", data, item) : undefined
+      }
+      focusWorkId={focusScopeId}
     />
   );
   const taskList = (limited: boolean) => (
@@ -440,7 +456,9 @@ export default function ProjectDetail({
           {
             name: "Upcoming",
             icon: CalendarDays,
-            count: tasks.filter((t) => t.status !== "Done").length,
+            count:
+              tasks.filter((t) => t.status !== "Done").length +
+              scheduledScope.length,
           },
           { name: "Scope & costs", icon: ListChecks, count: items.length },
           {
@@ -568,7 +586,8 @@ export default function ProjectDetail({
                 <h2>
                   Upcoming work{" "}
                   <span className="count-pill">
-                    {tasks.filter((task) => task.status !== "Done").length}
+                    {tasks.filter((task) => task.status !== "Done").length +
+                      scheduledScope.length}
                   </span>
                 </h2>
                 <button
@@ -579,7 +598,31 @@ export default function ProjectDetail({
                   <ArrowUpRight size={15} />
                 </button>
               </div>
-              {taskList(true)}
+              {scheduledScope.length > 0 && (
+                <ul className="scope-scheduled-work">
+                  {scheduledScope.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        className="text-button link"
+                        onClick={() => focusScope(item)}
+                      >
+                        {item.title}
+                      </button>
+                      <span>
+                        {regional.date(`${item.dueDate}T12:00:00`, {
+                          month: "short",
+                          day: "numeric",
+                        })}
+                        {item.endDate &&
+                          item.endDate !== item.dueDate &&
+                          ` - ${regional.date(`${item.endDate}T12:00:00`, { month: "short", day: "numeric" })}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {(tasks.length > 0 || scheduledScope.length === 0) &&
+                taskList(true)}
             </section>
           </>
         )}
@@ -629,6 +672,7 @@ export default function ProjectDetail({
             view={upcomingView}
             onViewChange={onUpcomingViewChange}
             onEditTask={(task) => onEdit({ kind: "task", entity: task })}
+            onEditScope={(item) => focusScope(item)}
             onEditProject={(project) =>
               onEdit({ kind: "project", entity: project })
             }
