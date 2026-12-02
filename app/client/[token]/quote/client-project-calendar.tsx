@@ -8,7 +8,7 @@ import {
   ChevronRight,
   Clock3,
 } from "lucide-react";
-import { calendarDays, shiftMonth } from "@/lib/calendar";
+import { calendarDays, shiftMonth, occursOn } from "@/lib/calendar";
 import type { ClientScheduleItem } from "@/lib/client-quote";
 import { workToday } from "@/lib/work";
 import styles from "./quote.module.css";
@@ -31,6 +31,8 @@ function dateLabel(
 }
 
 function timeLabel(item: ClientScheduleItem, locale: string) {
+  if (item.endDate && item.endDate !== item.dueDate)
+    return `${dateLabel(item.dueDate, locale, { month: "short", day: "numeric" })}–${dateLabel(item.endDate, locale, { month: "short", day: "numeric" })}`;
   const format = (value: string) => {
     const [hour, minute] = value.split(":").map(Number);
     return new Intl.DateTimeFormat(locale, {
@@ -67,27 +69,43 @@ export default function ClientProjectCalendar({
   projectName: string;
 }) {
   const today = workToday(new Date(), timeZone);
-  const initialDay =
-    schedule.find((item) => item.dueDate >= today && item.status !== "Done")
-      ?.dueDate ||
+  const nextScheduledDay =
+    schedule.find(
+      (item) =>
+        (item.endDate || item.dueDate) >= today && item.status !== "Done",
+    )?.dueDate ||
     schedule.at(0)?.dueDate ||
     today;
+  const initialDay =
+    nextScheduledDay < today &&
+    schedule.some(
+      (item) =>
+        item.status !== "Done" &&
+        occursOn({ date: item.dueDate, endDate: item.endDate }, today),
+    )
+      ? today
+      : nextScheduledDay;
   const [selectedDay, setSelectedDay] = useState(initialDay);
   const [month, setMonth] = useState(initialDay.slice(0, 7));
   const [mobileMonthOpen, setMobileMonthOpen] = useState(false);
   const touchStartX = useRef<number | null>(null);
-  const byDate = useMemo(() => {
-    const grouped = new Map<string, PortalScheduleItem[]>();
-    for (const item of schedule)
-      grouped.set(item.dueDate, [...(grouped.get(item.dueDate) || []), item]);
-    return grouped;
-  }, [schedule]);
   const days = calendarDays(month);
-  const selected = byDate.get(selectedDay) || [];
+  const byDate = new Map(
+    days.map((day) => [
+      day,
+      schedule.filter((item) =>
+        occursOn({ date: item.dueDate, endDate: item.endDate }, day),
+      ),
+    ]),
+  );
+  const selected = schedule.filter((item) =>
+    occursOn({ date: item.dueDate, endDate: item.endDate }, selectedDay),
+  );
   const upcoming = useMemo(
     () =>
       schedule.filter(
-        (item) => item.dueDate >= today && item.status !== "Done",
+        (item) =>
+          (item.endDate || item.dueDate) >= today && item.status !== "Done",
       ),
     [schedule, today],
   );

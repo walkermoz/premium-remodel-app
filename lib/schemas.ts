@@ -381,33 +381,43 @@ export const schemas = {
     phone: short,
     notes: text,
   }),
-  scope: z.object({
-    projectId: short.min(1),
-    dueDate: date.optional(),
-    sectionId: short.optional(),
-    sectionName: short.optional(),
-    position: z.number().int().min(0).max(1_000_000).optional(),
-    title: short.min(1),
-    details: text.optional(),
-    quantity: z.number().min(0).max(1_000_000_000),
-    unit: short,
-    estimate: amount,
-    subCost: amount,
-    subCostUnit: z
-      .enum(["job", "sq ft", "linear ft", "each", "hours", "days"])
-      .optional(),
-    subCostQuantity: z.number().min(0).max(1_000_000_000).optional(),
-    materialCost: amount.default(0),
-    materialCostUnit: z
-      .enum(["job", "sq ft", "linear ft", "each", "hours", "days"])
-      .optional(),
-    materialCostQuantity: z.number().min(0).max(1_000_000_000).optional(),
-    pricebookItemId: z.uuid().optional(),
-    pricebookRevision: z.number().int().positive().optional(),
-    customerVisible: z.boolean().default(true),
-    contractorId: short,
-    status: taskStatus,
-  }),
+  scope: z
+    .object({
+      projectId: short.min(1),
+      dueDate: date.optional(),
+      endDate: date.optional(),
+      sectionId: short.optional(),
+      sectionName: short.optional(),
+      position: z.number().int().min(0).max(1_000_000).optional(),
+      title: short.min(1),
+      details: text.optional(),
+      quantity: z.number().min(0).max(1_000_000_000),
+      unit: short,
+      estimate: amount,
+      subCost: amount,
+      subCostUnit: z
+        .enum(["job", "sq ft", "linear ft", "each", "hours", "days"])
+        .optional(),
+      subCostQuantity: z.number().min(0).max(1_000_000_000).optional(),
+      materialCost: amount.default(0),
+      materialCostUnit: z
+        .enum(["job", "sq ft", "linear ft", "each", "hours", "days"])
+        .optional(),
+      materialCostQuantity: z.number().min(0).max(1_000_000_000).optional(),
+      pricebookItemId: z.uuid().optional(),
+      pricebookRevision: z.number().int().positive().optional(),
+      customerVisible: z.boolean().default(true),
+      contractorId: short,
+      status: taskStatus,
+    })
+    .refine(
+      (item) =>
+        !item.endDate || (!!item.dueDate && item.endDate >= item.dueDate),
+      {
+        path: ["endDate"],
+        message: "End date must be on or after the start date.",
+      },
+    ),
   comment: z
     .object({
       projectId: short.min(1),

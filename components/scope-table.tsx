@@ -775,8 +775,8 @@ export default function ScopeTable({
       )}
       {onUpdateWork && (
         <p className="footnote">
-          Edit status and subcontractors directly. Dates save when you leave the
-          field or press Enter.
+          Edit status and subcontractors directly. Select dates to schedule
+          work.
         </p>
       )}
       <div className="table-scroll">
@@ -1174,6 +1174,9 @@ export default function ScopeTable({
                                         month: "short",
                                         day: "numeric",
                                       })}
+                                      {item.endDate &&
+                                        item.endDate !== item.dueDate &&
+                                        ` – ${date(`${item.endDate}T12:00:00`, { month: "short", day: "numeric" })}`}
                                     </span>
                                   ))}
                                 {controls.feedback}

@@ -2,10 +2,14 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Contractor, ScopeItem } from "@/lib/types";
-import { validCalendarDate } from "@/lib/calendar";
+import { validCalendarDate, calendarDate } from "@/lib/calendar";
+import { createPortal } from "react-dom";
+import { CalendarDays, ChevronDown } from "lucide-react";
+import { Badge, Modal } from "./ui";
+import { useRegionalFormat } from "./regional-format-context";
 
 type WorkPatch = Partial<
-  Pick<ScopeItem, "status" | "dueDate" | "contractorId">
+  Pick<ScopeItem, "status" | "dueDate" | "endDate" | "contractorId">
 >;
 
 export default function ScopeWorkRow({
@@ -32,27 +36,42 @@ export default function ScopeWorkRow({
   const [error, setError] = useState("");
   const saving = useRef(false);
   const [failed, setFailed] = useState<WorkPatch | null>(null);
-  const dateInput = useRef<HTMLInputElement>(null);
+  const dateButton = useRef<HTMLButtonElement>(null);
+  const [datesOpen, setDatesOpen] = useState(false);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const regional = useRegionalFormat();
   const editable = Boolean(onSave);
   useEffect(() => {
-    if (
-      dateInput.current &&
-      document.activeElement !== dateInput.current &&
-      pending.dueDate === undefined
-    )
-      dateInput.current.value = item.dueDate || "";
-  }, [item.dueDate, pending.dueDate]);
-  useEffect(() => {
     if (!focusDate || !editable) return;
-    dateInput.current?.focus({ preventScroll: true });
-    dateInput.current?.scrollIntoView({ block: "center", inline: "nearest" });
+    dateButton.current?.focus({ preventScroll: true });
+    dateButton.current?.scrollIntoView({ block: "center", inline: "nearest" });
   }, [focusDate, editable]);
+
+  function openDates() {
+    setStartDate(item.dueDate || "");
+    setEndDate(item.endDate || "");
+    setDatesOpen(true);
+  }
+  function cancelDates() {
+    if (saving.current) return;
+    setDatesOpen(false);
+    setPending({});
+    setFailed(null);
+    setError("");
+  }
 
   async function save(patch: WorkPatch) {
     if (!onSave || saving.current) return;
-    if (patch.dueDate && !validCalendarDate(patch.dueDate)) {
-      setError("Enter a valid calendar date.");
-      return;
+    if (
+      (patch.dueDate && !validCalendarDate(patch.dueDate)) ||
+      (patch.endDate &&
+        (!validCalendarDate(patch.endDate) ||
+          !patch.dueDate ||
+          patch.endDate < patch.dueDate))
+    ) {
+      setError("End date must be on or after a valid start date.");
+      return false;
     }
     if (
       Object.entries(patch).every(
@@ -67,11 +86,9 @@ export default function ScopeWorkRow({
       });
       setFailed(null);
       setError("");
-      return;
+      return true;
     }
     saving.current = true;
-    if (patch.dueDate !== undefined && dateInput.current)
-      dateInput.current.value = patch.dueDate;
     setBusy(true);
     setPending((current) => ({ ...current, ...patch }));
     setError("");
@@ -84,6 +101,7 @@ export default function ScopeWorkRow({
         return next;
       });
       setFailed(null);
+      return true;
     } catch (cause) {
       setFailed(patch);
       setError(
@@ -96,6 +114,12 @@ export default function ScopeWorkRow({
   }
   const contractorId = pending.contractorId ?? item.contractorId;
   const locked = busy || Boolean(error && failed);
+  const status = pending.status ?? item.status;
+  const formatDate = (value: string) =>
+    regional.date(calendarDate(value), { month: "short", day: "numeric" });
+  const dateLabel = item.dueDate
+    ? `${formatDate(item.dueDate)}${item.endDate && item.endDate !== item.dueDate ? ` – ${formatDate(item.endDate)}` : ""}`
+    : "Schedule dates";
   return children({
     busy,
     contractor: onSave ? (
@@ -122,57 +146,118 @@ export default function ScopeWorkRow({
       </select>
     ) : null,
     status: onSave ? (
-      <select
-        className="scope-work-control scope-work-status"
-        aria-label={`Status for ${item.title}`}
-        value={pending.status ?? item.status}
-        disabled={locked}
-        onChange={(event) =>
-          void save({ status: event.target.value as ScopeItem["status"] })
-        }
-      >
-        {["To do", "In progress", "Done"].map((status) => (
-          <option key={status}>{status}</option>
-        ))}
-      </select>
+      <span className="scope-work-status-picker">
+        <Badge status={status} />
+        <ChevronDown size={12} aria-hidden="true" />
+        <select
+          aria-label={`Status for ${item.title}`}
+          value={status}
+          disabled={locked}
+          onChange={(event) =>
+            void save({ status: event.target.value as ScopeItem["status"] })
+          }
+        >
+          {["To do", "In progress", "Done"].map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </select>
+      </span>
     ) : null,
     date: onSave ? (
-      <div className="scope-work-date-wrap">
-        <input
-          className="scope-work-control scope-work-date"
-          type="date"
-          aria-label={`Calendar date for ${item.title}`}
-          ref={dateInput}
-          defaultValue={item.dueDate || ""}
+      <>
+        <button
+          type="button"
+          className="scope-work-date-button"
+          ref={dateButton}
+          aria-label={`Schedule dates for ${item.title}`}
+          aria-haspopup="dialog"
           disabled={locked}
-          onBlur={(event) => {
-            if (!event.currentTarget.validity.valid) {
-              setFailed(null);
-              setError("Enter a complete date, or use Clear date.");
-              return;
-            }
-            void save({ dueDate: event.currentTarget.value });
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              event.currentTarget.blur();
-            }
-          }}
-        />
-        {(item.dueDate || pending.dueDate) && (
-          <button
-            type="button"
-            className="text-button link scope-work-clear"
-            disabled={locked}
-            aria-label={`Clear date for ${item.title}`}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => void save({ dueDate: "" })}
-          >
-            Clear date
-          </button>
-        )}
-      </div>
+          onClick={openDates}
+        >
+          <CalendarDays size={14} aria-hidden="true" />
+          <span>{dateLabel}</span>
+        </button>
+        {datesOpen &&
+          createPortal(
+            <div className="scope-date-editor">
+              <Modal
+                title="Schedule work"
+                subtitle={item.title}
+                onClose={cancelDates}
+              >
+                <form
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    if (await save({ dueDate: startDate, endDate }))
+                      setDatesOpen(false);
+                  }}
+                >
+                  <div className="scope-date-fields">
+                    <label>
+                      Start date
+                      <input
+                        type="date"
+                        aria-label={`Start date for ${item.title}`}
+                        value={startDate}
+                        disabled={busy}
+                        required={Boolean(endDate)}
+                        onChange={(event) => setStartDate(event.target.value)}
+                      />
+                    </label>
+                    <label>
+                      End date
+                      <input
+                        type="date"
+                        aria-label={`End date for ${item.title}`}
+                        value={endDate}
+                        disabled={busy}
+                        min={startDate || undefined}
+                        onChange={(event) => setEndDate(event.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <p className="muted">
+                    Leave the end date blank for a single day.
+                  </p>
+                  {error && (
+                    <p role="alert" className="scope-work-save-error">
+                      Not saved: {error}
+                    </p>
+                  )}
+                  <div className="scope-date-footer">
+                    <button
+                      type="button"
+                      className="text-button link"
+                      disabled={busy}
+                      onClick={async () => {
+                        if (await save({ dueDate: "", endDate: "" }))
+                          setDatesOpen(false);
+                      }}
+                    >
+                      Clear dates
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={cancelDates}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="button primary"
+                      disabled={busy}
+                    >
+                      {busy ? "Saving…" : "Save dates"}
+                    </button>
+                  </div>
+                </form>
+              </Modal>
+            </div>,
+            document.body,
+          )}
+      </>
     ) : null,
     feedback: (
       <>
@@ -203,8 +288,6 @@ export default function ScopeWorkRow({
                   setPending({});
                   setFailed(null);
                   setError("");
-                  if (dateInput.current)
-                    dateInput.current.value = item.dueDate || "";
                 }}
               >
                 Cancel change

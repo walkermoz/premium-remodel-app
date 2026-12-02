@@ -220,8 +220,10 @@ export interface Contractor extends Base {
 }
 export interface ScopeItem extends Base {
   projectId: string;
-  /** Optional calendar date for performing this project scope item. */
+  /** First scheduled day (retains the existing dueDate storage key). */
   dueDate?: string;
+  /** Inclusive last scheduled day; blank means a single day. */
+  endDate?: string;
   /** Keeps related work together within a multi-project quote. */
   sectionId?: string;
   sectionName?: string;

@@ -1058,17 +1058,27 @@ export function EntityForm({
                 (project) =>
                   project.id === (item?.projectId || editor.projectId),
               ) && (
-                <label>
-                  Calendar date
-                  <input
-                    name="dueDate"
-                    type="date"
-                    defaultValue={item?.dueDate || ""}
-                  />
+                <div>
+                  <label>
+                    Start date
+                    <input
+                      name="dueDate"
+                      type="date"
+                      defaultValue={item?.dueDate || ""}
+                    />
+                  </label>
+                  <label>
+                    End date
+                    <input
+                      name="endDate"
+                      type="date"
+                      defaultValue={item?.endDate || ""}
+                    />
+                  </label>
                   <small>
-                    Leave blank to keep this scope item off the calendar.
+                    Leave both blank to keep this scope item off the calendar.
                   </small>
-                </label>
+                </div>
               )}
               <label>
                 Status

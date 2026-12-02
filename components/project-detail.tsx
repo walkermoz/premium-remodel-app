@@ -613,6 +613,9 @@ export default function ProjectDetail({
                           month: "short",
                           day: "numeric",
                         })}
+                        {item.endDate &&
+                          item.endDate !== item.dueDate &&
+                          ` - ${regional.date(`${item.endDate}T12:00:00`, { month: "short", day: "numeric" })}`}
                       </span>
                     </li>
                   ))}

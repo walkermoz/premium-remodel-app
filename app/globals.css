@@ -5921,6 +5921,101 @@ small {
 .scope-work-date-wrap {
   width: 100%;
 }
+.scope-work-status-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  border-radius: 5px;
+  padding: 3px 5px 3px 0;
+}
+.scope-work-status-picker:hover {
+  background: var(--surface);
+}
+.scope-work-status-picker:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.scope-work-status-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.scope-work-status-picker:has(select:disabled) {
+  opacity: 0.6;
+}
+.scope-work-date-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+.scope-work-date-button:hover {
+  color: var(--blue);
+}
+.scope-work-date-button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.scope-date-editor .modal {
+  width: min(440px, calc(100vw - 32px));
+}
+.scope-date-editor .modal header {
+  margin-bottom: 24px;
+}
+.scope-date-editor form {
+  padding: 0 24px 24px;
+}
+.scope-date-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.scope-date-fields label {
+  min-width: 0;
+}
+.scope-date-fields input {
+  width: 100%;
+  min-width: 0;
+}
+.scope-date-editor .muted {
+  font-size: 12px;
+  margin: 12px 0 24px;
+}
+.scope-date-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.scope-date-footer > :first-child {
+  margin-right: auto;
+  font-size: 12px;
+}
+@media (max-width: 420px) {
+  .scope-date-fields {
+    grid-template-columns: 1fr;
+  }
+  .scope-date-footer {
+    flex-wrap: wrap;
+  }
+}
 .scope-work-clear {
   margin-top: 5px;
   font-size: 10px;

@@ -27,7 +27,10 @@ export function workTime(task: Task) {
     : "";
 }
 export function entryTiming(entry: CalendarEntry) {
-  if (entry.scope) return "Scheduled work";
+  if (entry.scope)
+    return entry.endDate && entry.endDate !== entry.date
+      ? `${entry.date} to ${entry.endDate}`
+      : "Scheduled work";
   if (entry.lead) {
     const start = entry.lead.quoteStartTime || "";
     const end = entry.lead.quoteEndTime || "";
@@ -76,9 +79,9 @@ export function groupUpcoming(entries: CalendarEntry[], today: string) {
       ? "Completed"
       : !entry.date
         ? "Unscheduled"
-        : entry.date < today
+        : (entry.endDate || entry.date) < today
           ? "Overdue"
-          : entry.date === today
+          : entry.date <= today
             ? "Today"
             : entry.date <= endOfWeek
               ? "This week"

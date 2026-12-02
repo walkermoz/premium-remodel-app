@@ -435,7 +435,7 @@ function googleEventBody(
           dateTime: timedEnd(entry.date, startTime, endTime),
           timeZone: workTimeZone,
         }
-      : { date: nextDate(entry.date) },
+      : { date: nextDate(entry.endDate || entry.date) },
     visibility: "private",
     status: "confirmed",
     transparency:

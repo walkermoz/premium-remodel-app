@@ -16,6 +16,10 @@ const clientScheduleItemSchema = z.object({
   title: z.string().trim().min(1),
   description: z.string().optional().default(""),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  endDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   startTime: optionalTimeSchema,
   endTime: optionalTimeSchema,
   workType: z
@@ -51,6 +55,7 @@ export async function readClientProjectSchedule(
               title: row.data?.title,
               description: row.data?.details || "",
               dueDate: row.data?.dueDate,
+              endDate: row.data?.endDate || undefined,
               status: row.data?.status,
               workType: "Task",
             }

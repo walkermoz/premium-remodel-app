@@ -11,6 +11,7 @@ export type CalendarKind = "task" | "start" | "finish" | "appointment";
 export interface CalendarEntry {
   id: string;
   date: string;
+  endDate?: string;
   title: string;
   kind: CalendarKind;
   project?: Project;
@@ -34,6 +35,13 @@ export function validCalendarDate(value: string) {
     /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     calendarKey(calendarDate(value)) === value
   );
+}
+/** Inclusive date range, shared by dashboard and customer calendars. */
+export function occursOn(
+  entry: { date: string; endDate?: string },
+  day: string,
+) {
+  return entry.date <= day && (entry.endDate || entry.date) >= day;
 }
 export function shiftMonth(month: string, offset: number) {
   const first = calendarDate(`${month}-01`);
@@ -110,6 +118,7 @@ export function calendarEntries(
     entries.push({
       id: `scope:${item.id}`,
       date: item.dueDate!,
+      endDate: item.endDate,
       title: item.title,
       kind: "task",
       project,
