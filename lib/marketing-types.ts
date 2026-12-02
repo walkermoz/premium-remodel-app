@@ -1,0 +1,48 @@
+export type MarketingMode = "bulk" | "individual";
+
+export type MarketingCampaign = {
+  id: string;
+  subject: string;
+  body: string;
+  mode: MarketingMode;
+  state: "draft" | "sending" | "completed";
+  created_at: string;
+};
+
+export type MarketingDelivery = {
+  id: string;
+  campaign_id: string;
+  recipient_email: string;
+  recipient_name: string;
+  fields: Record<string, string>;
+  subject: string | null;
+  body: string | null;
+  approved_at: string | null;
+  state:
+    | "needs_generation"
+    | "generating"
+    | "ready"
+    | "generation_failed"
+    | "pending"
+    | "sending"
+    | "sent"
+    | "failed"
+    | "unknown"
+    | "skipped";
+  error: string | null;
+  completed_at: string | null;
+};
+
+export type MarketingOverview = {
+  sender: string | null;
+  postalAddress: string;
+  aiReady: boolean;
+  campaigns: MarketingCampaign[];
+  subscribers: {
+    email: string;
+    status: "subscribed" | "prospect" | "unsubscribed";
+    consent_source: string;
+    consent_recorded_at: string;
+  }[];
+  deliveries: MarketingDelivery[];
+};

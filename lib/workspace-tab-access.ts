@@ -39,6 +39,8 @@ export function canOpenWorkspaceTab(
 ): boolean {
   const tab = page === "Activity" ? "Overview" : page;
   if (tab === "Settings") return true;
+  if (tab === "Marketing" && group !== "owner" && group !== "admin")
+    return false;
   if (!config.roleNavigation[group].includes(tab)) return false;
   if (tab === "Door knocking") return config.modules.doorKnocking;
   if (tab === "Price book") return config.modules.priceBook;

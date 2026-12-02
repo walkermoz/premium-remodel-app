@@ -8,6 +8,7 @@ export const navigationPages = [
   "Price book",
   "Leads",
   "Automation",
+  "Marketing",
   "Analytics",
   "Contacts",
   "Door knocking",
@@ -35,6 +36,7 @@ export const organizationCapabilities = [
   "connections.manage",
   "secrets.manage",
   "workflows.manage",
+  "marketing.manage",
   "agreements.manage",
   "quote_flows.manage",
   "quote_flows.publish",
@@ -89,6 +91,10 @@ export const organizationCapabilityLabels: Record<
   "workflows.manage": {
     label: "Automations",
     description: "Create, edit, test, and publish workflows.",
+  },
+  "marketing.manage": {
+    label: "Marketing email",
+    description: "Manage subscribers and send email campaigns.",
   },
   "agreements.manage": {
     label: "Agreements",
@@ -191,7 +197,11 @@ export function defaultRoleNavigation(): Record<
       group,
       group === "doorknocker"
         ? [...doorKnockerPages]
-        : navigationPages.filter((page) => page !== "Door knocking"),
+        : navigationPages.filter(
+            (page) =>
+              page !== "Door knocking" &&
+              (page !== "Marketing" || group === "owner" || group === "admin"),
+          ),
     ]),
   ) as Record<(typeof workspaceGroups)[number], NavigationPage[]>;
 }

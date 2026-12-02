@@ -39,6 +39,7 @@ import {
   Inbox,
   Footprints,
   Workflow,
+  Megaphone,
   ChartNoAxesCombined,
   Newspaper,
 } from "lucide-react";
@@ -120,6 +121,7 @@ import {
   canEditWorkspaceRecord,
 } from "@/lib/workspace-tab-access";
 import AutomationPanel from "./automation-panel";
+import MarketingPanel from "./marketing-panel";
 import AnalyticsPanel from "./analytics-panel";
 import { workspaceObjects } from "@/lib/workspace-objects";
 import { RegionalFormatProvider } from "./regional-format-context";
@@ -133,6 +135,7 @@ type Page =
   | "Price book"
   | "Leads"
   | "Automation"
+  | "Marketing"
   | "Analytics"
   | "Contacts"
   | "Door knocking"
@@ -1338,6 +1341,7 @@ export default function WorkspaceApp({
             count: workspace.leads.filter(isActiveFunnelLead).length,
           },
           { name: "Automation", icon: Workflow },
+          { name: "Marketing", icon: Megaphone },
           { name: "Analytics", icon: ChartNoAxesCombined },
           { name: "Contacts", icon: Users },
           { name: "Door knocking", icon: Footprints },
@@ -1832,6 +1836,13 @@ export default function WorkspaceApp({
                       "workflows.manage",
                     )
                   }
+                />
+              )}
+              {page === "Marketing" && (
+                <MarketingPanel
+                  contacts={workspace.contacts}
+                  demo={demo}
+                  businessName={config.profile.name}
                 />
               )}
               {productVisibility.analytics && page === "Analytics" && (

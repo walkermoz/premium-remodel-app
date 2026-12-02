@@ -1,0 +1,67 @@
+import { expect, test } from "@playwright/test";
+
+test("Marketing preview opens without contacting Gmail or sending email", async ({
+  page,
+}) => {
+  const outbound: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.url().includes("/api/marketing") ||
+      request.url().includes("/api/google-mail")
+    )
+      outbound.push(request.url());
+  });
+  await page.goto("/demo?view=Marketing");
+  await expect(
+    page.getByRole("region", { name: "Marketing email" }),
+  ).toBeVisible();
+  await expect(page.getByText("How would you like to send?")).toBeVisible();
+  await page.getByRole("button", { name: /Bulk send/ }).click();
+  await expect(page.getByText("EMAIL PREVIEW")).toBeVisible();
+  await page.getByRole("button", { name: "Select all contacts" }).click();
+  await expect(page.getByText(/1 selected/)).toBeVisible();
+  expect(outbound).toEqual([]);
+});
+
+test("Individual send previews CSV rows and a prepared draft", async ({
+  page,
+}) => {
+  await page.goto("/demo?view=Marketing");
+  await page.getByRole("button", { name: /Individual send/ }).click();
+  await page
+    .getByRole("textbox", { name: "Campaign name" })
+    .fill("Local introductions");
+  await page
+    .locator('input[type="file"][accept=".csv,text/csv"]')
+    .setInputFiles({
+      name: "companies.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "email,company_name,contact_name,notes\nhello@example.com,Sample Plumbing,Jordan,Local plumber\n",
+      ),
+    });
+  await expect(page.getByText("1 company row")).toBeVisible();
+  await page.getByRole("button", { name: /Import and prepare drafts/ }).click();
+  await expect(page.getByText("Sample Plumbing")).toBeVisible();
+  await page.getByRole("button", { name: /Sample Plumbing/ }).click();
+  await expect(page.getByRole("textbox", { name: "Subject" })).toHaveValue(
+    "A quick introduction for Sample Plumbing",
+  );
+});
+
+test("Marketing API requires a workspace login", async ({ request }) => {
+  expect((await request.get("/api/marketing")).status()).toBe(401);
+  expect(
+    (
+      await request.post("/api/marketing", {
+        headers: {
+          Origin: `http://localhost:${process.env.PLAYWRIGHT_PORT || 3100}`,
+        },
+        data: {
+          action: "sendNext",
+          campaignId: "00000000-0000-4000-8000-000000000000",
+        },
+      })
+    ).status(),
+  ).toBe(401);
+});

@@ -1,0 +1,638 @@
+"use client";
+
+import { useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  FileSpreadsheet,
+  RefreshCw,
+  Send,
+  Sparkles,
+  Upload,
+} from "lucide-react";
+import {
+  parseMarketingCsv,
+  suggestedEmailColumn,
+  type MarketingCsv,
+} from "@/lib/marketing-csv";
+import type {
+  MarketingCampaign,
+  MarketingDelivery,
+} from "@/lib/marketing-types";
+import styles from "./marketing-panel.module.css";
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function fieldValue(fields: Record<string, string>, names: string[]) {
+  const entry = Object.entries(fields).find(([key]) =>
+    names.includes(key.toLowerCase().replace(/[^a-z0-9]/g, "")),
+  );
+  return entry?.[1] || "";
+}
+
+export function IndividualComposer({
+  demo,
+  aiReady,
+  onBack,
+  onCreate,
+}: {
+  demo: boolean;
+  aiReady: boolean;
+  onBack: () => void;
+  onCreate: (input: {
+    name: string;
+    brief: string;
+    rows: Array<{ email: string; fields: Record<string, string> }>;
+  }) => Promise<void>;
+}) {
+  const [name, setName] = useState("");
+  const [brief, setBrief] = useState(
+    "Introduce our company to these local businesses. Make each note specific to the information in its row, briefly explain how our services could help, and invite a reply if they have an upcoming project.",
+  );
+  const [csv, setCsv] = useState<MarketingCsv | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [emailColumn, setEmailColumn] = useState("");
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState("");
+  const rows = useMemo(() => {
+    if (!csv || !emailColumn) return [];
+    return csv.rows.map((row) => ({
+      ...row,
+      email: (row.fields[emailColumn] || "").trim().toLowerCase(),
+    }));
+  }, [csv, emailColumn]);
+  const invalid = rows.filter((row) => !emailPattern.test(row.email));
+  const duplicates = rows.filter(
+    (row, index) =>
+      rows.findIndex((candidate) => candidate.email === row.email) < index,
+  );
+
+  async function loadFile(file: File | undefined) {
+    if (!file) return;
+    setError("");
+    if (file.size > 1_000_000) {
+      setError("Choose a CSV under 1 MB with up to 500 companies.");
+      return;
+    }
+    try {
+      const parsed = parseMarketingCsv(await file.text());
+      setCsv(parsed);
+      setFileName(file.name);
+      setEmailColumn(suggestedEmailColumn(parsed.headers));
+    } catch (cause) {
+      setCsv(null);
+      setError(cause instanceof Error ? cause.message : "Could not read CSV.");
+    }
+  }
+
+  function downloadTemplate() {
+    const url = URL.createObjectURL(
+      new Blob(["email,company_name,contact_name,website,notes\r\n"], {
+        type: "text/csv",
+      }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "individual-outreach-template.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function importRows() {
+    if (!rows.length || invalid.length || duplicates.length) return;
+    setWorking(true);
+    setError("");
+    try {
+      await onCreate({
+        name,
+        brief,
+        rows: rows.map((row) => ({ email: row.email, fields: row.fields })),
+      });
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not import CSV.",
+      );
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <div className={styles.workspace}>
+      <div className={styles.sectionTop}>
+        <div>
+          <h2>Individual send</h2>
+          <p>
+            Import company details, generate one note per row, review every
+            draft, then send.
+          </p>
+        </div>
+        <button className="button secondary" onClick={onBack}>
+          <ArrowLeft size={15} /> Back
+        </button>
+      </div>
+      {!aiReady && !demo && (
+        <div className={styles.error}>
+          OpenRouter is not connected for AI writing. Ask a platform
+          administrator to configure the key before importing.
+        </div>
+      )}
+      {error && (
+        <div className={styles.error} role="alert">
+          {error}
+        </div>
+      )}
+      <div className={styles.individualForm}>
+        <div className={styles.individualFields}>
+          <label>
+            Campaign name
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Local business introductions"
+              maxLength={120}
+            />
+          </label>
+          <label>
+            What should the notes say?
+            <textarea
+              value={brief}
+              onChange={(event) => setBrief(event.target.value)}
+              rows={6}
+              maxLength={2000}
+            />
+            <small>
+              OpenRouter uses this brief and each row’s values. It will not send
+              emails during generation.
+            </small>
+          </label>
+          <div className={styles.uploadBox}>
+            <FileSpreadsheet size={24} />
+            <strong>{fileName || "Upload company CSV"}</strong>
+            <span>
+              One company per row. Include an email column, then any details you
+              want the AI to use.
+            </span>
+            <label className="button secondary">
+              <Upload size={14} /> Choose CSV
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(event) => void loadFile(event.target.files?.[0])}
+                hidden
+              />
+            </label>
+            <button className={styles.textAction} onClick={downloadTemplate}>
+              Download sample column template
+            </button>
+          </div>
+          {csv && (
+            <div className={styles.csvMapping}>
+              <label>
+                Recipient email column
+                <select
+                  value={emailColumn}
+                  onChange={(event) => setEmailColumn(event.target.value)}
+                >
+                  <option value="">Choose a column</option>
+                  {csv.headers.map((header) => (
+                    <option key={header} value={header}>
+                      {header}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span>
+                {csv.rows.length} rows · {csv.headers.length} columns ·{" "}
+                {invalid.length} invalid emails · {duplicates.length} duplicates
+              </span>
+              <div className={styles.csvColumns}>
+                {csv.headers.map((header) => (
+                  <span key={header}>{header}</span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+        <div className={styles.csvPreview}>
+          <span className={styles.overline}>IMPORT PREVIEW</span>
+          <h3>
+            {csv
+              ? `${rows.length} company ${rows.length === 1 ? "row" : "rows"}`
+              : "Your spreadsheet"}
+          </h3>
+          <p>
+            Recommended columns: email, company name, contact name, website, and
+            a short note about the business. Any additional columns become
+            context for the draft.
+          </p>
+          {rows.length ? (
+            <div className={styles.csvRows}>
+              {rows.slice(0, 8).map((row) => (
+                <div key={row.rowNumber}>
+                  <strong>
+                    {fieldValue(row.fields, [
+                      "companyname",
+                      "company",
+                      "businessname",
+                    ]) || `Row ${row.rowNumber}`}
+                  </strong>
+                  <span>{row.email || "Missing email"}</span>
+                </div>
+              ))}
+              {rows.length > 8 && (
+                <small>And {rows.length - 8} more rows</small>
+              )}
+            </div>
+          ) : (
+            <div className={styles.csvPlaceholder}>
+              Choose a CSV to preview recipients before importing.
+            </div>
+          )}
+          <p className={styles.privacyNote}>
+            Company details in each row are sent to OpenRouter for draft
+            generation. Unsubscribed addresses are skipped. No email is sent
+            until you approve drafts and start sending.
+          </p>
+        </div>
+      </div>
+      <div className={styles.importFooter}>
+        <span>
+          {invalid.length || duplicates.length
+            ? "Fix invalid or duplicate email rows in the CSV before continuing."
+            : "You can edit every generated subject and message before sending."}
+        </span>
+        <button
+          className="button primary"
+          disabled={
+            working ||
+            !aiReady ||
+            name.trim().length < 1 ||
+            brief.trim().length < 20 ||
+            !rows.length ||
+            !!invalid.length ||
+            !!duplicates.length
+          }
+          onClick={() => void importRows()}
+        >
+          {working ? "Importing…" : "Import and prepare drafts"}{" "}
+          <ArrowRight size={15} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function IndividualCampaignDetail({
+  campaign,
+  deliveries,
+  sender,
+  postalAddress,
+  demo,
+  aiReady,
+  sending,
+  onBack,
+  onSend,
+  action,
+  refresh,
+}: {
+  campaign: MarketingCampaign;
+  deliveries: MarketingDelivery[];
+  sender: string | null;
+  postalAddress: string;
+  demo: boolean;
+  aiReady: boolean;
+  sending: boolean;
+  onBack: () => void;
+  onSend: () => void;
+  action: (payload: object) => Promise<unknown>;
+  refresh: () => Promise<void>;
+}) {
+  const [generating, setGenerating] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [selectedId, setSelectedId] = useState("");
+  const [editSubject, setEditSubject] = useState("");
+  const [editBody, setEditBody] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const generationRef = useRef(false);
+  const selected = deliveries.find((delivery) => delivery.id === selectedId);
+  const queued = deliveries.filter(
+    (delivery) => delivery.state === "needs_generation",
+  ).length;
+  const ready = deliveries.filter(
+    (delivery) => delivery.state === "ready",
+  ).length;
+  const approved = deliveries.filter(
+    (delivery) => delivery.state === "pending" || delivery.state === "sent",
+  ).length;
+  const failures = deliveries.filter(
+    (delivery) => delivery.state === "generation_failed",
+  ).length;
+  const incomplete = deliveries.some((delivery) =>
+    ["needs_generation", "generating", "ready", "generation_failed"].includes(
+      delivery.state,
+    ),
+  );
+  const sendable = deliveries.some((delivery) => delivery.state === "pending");
+
+  function open(delivery: MarketingDelivery) {
+    setSelectedId(delivery.id);
+    setEditSubject(delivery.subject || "");
+    setEditBody(delivery.body || "");
+    setError("");
+  }
+
+  async function generate() {
+    if (demo || generating) return;
+    generationRef.current = true;
+    setGenerating(true);
+    setError("");
+    setNotice("");
+    try {
+      for (let index = 0; index <= 500 && generationRef.current; index++) {
+        const result = (await action({
+          action: "generateNext",
+          campaignId: campaign.id,
+        })) as { outcome: string; recipient?: string };
+        if (result.outcome === "complete") {
+          setNotice("Draft generation finished. Review the messages below.");
+          break;
+        }
+        if (result.outcome === "failed") {
+          setError(
+            `OpenRouter could not draft ${result.recipient}. Fix or retry that row, then continue.`,
+          );
+          break;
+        }
+        if (result.outcome === "busy") {
+          setNotice("Another draft is being generated. Refresh to see it.");
+          break;
+        }
+        if (index % 3 === 2) await refresh();
+      }
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Draft generation paused.",
+      );
+    } finally {
+      generationRef.current = false;
+      setGenerating(false);
+      await refresh();
+    }
+  }
+
+  async function mutate(payload: object, message: string) {
+    if (demo) {
+      setNotice("Sample mode does not save drafts.");
+      return;
+    }
+    setWorking(true);
+    setError("");
+    try {
+      await action(payload);
+      await refresh();
+      setNotice(message);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not update draft.",
+      );
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <div className={styles.workspace}>
+      <div className={styles.sectionTop}>
+        <div>
+          <span className={styles.overline}>
+            INDIVIDUAL SEND · {campaign.state.toUpperCase()}
+          </span>
+          <h2>{campaign.subject}</h2>
+          <p>{campaign.body}</p>
+        </div>
+        <button className="button secondary" onClick={onBack}>
+          <ArrowLeft size={15} /> All campaigns
+        </button>
+      </div>
+      {error && (
+        <div className={styles.error} role="alert">
+          {error}
+        </div>
+      )}
+      {notice && (
+        <div className={styles.notice} role="status">
+          {notice}
+        </div>
+      )}
+      <div className={styles.individualProgress}>
+        <span>
+          <strong>{deliveries.length}</strong> imported
+        </span>
+        <span>
+          <strong>{queued}</strong> to generate
+        </span>
+        <span>
+          <strong>{ready}</strong> to review
+        </span>
+        <span>
+          <strong>{approved}</strong> approved / sent
+        </span>
+        <span>
+          <strong>{failures}</strong> generation errors
+        </span>
+      </div>
+      <div className={styles.individualToolbar}>
+        {campaign.state === "draft" && (
+          <>
+            <button
+              className="button secondary"
+              onClick={() => void generate()}
+              disabled={generating || !queued || !aiReady}
+            >
+              <Sparkles size={15} />{" "}
+              {generating ? "Generating…" : "Generate drafts"}
+            </button>
+            <button
+              className="button secondary"
+              onClick={() =>
+                void mutate(
+                  { action: "approveAll", campaignId: campaign.id },
+                  "All generated drafts approved.",
+                )
+              }
+              disabled={working || !ready}
+            >
+              <Check size={15} /> Approve all generated
+            </button>
+          </>
+        )}
+        <button
+          className="button primary"
+          onClick={onSend}
+          disabled={
+            sending || incomplete || !sendable || !sender || !postalAddress
+          }
+        >
+          <Send size={15} />{" "}
+          {sending
+            ? "Sending…"
+            : campaign.state === "draft"
+              ? "Send approved emails"
+              : "Continue sending"}
+        </button>
+      </div>
+      {incomplete && (
+        <p className={styles.privacyNote}>
+          Review or skip every row before sending. Generated text is never sent
+          automatically.
+        </p>
+      )}
+      <div className={styles.reviewLayout}>
+        <div className={styles.reviewList}>
+          {deliveries.map((delivery) => (
+            <button
+              key={delivery.id}
+              className={
+                selectedId === delivery.id ? styles.reviewSelected : ""
+              }
+              onClick={() => open(delivery)}
+            >
+              <span>
+                <strong>
+                  {fieldValue(delivery.fields, [
+                    "companyname",
+                    "company",
+                    "businessname",
+                  ]) || delivery.recipient_email}
+                </strong>
+                <small>{delivery.recipient_email}</small>
+              </span>
+              <em>{delivery.state.replaceAll("_", " ")}</em>
+            </button>
+          ))}
+        </div>
+        <div className={styles.reviewEditor}>
+          {selected ? (
+            <>
+              <span className={styles.overline}>PERSONALIZED DRAFT</span>
+              <h3>
+                {fieldValue(selected.fields, [
+                  "companyname",
+                  "company",
+                  "businessname",
+                ]) || selected.recipient_email}
+              </h3>
+              <div className={styles.csvColumns}>
+                {Object.entries(selected.fields)
+                  .filter(([, value]) => value)
+                  .map(([key, value]) => (
+                    <span key={key}>
+                      {key}: {value}
+                    </span>
+                  ))}
+              </div>
+              {selected.error && (
+                <p className={styles.caution}>{selected.error}</p>
+              )}
+              <label>
+                Subject
+                <input
+                  value={editSubject}
+                  onChange={(event) => setEditSubject(event.target.value)}
+                  maxLength={160}
+                  disabled={campaign.state !== "draft"}
+                />
+              </label>
+              <label>
+                Message
+                <textarea
+                  value={editBody}
+                  onChange={(event) => setEditBody(event.target.value)}
+                  rows={11}
+                  maxLength={4000}
+                  disabled={campaign.state !== "draft"}
+                />
+              </label>
+              <p className={styles.privacyNote}>
+                The business signature, mailing address, and unsubscribe link
+                are added when sent.
+              </p>
+              {campaign.state === "draft" && selected.state !== "skipped" && (
+                <div className={styles.reviewActions}>
+                  <button
+                    className="button primary"
+                    onClick={() =>
+                      void mutate(
+                        {
+                          action: "reviewIndividual",
+                          campaignId: campaign.id,
+                          deliveryId: selected.id,
+                          subject: editSubject,
+                          body: editBody,
+                        },
+                        "Draft approved.",
+                      )
+                    }
+                    disabled={
+                      working ||
+                      editSubject.trim().length < 5 ||
+                      editBody.trim().length < 30
+                    }
+                  >
+                    Save and approve
+                  </button>
+                  {selected.state === "generation_failed" && (
+                    <button
+                      className="button secondary"
+                      onClick={() =>
+                        void mutate(
+                          {
+                            action: "retryGeneration",
+                            campaignId: campaign.id,
+                            deliveryId: selected.id,
+                          },
+                          "Row queued for regeneration.",
+                        )
+                      }
+                      disabled={working}
+                    >
+                      <RefreshCw size={14} /> Retry AI
+                    </button>
+                  )}
+                  <button
+                    className="button secondary"
+                    onClick={() =>
+                      void mutate(
+                        {
+                          action: "skipIndividual",
+                          campaignId: campaign.id,
+                          deliveryId: selected.id,
+                        },
+                        "Row skipped.",
+                      )
+                    }
+                    disabled={working}
+                  >
+                    Skip row
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className={styles.reviewEmpty}>
+              <FileSpreadsheet size={26} />
+              <h3>Choose a company</h3>
+              <p>
+                Generated subjects and messages appear here for review and
+                editing.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
