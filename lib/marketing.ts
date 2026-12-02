@@ -4,11 +4,15 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { appOrigin, HttpError, type WorkspaceUser } from "./auth";
 import { getBusinessConfig } from "./business-config";
+import { getBusinessLogoBytes } from "./business-logo";
 import { renderBusinessEmail } from "./email-template";
 import {
   gmailAccessTokenForOrganization,
+  gmailAccessTokenForMarketingSender,
   googleMailAddressForOrganization,
+  marketingMailSendersForOrganization,
 } from "./google-mail";
+import { hasOrganizationCapability } from "./organization-permissions";
 import { supabaseAdmin } from "./supabase/server";
 import type { Contact } from "./types";
 
@@ -47,20 +51,23 @@ async function contactForOrganization(user: WorkspaceUser, contactId: string) {
 
 export async function marketingOverview(user: WorkspaceUser) {
   const admin = supabaseAdmin();
-  const [campaigns, sender, settings] = await Promise.all([
-    admin
-      .from("remodel_marketing_campaigns")
-      .select("id,subject,body,mode,state,created_at")
-      .eq("organization_id", user.organizationId)
-      .order("created_at", { ascending: false })
-      .limit(25),
-    googleMailAddressForOrganization(user.organizationId),
-    admin
-      .from("remodel_marketing_settings")
-      .select("postal_address")
-      .eq("organization_id", user.organizationId)
-      .maybeSingle(),
-  ]);
+  const [campaigns, sender, senders, canConnectSender, settings] =
+    await Promise.all([
+      admin
+        .from("remodel_marketing_campaigns")
+        .select("id,subject,body,mode,state,sender_email,created_at")
+        .eq("organization_id", user.organizationId)
+        .order("created_at", { ascending: false })
+        .limit(25),
+      googleMailAddressForOrganization(user.organizationId),
+      marketingMailSendersForOrganization(user.organizationId),
+      hasOrganizationCapability(user, "connections.manage"),
+      admin
+        .from("remodel_marketing_settings")
+        .select("postal_address")
+        .eq("organization_id", user.organizationId)
+        .maybeSingle(),
+    ]);
   if (campaigns.error) throw campaigns.error;
   if (settings.error) throw settings.error;
   const subscribers = [] as Array<{
@@ -98,11 +105,57 @@ export async function marketingOverview(user: WorkspaceUser) {
   }
   return {
     sender,
+    senders,
+    canConnectSender,
     postalAddress: settings.data?.postal_address || "",
     aiReady: Boolean(process.env.OPENROUTER_API_KEY),
     campaigns: campaigns.data,
     subscribers,
     deliveries,
+  };
+}
+
+export async function setMarketingCampaignSender(
+  user: WorkspaceUser,
+  campaignId: string,
+  email: string,
+) {
+  const normalized = emailSchema.parse(email.trim().toLowerCase());
+  const senders = await marketingMailSendersForOrganization(
+    user.organizationId,
+  );
+  if (!senders.some((sender) => sender.email === normalized))
+    throw new HttpError(409, "Connect this Gmail account before selecting it.");
+  const result = await supabaseAdmin()
+    .from("remodel_marketing_campaigns")
+    .update({ sender_email: normalized, updated_at: new Date().toISOString() })
+    .eq("organization_id", user.organizationId)
+    .eq("id", campaignId)
+    .eq("state", "draft")
+    .select("id")
+    .maybeSingle();
+  if (result.error) throw result.error;
+  if (!result.data)
+    throw new HttpError(409, "The sender can only be changed before sending.");
+}
+
+async function selectedMarketingSender(
+  organizationId: string,
+  selected: string | null,
+) {
+  const primary = await googleMailAddressForOrganization(organizationId);
+  const email = selected || primary;
+  if (!email)
+    throw new HttpError(409, "Connect a Gmail sender before sending email.");
+  const senders = await marketingMailSendersForOrganization(organizationId);
+  if (!senders.some((sender) => sender.email === email))
+    throw new HttpError(409, "The selected Gmail sender is disconnected.");
+  return {
+    email,
+    accessToken: () =>
+      email === primary
+        ? gmailAccessTokenForOrganization(organizationId)
+        : gmailAccessTokenForMarketingSender(organizationId, email),
   };
 }
 
@@ -281,7 +334,7 @@ function mimeBody(value: string) {
   );
 }
 
-export function marketingRawMessage(input: {
+type MarketingMessageInput = {
   sender: string;
   recipient: string;
   businessName: string;
@@ -292,12 +345,23 @@ export function marketingRawMessage(input: {
   mailingAddress: string;
   unsubscribeUrl: string;
   advertisement?: boolean;
-}) {
-  const rendered = renderBusinessEmail({
+  logo?: Uint8Array | null;
+  logoUrl?: string;
+};
+
+function renderMarketingMessage(input: MarketingMessageInput, preview = false) {
+  const logoSrc = input.logo
+    ? preview
+      ? `data:image/png;base64,${Buffer.from(input.logo).toString("base64")}`
+      : "cid:servicebuddy-business-logo"
+    : input.logoUrl?.startsWith("https://")
+      ? input.logoUrl
+      : "";
+  return renderBusinessEmail({
     preheader: input.subject,
     title: input.subject,
     message: input.body,
-    logoSrc: "",
+    logoSrc,
     business: {
       name: input.businessName,
       website: input.website,
@@ -310,7 +374,13 @@ export function marketingRawMessage(input: {
       advertisement: input.advertisement,
     },
   });
+}
+
+export function marketingRawMessage(input: MarketingMessageInput) {
+  const rendered = renderMarketingMessage(input);
   const boundary = `servicebuddy-marketing-${randomBytes(12).toString("hex")}`;
+  const alternativeBoundary = `servicebuddy-marketing-alternative-${randomBytes(12).toString("hex")}`;
+  const contentBoundary = input.logo ? alternativeBoundary : boundary;
   return Buffer.from(
     [
       `From: ${encodedSubject(input.businessName)} <${cleanHeader(input.sender)}>`,
@@ -319,23 +389,135 @@ export function marketingRawMessage(input: {
       `List-Unsubscribe: <${cleanHeader(input.unsubscribeUrl)}>`,
       "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
       "MIME-Version: 1.0",
-      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      input.logo
+        ? `Content-Type: multipart/related; boundary="${boundary}"`
+        : `Content-Type: multipart/alternative; boundary="${boundary}"`,
       "",
-      `--${boundary}`,
+      ...(input.logo
+        ? [
+            `--${boundary}`,
+            `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`,
+            "",
+          ]
+        : []),
+      `--${contentBoundary}`,
       'Content-Type: text/plain; charset="UTF-8"',
       "Content-Transfer-Encoding: base64",
       "",
       mimeBody(rendered.text),
-      `--${boundary}`,
+      `--${contentBoundary}`,
       'Content-Type: text/html; charset="UTF-8"',
       "Content-Transfer-Encoding: base64",
       "",
       mimeBody(rendered.html),
+      ...(input.logo
+        ? [
+            `--${alternativeBoundary}--`,
+            `--${boundary}`,
+            'Content-Type: image/png; name="business-logo.png"',
+            "Content-Transfer-Encoding: base64",
+            "Content-ID: <servicebuddy-business-logo>",
+            'Content-Disposition: inline; filename="business-logo.png"',
+            "",
+            Buffer.from(input.logo)
+              .toString("base64")
+              .match(/.{1,76}/g)
+              ?.join("\r\n") || "",
+          ]
+        : []),
       `--${boundary}--`,
       "",
     ].join("\r\n"),
     "utf8",
   ).toString("base64url");
+}
+
+export async function previewMarketingEmail(
+  user: WorkspaceUser,
+  campaignId: string,
+  deliveryId: string,
+  request: Request,
+  overrides?: { subject: string; body: string },
+) {
+  const admin = supabaseAdmin();
+  const [campaign, delivery, settings] = await Promise.all([
+    admin
+      .from("remodel_marketing_campaigns")
+      .select("id,subject,body,mode,sender_email")
+      .eq("organization_id", user.organizationId)
+      .eq("id", campaignId)
+      .maybeSingle(),
+    admin
+      .from("remodel_marketing_deliveries")
+      .select("id,campaign_id,recipient_email,subject,body")
+      .eq("organization_id", user.organizationId)
+      .eq("campaign_id", campaignId)
+      .eq("id", deliveryId)
+      .maybeSingle(),
+    admin
+      .from("remodel_marketing_settings")
+      .select("postal_address")
+      .eq("organization_id", user.organizationId)
+      .maybeSingle(),
+  ]);
+  if (campaign.error) throw campaign.error;
+  if (delivery.error) throw delivery.error;
+  if (settings.error) throw settings.error;
+  if (!campaign.data || !delivery.data)
+    throw new HttpError(404, "Marketing email not found.");
+  const subscriber = await admin
+    .from("remodel_marketing_subscribers")
+    .select("status,unsubscribe_token")
+    .eq("organization_id", user.organizationId)
+    .eq("email", delivery.data.recipient_email)
+    .maybeSingle();
+  if (subscriber.error) throw subscriber.error;
+  if (!subscriber.data)
+    throw new HttpError(409, "The recipient is no longer in the audience.");
+  const [config, logo, sender] = await Promise.all([
+    getBusinessConfig(user),
+    getBusinessLogoBytes(user.organizationId),
+    selectedMarketingSender(user.organizationId, campaign.data.sender_email),
+  ]);
+  const subject =
+    overrides?.subject ||
+    (campaign.data.mode === "individual"
+      ? delivery.data.subject
+      : campaign.data.subject);
+  const body =
+    overrides?.body ||
+    (campaign.data.mode === "individual"
+      ? delivery.data.body
+      : campaign.data.body);
+  if (!subject || !body)
+    throw new HttpError(409, "Generate a subject and message to preview.");
+  const html = renderMarketingMessage(
+    {
+      sender: sender.email,
+      recipient: delivery.data.recipient_email,
+      businessName: config.profile.name,
+      subject,
+      body:
+        campaign.data.mode === "individual"
+          ? `${body}\n\nThanks,\n${config.profile.name}`
+          : body,
+      website: config.profile.website,
+      phone: config.profile.phone,
+      mailingAddress:
+        settings.data?.postal_address?.trim() || "Add sender mailing address",
+      unsubscribeUrl: `${appOrigin(request)}/marketing/unsubscribe/${subscriber.data.unsubscribe_token}`,
+      advertisement: subscriber.data.status === "prospect",
+      logo,
+      logoUrl: config.profile.logoUrl,
+    },
+    true,
+  ).html;
+  return {
+    html,
+    sender: sender.email,
+    recipient: delivery.data.recipient_email,
+    subject,
+  };
 }
 
 export async function sendNextCampaignEmail(
@@ -347,14 +529,18 @@ export async function sendNextCampaignEmail(
   const admin = supabaseAdmin();
   const campaign = await admin
     .from("remodel_marketing_campaigns")
-    .select("id,subject,body,mode,state")
+    .select("id,subject,body,mode,state,sender_email")
     .eq("organization_id", user.organizationId)
     .eq("id", campaignId)
     .maybeSingle();
   if (campaign.error) throw campaign.error;
   if (!campaign.data) throw new HttpError(404, "Campaign not found.");
   if (campaign.data.state === "completed") return { outcome: "complete" };
-  const config = await getBusinessConfig(user);
+  const [config, logo, sender] = await Promise.all([
+    getBusinessConfig(user),
+    getBusinessLogoBytes(user.organizationId),
+    selectedMarketingSender(user.organizationId, campaign.data.sender_email),
+  ]);
   const settings = await admin
     .from("remodel_marketing_settings")
     .select("postal_address")
@@ -367,9 +553,6 @@ export async function sendNextCampaignEmail(
       409,
       "Add a business mailing address in Marketing before sending email.",
     );
-  const sender = await googleMailAddressForOrganization(user.organizationId);
-  if (!sender)
-    throw new HttpError(409, "Connect company Gmail in Settings first.");
   const pending = await admin
     .from("remodel_marketing_deliveries")
     .select("id,recipient_email,subject,body,approved_at")
@@ -460,7 +643,7 @@ export async function sendNextCampaignEmail(
   }
   const unsubscribeUrl = `${appOrigin(request)}/marketing/unsubscribe/${subscriber.data.unsubscribe_token}`;
   const raw = marketingRawMessage({
-    sender,
+    sender: sender.email,
     recipient: delivery.data.recipient_email,
     businessName: config.profile.name,
     subject:
@@ -476,12 +659,14 @@ export async function sendNextCampaignEmail(
     mailingAddress: address,
     unsubscribeUrl,
     advertisement: subscriber.data.status === "prospect",
+    logo,
+    logoUrl: config.profile.logoUrl,
   });
   let outcome: "sent" | "failed" | "unknown" = "unknown";
   let errorText: string | null = null;
   let messageId: string | null = null;
   try {
-    const token = await gmailAccessTokenForOrganization(user.organizationId);
+    const token = await sender.accessToken();
     const response = await fetcher(
       "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
       {

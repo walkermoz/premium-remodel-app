@@ -53,6 +53,35 @@
 .statusLine a {
   color: var(--theme-link, var(--blue));
 }
+.connectedSenders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--theme-border, var(--line));
+}
+.connectedSenders span {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border: 1px solid var(--theme-border, var(--line));
+  border-radius: 5px;
+  color: var(--theme-text, var(--ink));
+  font-size: 11px;
+}
+.connectedSenders button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--theme-link, var(--blue));
+  cursor: pointer;
+  font-size: 11px;
+}
+.connectedSenders button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .addressLink {
   padding: 0;
   border: 0;
@@ -327,36 +356,17 @@
   font-weight: 550;
   overflow-wrap: anywhere;
 }
-.previewBody {
-  min-height: 360px;
-  padding: 30px;
+.composerFrame {
+  display: block;
+  width: 100%;
+  min-height: 540px;
+  border: 1px solid var(--theme-border, var(--line));
   background: #fff;
-  color: #193145;
 }
-.previewBody > strong {
-  display: block;
-  padding-bottom: 20px;
-  border-bottom: 2px solid #dfe7ed;
-  font-size: 16px;
-}
-.previewBody h2 {
-  margin: 30px 0 18px;
-  font-size: 24px;
-  letter-spacing: -0.03em;
-}
-.previewBody p {
-  white-space: pre-wrap;
-  font-size: 13px;
-  line-height: 1.75;
-  overflow-wrap: anywhere;
-}
-.previewBody small {
-  display: block;
-  margin-top: 36px;
-  padding-top: 16px;
-  border-top: 1px solid #dfe7ed;
-  color: #657783;
+.previewHint {
+  color: var(--theme-text-muted, var(--muted));
   font-size: 10px;
+  line-height: 1.5;
 }
 .refresh {
   display: grid;
@@ -696,6 +706,167 @@
 .individualToolbar button:last-child {
   margin-left: auto;
 }
+.senderChoice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--theme-text-muted, var(--muted));
+  font-size: 10px;
+}
+.senderChoice select {
+  min-width: 190px;
+  max-width: min(300px, 70vw);
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--theme-border, var(--line));
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--theme-text, var(--ink));
+  font-size: 11px;
+}
+.senderConnect,
+.previewAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+.senderConnect:hover,
+.previewAction:hover {
+  text-decoration: underline;
+}
+.emailPreviewOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(3 12 20 / 76%);
+}
+.emailPreviewDialog {
+  display: flex;
+  flex-direction: column;
+  width: min(1100px, 100%);
+  max-height: min(900px, calc(100dvh - 40px));
+  overflow: hidden;
+  border: 1px solid var(--theme-border, var(--line));
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 28px 80px rgb(0 0 0 / 30%);
+}
+.emailPreviewHeader,
+.emailPreviewFooter {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 22px;
+}
+.emailPreviewHeader {
+  border-bottom: 1px solid var(--theme-border, var(--line));
+}
+.emailPreviewHeader h2 {
+  margin: 5px 0;
+  font-size: 19px;
+}
+.emailPreviewHeader p,
+.emailPreviewFooter span {
+  margin: 0;
+  color: var(--theme-text-muted, var(--muted));
+  font-size: 11px;
+  line-height: 1.5;
+}
+.emailPreviewClose {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  color: var(--theme-text-muted, var(--muted));
+  cursor: pointer;
+}
+.emailPreviewContent {
+  display: grid;
+  grid-template-columns: minmax(170px, 0.3fr) minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.emailPreviewRecipients {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  border-right: 1px solid var(--theme-border, var(--line));
+}
+.emailPreviewRecipients button {
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--theme-border, var(--line));
+  background: transparent;
+  color: var(--theme-text, var(--ink));
+  font-size: 11px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.emailPreviewRecipients button:hover,
+.emailPreviewRecipients .emailPreviewRecipientActive {
+  background: var(--blue-soft);
+}
+.emailPreviewMain {
+  min-height: 0;
+  overflow: auto;
+  padding: 16px;
+  background: color-mix(in srgb, var(--surface) 88%, var(--blue-soft));
+}
+.emailPreviewState {
+  margin: 18px 0;
+  font-size: 12px;
+}
+.emailPreviewMeta {
+  display: grid;
+  gap: 5px;
+  margin: 0 0 12px;
+  padding: 14px 17px;
+  background: var(--surface);
+}
+.emailPreviewMeta div {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 11px;
+}
+.emailPreviewMeta dt {
+  color: var(--theme-text-muted, var(--muted));
+}
+.emailPreviewMeta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.emailPreviewFrame {
+  display: block;
+  width: 100%;
+  height: min(570px, 55dvh);
+  border: 0;
+  background: #f6f5f1;
+  pointer-events: none;
+}
+.emailPreviewFooter {
+  align-items: center;
+  border-top: 1px solid var(--theme-border, var(--line));
+}
+.emailPreviewFooter span {
+  margin-right: auto;
+}
 .reviewLayout {
   display: grid;
   grid-template-columns: minmax(260px, 0.75fr) minmax(0, 1.25fr);
@@ -796,6 +967,37 @@
   }
 }
 @media (max-width: 600px) {
+  .emailPreviewOverlay {
+    padding: 0;
+  }
+  .emailPreviewDialog {
+    width: 100%;
+    max-height: 100dvh;
+    min-height: 100dvh;
+    border-radius: 0;
+  }
+  .emailPreviewContent {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+  .emailPreviewRecipients {
+    flex-direction: row;
+    max-height: 66px;
+    border-right: 0;
+    border-bottom: 1px solid var(--theme-border, var(--line));
+  }
+  .emailPreviewRecipients button {
+    min-width: 155px;
+    border-right: 1px solid var(--theme-border, var(--line));
+    border-bottom: 0;
+  }
+  .emailPreviewFooter {
+    flex-wrap: wrap;
+  }
+  .emailPreviewFooter span {
+    flex-basis: 100%;
+  }
   .heading,
   .sectionTop,
   .detailHeader {

@@ -6,11 +6,14 @@ import {
   ArrowRight,
   Check,
   FileSpreadsheet,
+  Eye,
   RefreshCw,
   Send,
   Sparkles,
   Upload,
+  X,
 } from "lucide-react";
+import { renderBusinessEmail } from "@/lib/email-template";
 import {
   parseMarketingCsv,
   suggestedEmailColumn,
@@ -288,6 +291,9 @@ export function IndividualCampaignDetail({
   campaign,
   deliveries,
   sender,
+  senders,
+  canConnectSender,
+  businessName,
   postalAddress,
   demo,
   aiReady,
@@ -300,6 +306,9 @@ export function IndividualCampaignDetail({
   campaign: MarketingCampaign;
   deliveries: MarketingDelivery[];
   sender: string | null;
+  senders: Array<{ email: string; kind: "company" | "marketing" }>;
+  canConnectSender: boolean;
+  businessName: string;
   postalAddress: string;
   demo: boolean;
   aiReady: boolean;
@@ -316,6 +325,19 @@ export function IndividualCampaignDetail({
   const [editBody, setEditBody] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [previewMode, setPreviewMode] = useState<"inspect" | "send" | null>(
+    null,
+  );
+  const [previewId, setPreviewId] = useState("");
+  const [preview, setPreview] = useState<{
+    html: string;
+    sender: string;
+    recipient: string;
+    subject: string;
+  } | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState("");
+  const previewSequence = useRef(0);
   const generationRef = useRef(false);
   const selected = deliveries.find((delivery) => delivery.id === selectedId);
   const queued = deliveries.filter(
@@ -330,6 +352,11 @@ export function IndividualCampaignDetail({
   const sendableCount = deliveries.filter(
     (delivery) => delivery.state === "pending",
   ).length;
+  const pendingDeliveries = deliveries.filter(
+    (delivery) => delivery.state === "pending",
+  );
+  const effectiveSender = campaign.sender_email || sender || "";
+  const senderReady = senders.some((item) => item.email === effectiveSender);
   const failures = deliveries.filter(
     (delivery) => delivery.state === "generation_failed",
   ).length;
@@ -351,6 +378,77 @@ export function IndividualCampaignDetail({
     setEditSubject(delivery.subject || "");
     setEditBody(delivery.body || "");
     setError("");
+  }
+
+  async function showPreview(
+    mode: "inspect" | "send",
+    delivery: MarketingDelivery,
+    draft?: { subject: string; body: string },
+  ) {
+    const sequence = ++previewSequence.current;
+    setPreviewMode(mode);
+    setPreviewId(delivery.id);
+    setPreview(null);
+    setPreviewError("");
+    setPreviewBusy(true);
+    try {
+      const result = demo
+        ? (() => {
+            const subject = draft?.subject || delivery.subject || "";
+            const message = draft?.body || delivery.body || "";
+            const html = renderBusinessEmail({
+              preheader: subject,
+              title: subject,
+              message: `${message}\n\nThanks,\n${businessName}`,
+              logoSrc: new URL(
+                "/images/logo.png",
+                window.location.origin,
+              ).toString(),
+              business: {
+                name: businessName,
+                website: "https://premiumremodel.com",
+                email: effectiveSender,
+                phone: "(919) 454-4012",
+              },
+              unsubscribe: {
+                url: `${window.location.origin}/marketing/unsubscribe/example`,
+                mailingAddress: postalAddress,
+                advertisement: true,
+              },
+            }).html;
+            return {
+              html,
+              sender: effectiveSender,
+              recipient: delivery.recipient_email,
+              subject,
+            };
+          })()
+        : ((await action({
+            action: "preview",
+            campaignId: campaign.id,
+            deliveryId: delivery.id,
+            ...draft,
+          })) as {
+            html: string;
+            sender: string;
+            recipient: string;
+            subject: string;
+          });
+      if (sequence === previewSequence.current) setPreview(result);
+    } catch (cause) {
+      if (sequence === previewSequence.current)
+        setPreviewError(
+          cause instanceof Error ? cause.message : "Could not preview email.",
+        );
+    } finally {
+      if (sequence === previewSequence.current) setPreviewBusy(false);
+    }
+  }
+
+  function closePreview() {
+    previewSequence.current++;
+    setPreviewMode(null);
+    setPreview(null);
   }
 
   async function generate() {
@@ -454,6 +552,40 @@ export function IndividualCampaignDetail({
         </span>
       </div>
       <div className={styles.individualToolbar}>
+        <label className={styles.senderChoice}>
+          From
+          <select
+            aria-label="Marketing sender"
+            value={effectiveSender}
+            disabled={campaign.state !== "draft" || working || sending}
+            onChange={(event) =>
+              void mutate(
+                {
+                  action: "setSender",
+                  campaignId: campaign.id,
+                  email: event.target.value,
+                },
+                `Sender set to ${event.target.value}.`,
+              )
+            }
+          >
+            {!effectiveSender && <option value="">Choose Gmail sender</option>}
+            {senders.map((item) => (
+              <option value={item.email} key={item.email}>
+                {item.email}
+                {item.kind === "company" ? " · company" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        {canConnectSender && (
+          <a
+            className={styles.senderConnect}
+            href="/api/marketing/senders/connect"
+          >
+            Connect another Gmail
+          </a>
+        )}
         {canReview && (
           <>
             <button
@@ -480,8 +612,11 @@ export function IndividualCampaignDetail({
         )}
         <button
           className="button primary"
-          onClick={onSend}
-          disabled={sending || !sendableCount || !sender || !postalAddress}
+          onClick={() => {
+            if (pendingDeliveries[0])
+              void showPreview("send", pendingDeliveries[0]);
+          }}
+          disabled={sending || !sendableCount || !senderReady || !postalAddress}
         >
           <Send size={15} />{" "}
           {sending
@@ -495,9 +630,9 @@ export function IndividualCampaignDetail({
           rows afterward; generated text is never sent automatically.
         </p>
       )}
-      {!sender && (
+      {!senderReady && (
         <p className={styles.privacyNote}>
-          Connect company Gmail in Settings before sending.
+          Select a connected Gmail sender before sending.
         </p>
       )}
       {!postalAddress && (
@@ -575,6 +710,24 @@ export function IndividualCampaignDetail({
                 The business signature, mailing address, and unsubscribe link
                 are added when sent.
               </p>
+              {(editSubject.trim() || selected.subject) &&
+                (editBody.trim() || selected.body) && (
+                  <button
+                    type="button"
+                    className={styles.previewAction}
+                    onClick={() =>
+                      void showPreview(
+                        "inspect",
+                        selected,
+                        selectedEditable
+                          ? { subject: editSubject, body: editBody }
+                          : undefined,
+                      )
+                    }
+                  >
+                    <Eye size={15} /> Preview formatted email
+                  </button>
+                )}
               {selectedEditable && (
                 <div className={styles.reviewActions}>
                   <button
@@ -648,6 +801,127 @@ export function IndividualCampaignDetail({
           )}
         </div>
       </div>
+      {previewMode && (
+        <div className={styles.emailPreviewOverlay} onClick={closePreview}>
+          <section
+            className={styles.emailPreviewDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Formatted email preview"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className={styles.emailPreviewHeader}>
+              <div>
+                <span className={styles.overline}>RECIPIENT VIEW</span>
+                <h2>
+                  {previewMode === "send"
+                    ? `Review ${sendableCount} approved email${sendableCount === 1 ? "" : "s"}`
+                    : "Formatted email preview"}
+                </h2>
+                <p>
+                  {previewMode === "send"
+                    ? "Select a recipient to inspect the exact saved email before sending."
+                    : "This shows your current editor text. Save and approve changes before sending."}
+                </p>
+              </div>
+              <button
+                type="button"
+                className={styles.emailPreviewClose}
+                onClick={closePreview}
+                aria-label="Close email preview"
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <div className={styles.emailPreviewContent}>
+              {previewMode === "send" && (
+                <nav
+                  className={styles.emailPreviewRecipients}
+                  aria-label="Approved email recipients"
+                >
+                  {pendingDeliveries.map((delivery) => (
+                    <button
+                      type="button"
+                      key={delivery.id}
+                      className={
+                        delivery.id === previewId
+                          ? styles.emailPreviewRecipientActive
+                          : ""
+                      }
+                      onClick={() => void showPreview("send", delivery)}
+                    >
+                      {delivery.recipient_email}
+                    </button>
+                  ))}
+                </nav>
+              )}
+              <div className={styles.emailPreviewMain}>
+                {previewBusy ? (
+                  <p className={styles.emailPreviewState}>Loading preview…</p>
+                ) : previewError ? (
+                  <p className={styles.caution} role="alert">
+                    {previewError}
+                  </p>
+                ) : preview ? (
+                  <>
+                    <dl className={styles.emailPreviewMeta}>
+                      <div>
+                        <dt>From</dt>
+                        <dd>
+                          {businessName} &lt;{preview.sender}&gt;
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>To</dt>
+                        <dd>{preview.recipient}</dd>
+                      </div>
+                      <div>
+                        <dt>Subject</dt>
+                        <dd>{preview.subject}</dd>
+                      </div>
+                    </dl>
+                    <iframe
+                      title="Rendered email body"
+                      sandbox=""
+                      srcDoc={preview.html}
+                      className={styles.emailPreviewFrame}
+                    />
+                  </>
+                ) : null}
+              </div>
+            </div>
+            <footer className={styles.emailPreviewFooter}>
+              <span>
+                {previewMode === "send"
+                  ? "Only approved emails are included. No email sends until you confirm."
+                  : "Links are disabled in this preview."}
+              </span>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={closePreview}
+              >
+                Close
+              </button>
+              {previewMode === "send" && (
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={
+                    !preview || previewBusy || !!previewError || sending
+                  }
+                  onClick={() => {
+                    closePreview();
+                    onSend();
+                  }}
+                >
+                  <Send size={15} /> Send {sendableCount} approved
+                </button>
+              )}
+            </footer>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

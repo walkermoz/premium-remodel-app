@@ -5,7 +5,10 @@ import { HttpError } from "./auth";
 import { getBusinessConfigForOrganization } from "./business-config";
 import { revokeGoogleCalendarsForOrganization } from "./google-calendar";
 import { revokeGoogleBusinessForOrganization } from "./google-business";
-import { revokeGoogleMailForOrganization } from "./google-mail";
+import {
+  revokeGoogleMailForOrganization,
+  revokeMarketingMailSendersForOrganization,
+} from "./google-mail";
 import { deleteOrganizationStorage } from "./organization-archive";
 import { sanitizeOrganizationExportValue } from "./organization-export-sanitizer";
 import { disconnectStripeAccountForOrganization } from "./stripe-connect";
@@ -236,6 +239,7 @@ async function claimDeletionJob(job: DeletionJob) {
 
 async function executeDeletionJob(job: DeletionJob) {
   try {
+    await revokeMarketingMailSendersForOrganization(job.organization_id);
     await revokeGoogleMailForOrganization(job.organization_id);
     await revokeGoogleCalendarsForOrganization(job.organization_id);
     await revokeGoogleBusinessForOrganization(job.organization_id);

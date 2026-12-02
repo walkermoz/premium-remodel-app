@@ -6,6 +6,7 @@ export type MarketingCampaign = {
   body: string;
   mode: MarketingMode;
   state: "draft" | "sending" | "completed";
+  sender_email: string | null;
   created_at: string;
 };
 
@@ -35,6 +36,8 @@ export type MarketingDelivery = {
 
 export type MarketingOverview = {
   sender: string | null;
+  senders: Array<{ email: string; kind: "company" | "marketing" }>;
+  canConnectSender: boolean;
   postalAddress: string;
   aiReady: boolean;
   campaigns: MarketingCampaign[];

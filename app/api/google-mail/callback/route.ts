@@ -8,7 +8,19 @@ export const maxDuration = 60;
 
 function settingsUrl(request: Request, result: string) {
   const url = new URL(appOrigin(request));
-  url.search = new URLSearchParams({ view: "Settings", mail: result }).toString();
+  url.search = new URLSearchParams({
+    view: "Settings",
+    mail: result,
+  }).toString();
+  return url;
+}
+
+function marketingUrl(request: Request, result: string) {
+  const url = new URL(appOrigin(request));
+  url.search = new URLSearchParams({
+    view: "Marketing",
+    mail: result,
+  }).toString();
   return url;
 }
 
@@ -26,8 +38,19 @@ export async function GET(request: Request) {
     const state = url.searchParams.get("state") || "";
     if (!code || !state || !stateCookie)
       return Response.redirect(settingsUrl(request, "expired"), 302);
-    await connectGoogleMail(request, user, code, state, stateCookie);
-    return Response.redirect(settingsUrl(request, "connected"), 302);
+    const connected = await connectGoogleMail(
+      request,
+      user,
+      code,
+      state,
+      stateCookie,
+    );
+    return Response.redirect(
+      connected.destination === "marketing"
+        ? marketingUrl(request, "connected")
+        : settingsUrl(request, "connected"),
+      302,
+    );
   } catch {
     return Response.redirect(settingsUrl(request, "error"), 302);
   }

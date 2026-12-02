@@ -120,9 +120,14 @@ const stateSchema = z.object({
   profileId: z.uuid(),
   organizationId: z.uuid(),
   expiresAt: z.number().int().positive(),
+  purpose: z.enum(["company", "marketing"]).default("company"),
 });
 
-export function googleMailAuthorization(request: Request, user: WorkspaceUser) {
+export function googleMailAuthorization(
+  request: Request,
+  user: WorkspaceUser,
+  purpose: "company" | "marketing" = "company",
+) {
   const { clientId } = requiredConfig();
   const state = randomBytes(32).toString("base64url");
   const verifier = randomBytes(48).toString("base64url");
@@ -134,6 +139,7 @@ export function googleMailAuthorization(request: Request, user: WorkspaceUser) {
       profileId: user.id,
       organizationId: user.organizationId,
       expiresAt: Date.now() + 10 * 60_000,
+      purpose,
     }),
     "state",
   );
@@ -170,6 +176,38 @@ async function connection(organizationId: string): Promise<Connection | null> {
   return data as Connection | null;
 }
 
+async function marketingConnection(organizationId: string, email: string) {
+  const { data, error } = await supabaseAdmin()
+    .from("remodel_marketing_senders")
+    .select("*")
+    .eq("organization_id", organizationId)
+    .eq("google_email", email.toLowerCase())
+    .maybeSingle();
+  if (error) throw error;
+  return data as Connection | null;
+}
+
+export async function marketingMailSendersForOrganization(
+  organizationId: string,
+) {
+  const [primary, additional] = await Promise.all([
+    connection(organizationId),
+    supabaseAdmin()
+      .from("remodel_marketing_senders")
+      .select("google_email,connected_at")
+      .eq("organization_id", organizationId)
+      .order("google_email"),
+  ]);
+  if (additional.error) throw additional.error;
+  const senders: Array<{ email: string; kind: "company" | "marketing" }> =
+    primary ? [{ email: primary.google_email, kind: "company" as const }] : [];
+  for (const row of additional.data) {
+    if (row.google_email !== primary?.google_email)
+      senders.push({ email: row.google_email, kind: "marketing" as const });
+  }
+  return senders;
+}
+
 export async function googleMailAddressForOrganization(organizationId: string) {
   return (await connection(organizationId))?.google_email || null;
 }
@@ -204,6 +242,14 @@ export async function connectGoogleMail(
     saved.expiresAt < Date.now()
   )
     throw new GoogleMailError("The Google Mail connection expired.", 400);
+  if (
+    saved.purpose === "marketing" &&
+    !(await hasOrganizationCapability(user, "marketing.manage"))
+  )
+    throw new HttpError(
+      403,
+      "Marketing access is required to connect a sender.",
+    );
   const { clientId, clientSecret } = requiredConfig();
   const tokenResponse = await fetcher("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -247,7 +293,19 @@ export async function connectGoogleMail(
     .safeParse(await json(infoResponse));
   if (!infoResponse.ok || !info.success || info.data.email_verified === false)
     throw new GoogleMailError("Google could not verify the mailbox.");
-  const previous = await connection(user.organizationId);
+  const previous =
+    saved.purpose === "marketing"
+      ? await (async () => {
+          const result = await supabaseAdmin()
+            .from("remodel_marketing_senders")
+            .select("*")
+            .eq("organization_id", user.organizationId)
+            .eq("google_account_id", info.data.sub)
+            .maybeSingle();
+          if (result.error) throw result.error;
+          return result.data as Connection | null;
+        })()
+      : await connection(user.organizationId);
   const refresh =
     tokens.data.refresh_token ||
     (previous?.google_account_id === info.data.sub
@@ -258,25 +316,104 @@ export async function connectGoogleMail(
       "Google did not provide offline access. Remove the app from Google account permissions and reconnect.",
     );
   const now = new Date().toISOString();
-  const { error } = await supabaseAdmin()
-    .from("remodel_google_mail_connections")
-    .upsert({
-      organization_id: user.organizationId,
-      connected_by: user.id,
-      google_account_id: info.data.sub,
-      google_email: info.data.email.toLowerCase(),
-      refresh_token_ciphertext: seal(refresh, "refresh"),
-      connected_at: now,
-      updated_at: now,
-    });
+  const row = {
+    organization_id: user.organizationId,
+    connected_by: user.id,
+    google_account_id: info.data.sub,
+    google_email: info.data.email.toLowerCase(),
+    refresh_token_ciphertext: seal(refresh, "refresh"),
+    connected_at: now,
+    updated_at: now,
+  };
+  const { error } =
+    saved.purpose === "marketing"
+      ? await supabaseAdmin()
+          .from("remodel_marketing_senders")
+          .upsert(row, { onConflict: "organization_id,google_account_id" })
+      : await supabaseAdmin()
+          .from("remodel_google_mail_connections")
+          .upsert(row);
   if (error) throw error;
   await recordAuditEvent(user, {
     action: previous ? "updated" : "created",
     entityKind: "email",
-    subject: "Company Gmail connection",
+    subject:
+      saved.purpose === "marketing"
+        ? "Marketing Gmail sender"
+        : "Company Gmail connection",
     afterData: { email: info.data.email.toLowerCase() },
   });
-  return googleMailStatus(user);
+  return { destination: saved.purpose, email: info.data.email.toLowerCase() };
+}
+
+export async function disconnectMarketingMailSender(
+  user: WorkspaceUser,
+  email: string,
+  fetcher: Fetcher = fetch,
+) {
+  const sender = await marketingConnection(user.organizationId, email);
+  if (!sender) throw new HttpError(404, "Marketing sender not found.");
+  const primary = await connection(user.organizationId);
+  if (primary?.google_account_id !== sender.google_account_id) {
+    const response = await fetcher("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        token: unseal(sender.refresh_token_ciphertext, "refresh"),
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok && response.status !== 400)
+      throw new HttpError(
+        502,
+        "Google could not revoke this sender. Try again.",
+      );
+  }
+  const { error } = await supabaseAdmin()
+    .from("remodel_marketing_senders")
+    .delete()
+    .eq("organization_id", user.organizationId)
+    .eq("google_email", sender.google_email);
+  if (error) throw error;
+  await recordAuditEvent(user, {
+    action: "deleted",
+    entityKind: "email",
+    subject: "Marketing Gmail sender",
+    beforeData: { email: sender.google_email },
+  });
+}
+
+export async function revokeMarketingMailSendersForOrganization(
+  organizationId: string,
+  fetcher: Fetcher = fetch,
+) {
+  const { data, error } = await supabaseAdmin()
+    .from("remodel_marketing_senders")
+    .select("google_account_id,refresh_token_ciphertext")
+    .eq("organization_id", organizationId);
+  if (error) throw error;
+  const primary = await connection(organizationId);
+  for (const sender of data) {
+    if (sender.google_account_id === primary?.google_account_id) continue;
+    const response = await fetcher("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        token: unseal(sender.refresh_token_ciphertext, "refresh"),
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok && response.status !== 400)
+      throw new HttpError(
+        502,
+        "Marketing Gmail access could not be revoked. Organization deletion was paused.",
+      );
+  }
+  const deleted = await supabaseAdmin()
+    .from("remodel_marketing_senders")
+    .delete()
+    .eq("organization_id", organizationId);
+  if (deleted.error) throw deleted.error;
 }
 
 export async function disconnectGoogleMail(user: WorkspaceUser) {
@@ -349,12 +486,30 @@ export async function gmailAccessTokenForOrganization(
       409,
       "Connect the company Gmail account in Settings first.",
     );
+  return refreshGmailAccessToken(current.refresh_token_ciphertext, fetcher);
+}
+
+export async function gmailAccessTokenForMarketingSender(
+  organizationId: string,
+  email: string,
+  fetcher: Fetcher = fetch,
+) {
+  const current = await marketingConnection(organizationId, email);
+  if (!current)
+    throw new HttpError(409, "Reconnect this Marketing sender before sending.");
+  return refreshGmailAccessToken(current.refresh_token_ciphertext, fetcher);
+}
+
+async function refreshGmailAccessToken(
+  refreshTokenCiphertext: string,
+  fetcher: Fetcher,
+) {
   const { clientId, clientSecret } = requiredConfig();
   const response = await fetcher("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      refresh_token: unseal(current.refresh_token_ciphertext, "refresh"),
+      refresh_token: unseal(refreshTokenCiphertext, "refresh"),
       client_id: clientId,
       client_secret: clientSecret,
       grant_type: "refresh_token",

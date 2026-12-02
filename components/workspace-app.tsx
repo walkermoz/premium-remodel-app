@@ -1843,6 +1843,9 @@ export default function WorkspaceApp({
                   contacts={workspace.contacts}
                   demo={demo}
                   businessName={config.profile.name}
+                  businessLogoUrl={config.profile.logoUrl}
+                  businessWebsite={config.profile.website}
+                  businessPhone={config.profile.phone}
                 />
               )}
               {productVisibility.analytics && page === "Analytics" && (

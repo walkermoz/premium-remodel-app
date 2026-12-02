@@ -11,7 +11,9 @@ import {
   RefreshCw,
   Send,
   Users,
+  X,
 } from "lucide-react";
+import { renderBusinessEmail } from "@/lib/email-template";
 import type { Contact } from "@/lib/types";
 import type { MarketingOverview } from "@/lib/marketing-types";
 import {
@@ -30,15 +32,23 @@ export default function MarketingPanel({
   contacts,
   demo,
   businessName,
+  businessLogoUrl,
+  businessWebsite,
+  businessPhone,
 }: {
   contacts: Contact[];
   demo: boolean;
   businessName: string;
+  businessLogoUrl: string;
+  businessWebsite: string;
+  businessPhone: string;
 }) {
   const [data, setData] = useState<MarketingOverview | null>(
     demo
       ? {
           sender: "hello@example.com",
+          senders: [{ email: "hello@example.com", kind: "company" }],
+          canConnectSender: false,
           postalAddress: "123 Sample Street, Raleigh, NC 27601",
           aiReady: true,
           campaigns: [
@@ -48,6 +58,7 @@ export default function MarketingPanel({
               body: "Hi Taylor,\n\nWe have a few project openings coming up and wanted to share what we have been working on. If you have a project in mind, just reply and tell us about it.\n\nThanks,\nThe team",
               mode: "bulk",
               state: "draft",
+              sender_email: null,
               created_at: "2026-12-01T14:00:00Z",
             },
             {
@@ -56,6 +67,7 @@ export default function MarketingPanel({
               body: "Introduce our company and invite each business to reply if they have an upcoming project.",
               mode: "individual",
               state: "draft",
+              sender_email: null,
               created_at: "2026-12-01T13:00:00Z",
             },
           ],
@@ -136,6 +148,15 @@ export default function MarketingPanel({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [bulkPreviewId, setBulkPreviewId] = useState("");
+  const [bulkPreview, setBulkPreview] = useState<{
+    html: string;
+    sender: string;
+    recipient: string;
+    subject: string;
+  } | null>(null);
+  const [bulkPreviewBusy, setBulkPreviewBusy] = useState(false);
+  const [bulkPreviewError, setBulkPreviewError] = useState("");
   const sendingRef = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -191,6 +212,94 @@ export default function MarketingPanel({
   const active = data?.campaigns.find((campaign) => campaign.id === activeId);
   const activeDeliveries =
     data?.deliveries.filter((item) => item.campaign_id === activeId) || [];
+  const activeSender = active?.sender_email || data?.sender || "";
+  const activeSenderReady = Boolean(
+    data?.senders.some((item) => item.email === activeSender),
+  );
+  const composerHtml = useMemo(
+    () =>
+      renderBusinessEmail({
+        preheader: subject || "Your subject",
+        title: subject || "Your subject",
+        message: body || "Your message will appear here.",
+        logoSrc: businessLogoUrl,
+        business: {
+          name: businessName,
+          website: businessWebsite,
+          email: data?.sender || "",
+          phone: businessPhone,
+        },
+        unsubscribe: {
+          url: "https://example.com/marketing/unsubscribe/preview",
+          mailingAddress: data?.postalAddress || "Add sender mailing address",
+        },
+      }).html,
+    [
+      subject,
+      body,
+      businessLogoUrl,
+      businessName,
+      businessWebsite,
+      data?.sender,
+      businessPhone,
+      data?.postalAddress,
+    ],
+  );
+
+  async function previewBulkDelivery(deliveryId: string) {
+    if (!active) return;
+    setBulkPreviewId(deliveryId);
+    setBulkPreview(null);
+    setBulkPreviewError("");
+    setBulkPreviewBusy(true);
+    try {
+      const delivery = activeDeliveries.find((item) => item.id === deliveryId);
+      if (!delivery) throw new Error("Recipient not found.");
+      const result = demo
+        ? {
+            sender: activeSender,
+            recipient: delivery.recipient_email,
+            subject: active.subject,
+            html: renderBusinessEmail({
+              preheader: active.subject,
+              title: active.subject,
+              message: active.body,
+              logoSrc: new URL(
+                "/images/logo.png",
+                window.location.origin,
+              ).toString(),
+              business: {
+                name: businessName,
+                website: "https://premiumremodel.com",
+                email: activeSender,
+                phone: "(919) 454-4012",
+              },
+              unsubscribe: {
+                url: `${window.location.origin}/marketing/unsubscribe/example`,
+                mailingAddress: data?.postalAddress || "",
+                advertisement: false,
+              },
+            }).html,
+          }
+        : await action<{
+            html: string;
+            sender: string;
+            recipient: string;
+            subject: string;
+          }>({
+            action: "preview",
+            campaignId: active.id,
+            deliveryId,
+          });
+      setBulkPreview(result);
+    } catch (cause) {
+      setBulkPreviewError(
+        cause instanceof Error ? cause.message : "Could not preview email.",
+      );
+    } finally {
+      setBulkPreviewBusy(false);
+    }
+  }
 
   async function action<T>(payload: object) {
     return jsonResponse<T>(
@@ -380,7 +489,7 @@ export default function MarketingPanel({
           <h1>
             Marketing<span className="accent">.</span>
           </h1>
-          <p>Send email campaigns from your connected company Gmail account.</p>
+          <p>Review and send campaigns from a connected Gmail mailbox.</p>
         </div>
         <div className={styles.headingActions}>
           <button
@@ -425,18 +534,23 @@ export default function MarketingPanel({
           <Mail size={15} />{" "}
           {loading
             ? "Checking Gmail…"
-            : data?.sender
-              ? `Sending from ${data.sender}`
+            : data?.senders.length
+              ? `${data.senders.length} Gmail sender${data.senders.length === 1 ? "" : "s"} connected`
               : "Gmail is not connected"}
         </span>
         <span>
           {eligibleContacts.length} eligible contact
           {eligibleContacts.length === 1 ? "" : "s"}
         </span>
-        {!data?.sender && !loading && (
+        {!data?.senders.length && !loading && (
           <Link href="/?view=Settings#connections">
             Connect Gmail in Settings <ArrowRight size={13} />
           </Link>
+        )}
+        {data?.canConnectSender && (
+          <a href="/api/marketing/senders/connect">
+            Connect another Gmail sender
+          </a>
         )}
         {data && (
           <button
@@ -452,6 +566,55 @@ export default function MarketingPanel({
           </button>
         )}
       </div>
+      {data?.canConnectSender &&
+        data.senders.some((sender) => sender.kind === "marketing") && (
+          <div
+            className={styles.connectedSenders}
+            aria-label="Connected marketing senders"
+          >
+            {data.senders
+              .filter((sender) => sender.kind === "marketing")
+              .map((sender) => (
+                <span key={sender.email}>
+                  {sender.email}
+                  <button
+                    type="button"
+                    disabled={working || sending}
+                    aria-label={`Disconnect ${sender.email}`}
+                    onClick={() =>
+                      void (async () => {
+                        if (
+                          !window.confirm(
+                            `Disconnect ${sender.email} from Marketing? Campaigns using it will need another sender.`,
+                          )
+                        )
+                          return;
+                        setWorking(true);
+                        setError("");
+                        try {
+                          await action({
+                            action: "disconnectSender",
+                            email: sender.email,
+                          });
+                          await refresh();
+                        } catch (cause) {
+                          setError(
+                            cause instanceof Error
+                              ? cause.message
+                              : "Could not disconnect sender.",
+                          );
+                        } finally {
+                          setWorking(false);
+                        }
+                      })()
+                    }
+                  >
+                    Disconnect
+                  </button>
+                </span>
+              ))}
+          </div>
+        )}
       {editingAddress && (
         <div className={styles.addressEditor}>
           <div>
@@ -752,7 +915,7 @@ export default function MarketingPanel({
               </div>
             </div>
             <div className={styles.preview}>
-              <span className={styles.overline}>EMAIL PREVIEW</span>
+              <span className={styles.overline}>FORMATTED DRAFT PREVIEW</span>
               <div className={styles.previewMeta}>
                 <span>From</span>
                 <strong>
@@ -761,15 +924,15 @@ export default function MarketingPanel({
                 <span>Subject</span>
                 <strong>{subject || "Your subject"}</strong>
               </div>
-              <div className={styles.previewBody}>
-                <strong>{businessName}</strong>
-                <h2>{subject || "Your subject"}</h2>
-                <p>{body || "Your message will appear here."}</p>
-                <small>
-                  {data?.postalAddress || "Add sender mailing address"} ·
-                  Unsubscribe from marketing emails
-                </small>
-              </div>
+              <iframe
+                title="Formatted draft email"
+                sandbox=""
+                srcDoc={composerHtml}
+                className={styles.composerFrame}
+              />
+              <p className={styles.previewHint}>
+                You can inspect each recipient’s final email before sending.
+              </p>
             </div>
           </div>
         </div>
@@ -796,6 +959,9 @@ export default function MarketingPanel({
               campaign={active}
               deliveries={activeDeliveries}
               sender={data?.sender || null}
+              senders={data?.senders || []}
+              canConnectSender={Boolean(data?.canConnectSender)}
+              businessName={businessName}
               postalAddress={data?.postalAddress || ""}
               demo={demo}
               aiReady={Boolean(data?.aiReady)}
@@ -820,17 +986,64 @@ export default function MarketingPanel({
                 {active.state !== "completed" && (
                   <button
                     className="button primary"
-                    disabled={sending || !data?.sender || !data.postalAddress}
-                    onClick={() => void sendCampaign(active.id)}
+                    disabled={
+                      sending ||
+                      !activeSenderReady ||
+                      !data?.postalAddress ||
+                      !activeDeliveries.some((item) => item.state === "pending")
+                    }
+                    onClick={() => {
+                      const first = activeDeliveries.find(
+                        (item) => item.state === "pending",
+                      );
+                      if (first) void previewBulkDelivery(first.id);
+                    }}
                   >
                     <Send size={15} />{" "}
-                    {sending
-                      ? "Sending…"
-                      : active.state === "draft"
-                        ? "Send campaign"
-                        : "Continue sending"}
+                    {sending ? "Sending…" : "Preview and send"}
                   </button>
                 )}
+              </div>
+              <div className={styles.bulkSenderRow}>
+                <label className={styles.senderChoice}>
+                  From
+                  <select
+                    aria-label="Marketing sender"
+                    value={activeSender}
+                    disabled={active.state !== "draft" || working || sending}
+                    onChange={(event) =>
+                      void (async () => {
+                        try {
+                          setWorking(true);
+                          setError("");
+                          await action({
+                            action: "setSender",
+                            campaignId: active.id,
+                            email: event.target.value,
+                          });
+                          await refresh();
+                        } catch (cause) {
+                          setError(
+                            cause instanceof Error
+                              ? cause.message
+                              : "Could not change sender.",
+                          );
+                        } finally {
+                          setWorking(false);
+                        }
+                      })()
+                    }
+                  >
+                    {!activeSender && (
+                      <option value="">Choose Gmail sender</option>
+                    )}
+                    {data?.senders.map((item) => (
+                      <option key={item.email} value={item.email}>
+                        {item.email}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
               <p className={styles.messagePreview}>{active.body}</p>
               <div className={styles.deliverySummary}>
@@ -871,6 +1084,128 @@ export default function MarketingPanel({
                   Unconfirmed messages are never retried automatically. Check
                   Gmail Sent before taking further action.
                 </p>
+              )}
+              {bulkPreviewId && (
+                <div
+                  className={styles.emailPreviewOverlay}
+                  onClick={() => setBulkPreviewId("")}
+                >
+                  <section
+                    className={styles.emailPreviewDialog}
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Formatted email preview"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <header className={styles.emailPreviewHeader}>
+                      <div>
+                        <span className={styles.overline}>RECIPIENT VIEW</span>
+                        <h2>Review email before sending</h2>
+                        <p>
+                          The same message goes to each recipient. Select one to
+                          inspect its footer.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.emailPreviewClose}
+                        onClick={() => setBulkPreviewId("")}
+                        aria-label="Close email preview"
+                      >
+                        <X size={18} />
+                      </button>
+                    </header>
+                    <div className={styles.emailPreviewContent}>
+                      <nav
+                        className={styles.emailPreviewRecipients}
+                        aria-label="Email recipients"
+                      >
+                        {activeDeliveries
+                          .filter((item) => item.state === "pending")
+                          .map((item) => (
+                            <button
+                              type="button"
+                              key={item.id}
+                              className={
+                                bulkPreviewId === item.id
+                                  ? styles.emailPreviewRecipientActive
+                                  : ""
+                              }
+                              onClick={() => void previewBulkDelivery(item.id)}
+                            >
+                              {item.recipient_email}
+                            </button>
+                          ))}
+                      </nav>
+                      <div className={styles.emailPreviewMain}>
+                        {bulkPreviewBusy ? (
+                          <p className={styles.emailPreviewState}>
+                            Loading preview…
+                          </p>
+                        ) : bulkPreviewError ? (
+                          <p className={styles.caution} role="alert">
+                            {bulkPreviewError}
+                          </p>
+                        ) : bulkPreview ? (
+                          <>
+                            <dl className={styles.emailPreviewMeta}>
+                              <div>
+                                <dt>From</dt>
+                                <dd>
+                                  {businessName} &lt;{bulkPreview.sender}&gt;
+                                </dd>
+                              </div>
+                              <div>
+                                <dt>To</dt>
+                                <dd>{bulkPreview.recipient}</dd>
+                              </div>
+                              <div>
+                                <dt>Subject</dt>
+                                <dd>{bulkPreview.subject}</dd>
+                              </div>
+                            </dl>
+                            <iframe
+                              title="Rendered email body"
+                              sandbox=""
+                              srcDoc={bulkPreview.html}
+                              className={styles.emailPreviewFrame}
+                            />
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                    <footer className={styles.emailPreviewFooter}>
+                      <span>
+                        No email sends until you confirm. Unsubscribed addresses
+                        are skipped.
+                      </span>
+                      <button
+                        className="button secondary"
+                        onClick={() => setBulkPreviewId("")}
+                      >
+                        Close
+                      </button>
+                      <button
+                        className="button primary"
+                        disabled={
+                          !bulkPreview || bulkPreviewBusy || !!bulkPreviewError
+                        }
+                        onClick={() => {
+                          setBulkPreviewId("");
+                          void sendCampaign(active.id);
+                        }}
+                      >
+                        <Send size={15} /> Send to{" "}
+                        {
+                          activeDeliveries.filter(
+                            (item) => item.state === "pending",
+                          ).length
+                        }{" "}
+                        recipients
+                      </button>
+                    </footer>
+                  </section>
+                </div>
               )}
             </div>
           ) : data?.campaigns.length ? (

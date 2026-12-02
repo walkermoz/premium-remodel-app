@@ -17,7 +17,18 @@ test("Marketing preview opens without contacting Gmail or sending email", async 
   ).toBeVisible();
   await expect(page.getByText("How would you like to send?")).toBeVisible();
   await page.getByRole("button", { name: /Bulk send/ }).click();
-  await expect(page.getByText("EMAIL PREVIEW")).toBeVisible();
+  await expect(page.getByText("FORMATTED DRAFT PREVIEW")).toBeVisible();
+  await expect(
+    page.frameLocator('iframe[title="Formatted draft email"]').locator("img"),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .frameLocator('iframe[title="Formatted draft email"]')
+        .locator("img")
+        .evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBeGreaterThan(0);
   await page.getByRole("button", { name: "Select all contacts" }).click();
   await expect(page.getByText(/1 selected/)).toBeVisible();
   expect(outbound).toEqual([]);
@@ -50,10 +61,34 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   await expect(page.getByRole("textbox", { name: "Subject" })).toHaveValue(
     "A quick introduction for Sample Plumbing",
   );
+  await page.getByRole("button", { name: "Preview formatted email" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Formatted email preview" }),
+  ).toBeVisible();
+  await expect(
+    page.frameLocator('iframe[title="Rendered email body"]').locator("img"),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .frameLocator('iframe[title="Rendered email body"]')
+        .locator("img")
+        .evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Close email preview" }).click();
+  await page.getByRole("button", { name: "Send 1 approved email" }).click();
+  await expect(page.getByText("Review 1 approved email")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Send 1 approved", exact: true }),
+  ).toBeVisible();
 });
 
 test("Marketing API requires a workspace login", async ({ request }) => {
   expect((await request.get("/api/marketing")).status()).toBe(401);
+  expect((await request.get("/api/marketing/senders/connect")).status()).toBe(
+    401,
+  );
   expect(
     (
       await request.post("/api/marketing", {

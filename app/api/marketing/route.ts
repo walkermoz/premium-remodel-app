@@ -12,11 +12,14 @@ import {
 import {
   createCampaign,
   marketingOverview,
+  previewMarketingEmail,
   sendNextCampaignEmail,
+  setMarketingCampaignSender,
   setMarketingPostalAddress,
   subscribeContact,
   suppressContact,
 } from "@/lib/marketing";
+import { disconnectMarketingMailSender } from "@/lib/google-mail";
 import { requireOrganizationCapability } from "@/lib/organization-permissions";
 import { requireWorkspaceTabs } from "@/lib/workspace-tab-access-server";
 
@@ -32,6 +35,19 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("address"),
     postalAddress: z.string().trim().min(10).max(500),
+  }),
+  z.object({
+    action: z.literal("setSender"),
+    campaignId: z.uuid(),
+    email: z.email().max(320),
+  }),
+  z.object({ action: z.literal("disconnectSender"), email: z.email() }),
+  z.object({
+    action: z.literal("preview"),
+    campaignId: z.uuid(),
+    deliveryId: z.uuid(),
+    subject: z.string().max(160).optional(),
+    body: z.string().max(4_000).optional(),
   }),
   z.object({
     action: z.literal("create"),
@@ -93,6 +109,29 @@ export async function POST(request: Request) {
     if (input.action === "address") {
       await setMarketingPostalAddress(user, input.postalAddress);
       return Response.json({ ok: true });
+    }
+    if (input.action === "setSender") {
+      await setMarketingCampaignSender(user, input.campaignId, input.email);
+      return Response.json({ ok: true });
+    }
+    if (input.action === "disconnectSender") {
+      await requireOrganizationCapability(user, "connections.manage");
+      await disconnectMarketingMailSender(user, input.email);
+      return Response.json({ ok: true });
+    }
+    if (input.action === "preview") {
+      return Response.json(
+        await previewMarketingEmail(
+          user,
+          input.campaignId,
+          input.deliveryId,
+          request,
+          input.subject !== undefined && input.body !== undefined
+            ? { subject: input.subject, body: input.body }
+            : undefined,
+        ),
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
     }
     if (input.action === "create") {
       const id = await createCampaign(user, input);
