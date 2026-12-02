@@ -18,6 +18,7 @@ import {
 import {
   workTypes,
   type Project,
+  type ScopeItem,
   type Task,
   type Workspace,
   type WorkType,
@@ -53,6 +54,7 @@ export default function UpcomingPanel({
   view,
   onViewChange,
   onEditTask,
+  onEditScope,
   onEditProject,
   onOpenProject,
   onOpenLead,
@@ -66,6 +68,7 @@ export default function UpcomingPanel({
   view: UpcomingView;
   onViewChange: (view: UpcomingView) => void;
   onEditTask: (task: Task) => void;
+  onEditScope?: (item: ScopeItem) => void;
   onEditProject: (project: Project) => void;
   onOpenProject?: (id: string) => void;
   onOpenLead?: (id: string) => void;
@@ -85,7 +88,9 @@ export default function UpcomingPanel({
   const openedItemRef = useRef("");
   useEffect(() => {
     if (!initialItemId || openedItemRef.current === initialItemId) return;
-    const task = workspace.tasks.find((candidate) => candidate.id === initialItemId);
+    const task = workspace.tasks.find(
+      (candidate) => candidate.id === initialItemId,
+    );
     if (!task) return;
     openedItemRef.current = initialItemId;
     onEditTask(task);
@@ -95,7 +100,7 @@ export default function UpcomingPanel({
   const entries = calendarEntries(workspace, scopedProject, true, true).filter(
     (entry) => {
       const contractor = workspace.contractors.find(
-        (c) => c.id === entry.task?.contractorId,
+        (c) => c.id === (entry.task || entry.scope)?.contractorId,
       );
       return (
         (statusFilter === "All work" ||
@@ -103,7 +108,7 @@ export default function UpcomingPanel({
             ? entry.completed
             : !entry.completed)) &&
         (typeFilter === "All types" || entryType(entry) === typeFilter) &&
-        `${entry.title} ${entry.project?.name || ""} ${entry.contact?.address || ""} ${entry.contact?.phone || ""} ${entry.task?.description || ""} ${contractor?.name || ""} ${contractor?.company || ""}`
+        `${entry.title} ${entry.project?.name || ""} ${entry.contact?.address || ""} ${entry.contact?.phone || ""} ${entry.task?.description || entry.scope?.details || ""} ${contractor?.name || ""} ${contractor?.company || ""}`
           .toLowerCase()
           .includes(query.trim().toLowerCase())
       );
@@ -123,6 +128,7 @@ export default function UpcomingPanel({
   }
   function openEntry(entry: CalendarEntry) {
     if (entry.lead) onOpenLead?.(entry.lead.id);
+    else if (entry.scope) onEditScope?.(entry.scope);
     else if (entry.task) onEditTask(entry.task);
     else if (entry.project) onEditProject(entry.project);
   }
@@ -238,6 +244,7 @@ export default function UpcomingPanel({
           selectedDay={selectedDay}
           onSelectDay={setSelectedDay}
           onEditTask={onEditTask}
+          onEditScope={onEditScope}
           onEditProject={onEditProject}
           onOpenProject={onOpenProject}
           onOpenLead={onOpenLead}
@@ -279,7 +286,7 @@ export default function UpcomingPanel({
                   const type = entryType(entry);
                   const Icon = icons[type];
                   const contractor = workspace.contractors.find(
-                    (c) => c.id === entry.task?.contractorId,
+                    (c) => c.id === (entry.task || entry.scope)?.contractorId,
                   );
                   const date = entry.date
                     ? regional.date(calendarDate(entry.date), {
@@ -331,10 +338,14 @@ export default function UpcomingPanel({
                                 Lead · {entry.lead.name}
                               </button>
                             ) : null)}
-                          {entry.task && (
-                            <span>{contractor?.name || "Unassigned"}</span>
+                          {(entry.task || entry.scope) && (
+                            <span>{contractor?.name || "None"}</span>
                           )}
-                          {entry.task && <Badge status={entry.task.status} />}
+                          {(entry.task || entry.scope) && (
+                            <Badge
+                              status={(entry.task || entry.scope)!.status}
+                            />
+                          )}
                         </div>
                       </div>
                       <div className="upcoming-row-actions">

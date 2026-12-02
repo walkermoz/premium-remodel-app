@@ -68,9 +68,7 @@ cloudTest(
       name: "Google Calendar",
       exact: true,
     });
-    await expect(section).toContainText(
-      "Calendar connections are not available yet",
-    );
+    await expect(section).toContainText("Waiting for platform setup");
     await expect(section.locator('input[type="password"]')).toHaveCount(0);
 
     await page.route("**/api/google-calendar", (route) => {
@@ -93,12 +91,10 @@ cloudTest(
       .getByRole("navigation", { name: "Settings categories" })
       .getByRole("button", { name: /My account/ })
       .click();
-    await expect(section).toContainText("Connect your Google account");
+    await expect(section).toContainText("Connect Google Calendar");
     await expect(
       section.getByRole("link", { name: "Connect Google Calendar" }),
     ).toHaveAttribute("href", "/api/google-calendar/connect");
-    await expect(section).toContainText(
-      "cannot read or change your other calendars",
-    );
+    await expect(section).toContainText("only its own secondary calendar");
   },
 );

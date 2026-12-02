@@ -1,4 +1,11 @@
-import type { Contact, Lead, Project, Task, Workspace } from "./types";
+import type {
+  Contact,
+  Lead,
+  Project,
+  ScopeItem,
+  Task,
+  Workspace,
+} from "./types";
 
 export type CalendarKind = "task" | "start" | "finish" | "appointment";
 export interface CalendarEntry {
@@ -8,6 +15,7 @@ export interface CalendarEntry {
   kind: CalendarKind;
   project?: Project;
   task?: Task;
+  scope?: ScopeItem;
   lead?: Lead;
   contact?: Contact;
   completed: boolean;
@@ -89,6 +97,24 @@ export function calendarEntries(
       project,
       task,
       completed,
+    });
+  }
+  for (const item of workspace.scope || []) {
+    const project = projects.get(item.projectId);
+    if (
+      !project ||
+      !validCalendarDate(item.dueDate || "") ||
+      (item.status === "Done" && !showCompleted)
+    )
+      continue;
+    entries.push({
+      id: `scope:${item.id}`,
+      date: item.dueDate!,
+      title: item.title,
+      kind: "task",
+      project,
+      scope: item,
+      completed: item.status === "Done",
     });
   }
   if (!projectId) {

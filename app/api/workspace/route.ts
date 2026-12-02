@@ -571,7 +571,11 @@ async function save(request: Request, editing: boolean) {
           }
         }
       }
-      if (["project", "task", "lead", "contact"].includes(kind)) {
+      if (
+        ["project", "task", "lead", "contact"].includes(kind) ||
+        (kind === "scope" &&
+          (data.dueDate || (current as ScopeItem | null)?.dueDate))
+      ) {
         const origin = appOrigin(request);
         after(() =>
           syncOrganizationGoogleCalendars(user.organizationId, origin).catch(
@@ -695,7 +699,10 @@ export async function DELETE(request: Request) {
     )
       throw new HttpError(403, "You can only delete entries you logged.");
     await deleteRecord(user, current.id);
-    if (kind === "task") {
+    if (
+      kind === "task" ||
+      (kind === "scope" && (current as ScopeItem).dueDate)
+    ) {
       const origin = appOrigin(request);
       after(() =>
         syncOrganizationGoogleCalendars(user.organizationId, origin).catch(

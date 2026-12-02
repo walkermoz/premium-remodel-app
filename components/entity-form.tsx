@@ -168,7 +168,7 @@ export function EntityForm({
           } else setContractorId(event.target.value);
         }}
       >
-        <option value="">Unassigned</option>
+        <option value="">{kind === "scope" ? "None" : "Unassigned"}</option>
         {canCreate && (
           <option value="__new_contractor__">
             + {workspaceObjects.tradeContact.actions.addNew}…
@@ -1054,6 +1054,22 @@ export function EntityForm({
                 included in the subcontractor cost.
               </p>
               {contractor("Subcontractor for cost estimate")}
+              {workspace.projects.some(
+                (project) =>
+                  project.id === (item?.projectId || editor.projectId),
+              ) && (
+                <label>
+                  Calendar date
+                  <input
+                    name="dueDate"
+                    type="date"
+                    defaultValue={item?.dueDate || ""}
+                  />
+                  <small>
+                    Leave blank to keep this scope item off the calendar.
+                  </small>
+                </label>
+              )}
               <label>
                 Status
                 <select name="status" defaultValue={item?.status || "To do"}>

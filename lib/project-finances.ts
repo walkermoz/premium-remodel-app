@@ -55,6 +55,7 @@ export function preserveScopeCosts(
 ) {
   return {
     ...input,
+    dueDate: input.dueDate === undefined ? current?.dueDate : input.dueDate,
     sectionId:
       input.sectionId === undefined ? current?.sectionId : input.sectionId,
     sectionName:

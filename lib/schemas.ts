@@ -383,6 +383,7 @@ export const schemas = {
   }),
   scope: z.object({
     projectId: short.min(1),
+    dueDate: date.optional(),
     sectionId: short.optional(),
     sectionName: short.optional(),
     position: z.number().int().min(0).max(1_000_000).optional(),

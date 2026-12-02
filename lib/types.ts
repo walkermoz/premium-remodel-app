@@ -220,6 +220,8 @@ export interface Contractor extends Base {
 }
 export interface ScopeItem extends Base {
   projectId: string;
+  /** Optional calendar date for performing this project scope item. */
+  dueDate?: string;
   /** Keeps related work together within a multi-project quote. */
   sectionId?: string;
   sectionName?: string;

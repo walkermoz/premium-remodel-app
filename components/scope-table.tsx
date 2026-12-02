@@ -4,6 +4,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  CalendarDays,
+  ChevronDown,
   Check,
   GripVertical,
   LoaderCircle,
@@ -30,6 +32,7 @@ import {
 } from "@/lib/scope-pricing";
 import { Badge, Empty } from "./ui";
 import PricebookPicker from "./pricebook-picker";
+import type { ScopeWorkField } from "./scope-work-editor";
 import PricebookAssemblyPicker from "./pricebook-assembly-picker";
 import type { PricebookAssembly } from "@/lib/pricebook-assemblies";
 import { readDemoPricebook } from "@/lib/demo-pricebook";
@@ -193,6 +196,7 @@ export default function ScopeTable({
   showInternalCosts = true,
   defaultSectionName = DEFAULT_QUOTE_PROJECT_NAME,
   onRefresh,
+  onManageWork,
 }: {
   items: ScopeItem[];
   workspace: Workspace;
@@ -223,8 +227,9 @@ export default function ScopeTable({
   showInternalCosts?: boolean;
   defaultSectionName?: string;
   onRefresh?: () => Promise<void>;
+  onManageWork?: (item: ScopeItem, focus: ScopeWorkField) => void;
 }) {
-  const { money, number } = useRegionalFormat();
+  const { money, number, date } = useRegionalFormat();
   const [pendingOrder, setPendingOrder] = useState<ScopeItem[] | null>(null);
   const orderedItems = useMemo(
     () => orderedScopeItems(pendingOrder || items),
@@ -1110,9 +1115,27 @@ export default function ScopeTable({
                           {item.title}
                         </button>
                         <small>
-                          {workspace.contractors.find(
-                            (contractor) => contractor.id === item.contractorId,
-                          )?.name || "Unassigned"}
+                          {onManageWork ? (
+                            <button
+                              type="button"
+                              className="text-button scope-work-contractor"
+                              onClick={() => onManageWork(item, "contractorId")}
+                              aria-label={`Subcontractor for ${item.title}`}
+                            >
+                              {workspace.contractors.find(
+                                (contractor) =>
+                                  contractor.id === item.contractorId,
+                              )?.name || "None"}{" "}
+                              <ChevronDown size={12} aria-hidden="true" />
+                            </button>
+                          ) : (
+                            <>
+                              {workspace.contractors.find(
+                                (contractor) =>
+                                  contractor.id === item.contractorId,
+                              )?.name || "Unassigned"}
+                            </>
+                          )}
                         </small>
                       </td>
                       <td className="nowrap">
@@ -1135,7 +1158,35 @@ export default function ScopeTable({
                       </td>
                       {showStatus && (
                         <td>
-                          <Badge status={item.status} />
+                          {onManageWork ? (
+                            <div className="scope-work-actions">
+                              <button
+                                type="button"
+                                className="scope-work-status"
+                                aria-label={`Status for ${item.title}: ${item.status}`}
+                                onClick={() => onManageWork(item, "status")}
+                              >
+                                <Badge status={item.status} />
+                                <ChevronDown size={12} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="text-button scope-work-date"
+                                aria-label={`Schedule ${item.title}${item.dueDate ? `: ${item.dueDate}` : ""}`}
+                                onClick={() => onManageWork(item, "dueDate")}
+                              >
+                                <CalendarDays size={13} aria-hidden="true" />
+                                {item.dueDate
+                                  ? date(`${item.dueDate}T12:00:00`, {
+                                      month: "short",
+                                      day: "numeric",
+                                    })
+                                  : "Schedule"}
+                              </button>
+                            </div>
+                          ) : (
+                            <Badge status={item.status} />
+                          )}
                         </td>
                       )}
                       <td>

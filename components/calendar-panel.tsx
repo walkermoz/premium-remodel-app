@@ -8,7 +8,7 @@ import {
   Flag,
   CalendarClock,
 } from "lucide-react";
-import type { Project, Task, Workspace } from "@/lib/types";
+import type { Project, ScopeItem, Task, Workspace } from "@/lib/types";
 import { entryTiming, entryType, timeLabel, workToday } from "@/lib/work";
 import {
   calendarDate,
@@ -23,6 +23,7 @@ export default function CalendarPanel({
   workspace,
   projectId,
   onEditTask,
+  onEditScope,
   onEditProject,
   onOpenProject,
   onOpenLead,
@@ -34,6 +35,7 @@ export default function CalendarPanel({
   workspace: Workspace;
   projectId?: string;
   onEditTask: (task: Task) => void;
+  onEditScope?: (item: ScopeItem) => void;
   onEditProject: (project: Project) => void;
   onOpenProject?: (id: string) => void;
   onOpenLead?: (id: string) => void;
@@ -79,13 +81,14 @@ export default function CalendarPanel({
   }
   function openEntry(entry: CalendarEntry) {
     if (entry.lead) onOpenLead?.(entry.lead.id);
+    else if (entry.scope) onEditScope?.(entry.scope);
     else if (entry.task) onEditTask(entry.task);
     else if (entry.project) onEditProject(entry.project);
   }
   function agendaEntry(entry: CalendarEntry, withDate = false) {
-    const contractor =
-      entry.task &&
-      workspace.contractors.find((c) => c.id === entry.task?.contractorId);
+    const contractor = workspace.contractors.find(
+      (c) => c.id === (entry.task || entry.scope)?.contractorId,
+    );
     const late =
       (entry.kind === "task" || entry.kind === "appointment") &&
       !entry.completed &&
