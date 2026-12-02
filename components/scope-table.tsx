@@ -824,6 +824,7 @@ export default function ScopeTable({
                 <Fragment key={item.id}>
                   {startsSection &&
                     section &&
+                    (sectionKey !== "ungrouped" || sectionStats.size > 1) &&
                     item.sectionId !== UNGROUPED_SCOPE_PROJECT_ID &&
                     customerQuoteSectionName(section.name) && (
                       <ScopeSectionRow
