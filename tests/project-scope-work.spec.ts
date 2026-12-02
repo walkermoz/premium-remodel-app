@@ -54,7 +54,7 @@ test("scope dates validate, survive older editors, and appear once on the right 
   expect(calendarEntries(workspace, item.projectId, true)).toHaveLength(0);
 });
 
-test("project scope controls share status, date and None assignment across both tables and calendars", async ({
+test("project scope fields edit in place and save independently across both tables and calendars", async ({
   page,
 }) => {
   const workspace = fixture();
@@ -65,48 +65,52 @@ test("project scope controls share status, date and None assignment across both 
       localStorage.setItem("premium-remodel-sample-v1", JSON.stringify(data));
   }, workspace);
   await page.goto(`/demo?view=Projects&project=${item.projectId}`);
-  await page
-    .getByRole("button", {
-      name: `Status for ${item.title}: To do`,
-      exact: true,
-    })
-    .click();
-  const editor = page.getByRole("dialog", { name: "Manage scope item" });
-  await editor
-    .getByRole("combobox", { name: "Status", exact: true })
-    .selectOption("In progress");
-  await editor.getByLabel("Calendar date", { exact: true }).fill("2026-12-05");
-  await editor
-    .getByRole("combobox", { name: "Subcontractor", exact: true })
-    .selectOption("");
-  await editor.screenshot({ path: ".local/project-scope-editor.png" });
-  await editor
-    .getByRole("button", { name: "Save changes", exact: true })
-    .click();
-  await expect(editor).toHaveCount(0);
+  const status = page.getByRole("combobox", {
+    name: `Status for ${item.title}`,
+    exact: true,
+  });
+  const contractor = page.getByRole("combobox", {
+    name: `Subcontractor for ${item.title}`,
+    exact: true,
+  });
+  const date = page.getByLabel(`Calendar date for ${item.title}`, {
+    exact: true,
+  });
+  await status.selectOption("In progress");
+  await expect(status).toBeEnabled();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("premium-remodel-sample-v1")!)
+            .scope[0].status,
+      ),
+    )
+    .toBe("In progress");
+  await date.fill("2026-12-05");
+  await date.press("Enter");
+  await expect(date).toBeEnabled();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("premium-remodel-sample-v1")!)
+            .scope[0].dueDate,
+      ),
+    )
+    .toBe("2026-12-05");
+  await contractor.selectOption("");
+  await expect(contractor).toBeEnabled();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("tab", { name: /Scope & costs/ }).click();
-  await expect(
-    page.getByRole("button", {
-      name: `Status for ${item.title}: In progress`,
-      exact: true,
-    }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", {
-      name: `Subcontractor for ${item.title}`,
-      exact: true,
-    }),
-  ).toHaveText(/None/);
+  await expect(status).toHaveValue("In progress");
+  await expect(contractor).toHaveValue("");
+  await expect(date).toHaveValue("2026-12-05");
   await page.reload();
-  await expect(
-    page.getByRole("button", {
-      name: `Schedule ${item.title}: 2026-12-05`,
-      exact: true,
-    }),
-  ).toBeVisible();
+  await expect(date).toHaveValue("2026-12-05");
   await page
     .getByRole("tabpanel", { name: "Scope & costs" })
-    .screenshot({ path: ".local/project-scope-table.png" });
+    .screenshot({ path: ".local/project-scope-inline.png" });
   const saved = await page.evaluate(() =>
     JSON.parse(localStorage.getItem("premium-remodel-sample-v1")!),
   );
@@ -133,27 +137,62 @@ test("project scope controls share status, date and None assignment across both 
     .getByRole("region", { name: "Selected day schedule" })
     .getByRole("button", { name: item.title, exact: true })
     .click();
-  await editor.getByRole("button", { name: "Clear date", exact: true }).click();
-  await editor
-    .getByRole("button", { name: "Save changes", exact: true })
+  await expect(date).toBeFocused();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: `Clear date for ${item.title}`, exact: true })
     .click();
+  await expect(date).toBeEnabled();
+  await expect(date).toHaveValue("");
+  await page.getByRole("tab", { name: /Upcoming/ }).click();
   await expect(
     calendar.getByRole("button", { name: item.title, exact: true }),
   ).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("tab", { name: /Scope & costs/ }).click();
+  await contractor.selectOption(workspace.contractors[1].id);
+  await expect(contractor).toBeEnabled();
+  await expect(contractor).toHaveValue(workspace.contractors[1].id);
+  await date.fill("2026-12-07");
+  await date.press("Enter");
+  await expect(date).toBeEnabled();
+  await status.selectOption("Done");
+  await expect(status).toBeEnabled();
+  await expect(status).toHaveValue("Done");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await status.selectOption("In progress");
+  await expect(status).toBeEnabled();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem("premium-remodel-sample-v1")!)
+            .scope[0].status,
+      ),
+    )
+    .toBe("In progress");
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page
-    .getByRole("button", { name: `Schedule ${item.title}`, exact: true })
+    .getByRole("navigation", { name: "Main navigation" })
+    .getByRole("button", { name: /^Upcoming/ })
     .click();
-  await expect(
-    editor.getByRole("combobox", { name: "Subcontractor", exact: true }),
-  ).toHaveValue("");
-  expect(
-    await editor.evaluate(
-      (element) => element.getBoundingClientRect().width <= window.innerWidth,
-    ),
-  ).toBe(true);
-  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  const workspaceCalendar = page.getByRole("region", {
+    name: "Workspace calendar",
+    exact: true,
+  });
+  await workspaceCalendar
+    .getByRole("button", {
+      name: "Select December 7, 2026, 1 scheduled",
+      exact: true,
+    })
+    .click();
+  await workspaceCalendar
+    .getByRole("region", { name: "Selected day schedule" })
+    .getByRole("button", { name: item.title, exact: true })
+    .click();
+  await expect(date).toBeFocused();
+  await expect(date).toHaveValue("2026-12-07");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 const cloudTest = process.env.RUN_SUPABASE_TESTS === "1" ? test : test.skip;
@@ -245,16 +284,10 @@ cloudTest(
     await page.goto(
       `/?view=Projects&project=${project.id}&tab=Scope%20%26%20costs`,
     );
-    await page
-      .getByRole("button", {
-        name: "Schedule Scheduled cabinetry: 2026-12-05",
-        exact: true,
-      })
-      .click();
-    const editor = page.getByRole("dialog", { name: "Manage scope item" });
-    await editor
-      .getByLabel("Calendar date", { exact: true })
-      .fill("2026-12-06");
+    const date = page.getByLabel("Calendar date for Scheduled cabinetry", {
+      exact: true,
+    });
+    await date.fill("2026-12-06");
     await page.route("**/api/workspace", async (route) => {
       if (route.request().method() === "PATCH")
         await route.fulfill({
@@ -265,17 +298,29 @@ cloudTest(
         });
       else await route.continue();
     });
-    await editor
-      .getByRole("button", { name: "Save changes", exact: true })
-      .click();
-    await expect(editor.getByRole("alert")).toContainText(
-      "changed in another window",
-    );
+    await date.press("Enter");
     await expect(
-      editor.getByLabel("Calendar date", { exact: true }),
-    ).toHaveValue("2026-12-06");
-    await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+      page.getByRole("alert").filter({ hasText: "Not saved:" }),
+    ).toContainText("changed in another window");
+    await expect(date).toHaveValue("2026-12-06");
+    await page
+      .getByRole("button", { name: "Cancel change", exact: true })
+      .click();
+    await expect(date).toHaveValue("2026-12-05");
+    await date.fill("2026-12-06");
+    await date.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Retry", exact: true }),
+    ).toBeVisible();
     await page.unroute("**/api/workspace");
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await expect(date).toBeEnabled();
+    await expect(date).toHaveValue("2026-12-06");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const latest = (await (await api.get("/api/workspace")).json()).scope.find(
+      (scope: { id: string }) => scope.id === item.id,
+    );
+    expect(latest.dueDate).toBe("2026-12-06");
     await create("scope", {
       ...values,
       title: "Hidden internal scope",
@@ -314,8 +359,8 @@ cloudTest(
       data: {
         kind: "scope",
         id: item.id,
-        updatedAt: updated.updatedAt,
-        data: { ...updated, dueDate: "" },
+        updatedAt: latest.updatedAt,
+        data: { ...latest, dueDate: "" },
       },
     });
     expect(cleared.status()).toBe(200);

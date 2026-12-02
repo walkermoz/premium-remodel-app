@@ -5,7 +5,6 @@ import {
   ArrowDown,
   ArrowUp,
   CalendarDays,
-  ChevronDown,
   Check,
   GripVertical,
   LoaderCircle,
@@ -32,7 +31,7 @@ import {
 } from "@/lib/scope-pricing";
 import { Badge, Empty } from "./ui";
 import PricebookPicker from "./pricebook-picker";
-import type { ScopeWorkField } from "./scope-work-editor";
+import ScopeWorkRow from "./scope-work-row";
 import PricebookAssemblyPicker from "./pricebook-assembly-picker";
 import type { PricebookAssembly } from "@/lib/pricebook-assemblies";
 import { readDemoPricebook } from "@/lib/demo-pricebook";
@@ -196,7 +195,8 @@ export default function ScopeTable({
   showInternalCosts = true,
   defaultSectionName = DEFAULT_QUOTE_PROJECT_NAME,
   onRefresh,
-  onManageWork,
+  onUpdateWork,
+  focusWorkId,
 }: {
   items: ScopeItem[];
   workspace: Workspace;
@@ -227,7 +227,11 @@ export default function ScopeTable({
   showInternalCosts?: boolean;
   defaultSectionName?: string;
   onRefresh?: () => Promise<void>;
-  onManageWork?: (item: ScopeItem, focus: ScopeWorkField) => void;
+  onUpdateWork?: (
+    data: Record<string, unknown>,
+    item: ScopeItem,
+  ) => Promise<void>;
+  focusWorkId?: string;
 }) {
   const { money, number, date } = useRegionalFormat();
   const [pendingOrder, setPendingOrder] = useState<ScopeItem[] | null>(null);
@@ -769,6 +773,12 @@ export default function ScopeTable({
           )}
         </div>
       )}
+      {onUpdateWork && (
+        <p className="footnote">
+          Edit status and subcontractors directly. Dates save when you leave the
+          field or press Enter.
+        </p>
+      )}
       <div className="table-scroll">
         <table
           className={`scope-table${inline ? " scope-table-editable" : ""}${showStatus ? "" : " scope-table-no-status"}${compactQuoteRows ? " scope-table-compact" : ""}${!showInternalCosts ? " scope-hide-internal-costs" : ""}`}
@@ -789,7 +799,9 @@ export default function ScopeTable({
                 <th>Sub cost</th>
                 <th>Material cost</th>
                 <th>Profit</th>
-                {showStatus && <th>Status</th>}
+                {showStatus && (
+                  <th>{onUpdateWork ? "Status / date" : "Status"}</th>
+                )}
                 <th>
                   <span className="sr-only">Actions</span>
                 </th>
@@ -1106,108 +1118,91 @@ export default function ScopeTable({
                       onKeyDown={(event) => rowKeyDown(event, item)}
                     />
                   ) : (
-                    <tr>
-                      <td>
-                        <button
-                          className="text-button"
-                          onClick={() => onEdit?.(item)}
-                        >
-                          {item.title}
-                        </button>
-                        <small>
-                          {onManageWork ? (
+                    <ScopeWorkRow
+                      item={item}
+                      contractors={workspace.contractors}
+                      onSave={onUpdateWork}
+                      focusDate={focusWorkId === item.id}
+                    >
+                      {(controls) => (
+                        <tr>
+                          <td>
                             <button
-                              type="button"
-                              className="text-button scope-work-contractor"
-                              onClick={() => onManageWork(item, "contractorId")}
-                              aria-label={`Subcontractor for ${item.title}`}
+                              className="text-button"
+                              onClick={() => onEdit?.(item)}
                             >
-                              {workspace.contractors.find(
-                                (contractor) =>
-                                  contractor.id === item.contractorId,
-                              )?.name || "None"}{" "}
-                              <ChevronDown size={12} aria-hidden="true" />
+                              {item.title}
                             </button>
-                          ) : (
-                            <>
-                              {workspace.contractors.find(
-                                (contractor) =>
-                                  contractor.id === item.contractorId,
-                              )?.name || "Unassigned"}
-                            </>
+                            <small>
+                              {controls.contractor ||
+                                workspace.contractors.find(
+                                  (contractor) =>
+                                    contractor.id === item.contractorId,
+                                )?.name ||
+                                "None"}
+                            </small>
+                          </td>
+                          <td className="nowrap">
+                            {number(item.quantity)}{" "}
+                            {item.unit === "job"
+                              ? item.quantity === 1
+                                ? "job"
+                                : "jobs"
+                              : item.unit}
+                          </td>
+                          <td>{money(item.estimate)}</td>
+                          <td>{money(item.subCost)}</td>
+                          <td>{money(item.materialCost ?? 0)}</td>
+                          <td
+                            className={
+                              scopeDifference(item) < 0 ? "is-overdue" : ""
+                            }
+                          >
+                            {money(scopeDifference(item))}
+                          </td>
+                          {showStatus && (
+                            <td>
+                              <div className="scope-work-actions">
+                                {controls.status || (
+                                  <Badge status={item.status} />
+                                )}
+                                {controls.date ||
+                                  (item.dueDate && (
+                                    <span className="scope-work-date-label">
+                                      <CalendarDays size={13} />
+                                      {date(`${item.dueDate}T12:00:00`, {
+                                        month: "short",
+                                        day: "numeric",
+                                      })}
+                                    </span>
+                                  ))}
+                                {controls.feedback}
+                              </div>
+                            </td>
                           )}
-                        </small>
-                      </td>
-                      <td className="nowrap">
-                        {number(item.quantity)}{" "}
-                        {item.unit === "job"
-                          ? item.quantity === 1
-                            ? "job"
-                            : "jobs"
-                          : item.unit}
-                      </td>
-                      <td>{money(item.estimate)}</td>
-                      <td>{money(item.subCost)}</td>
-                      <td>{money(item.materialCost ?? 0)}</td>
-                      <td
-                        className={
-                          scopeDifference(item) < 0 ? "is-overdue" : ""
-                        }
-                      >
-                        {money(scopeDifference(item))}
-                      </td>
-                      {showStatus && (
-                        <td>
-                          {onManageWork ? (
-                            <div className="scope-work-actions">
+                          <td>
+                            <div className="row-actions">
                               <button
-                                type="button"
-                                className="scope-work-status"
-                                aria-label={`Status for ${item.title}: ${item.status}`}
-                                onClick={() => onManageWork(item, "status")}
+                                className="icon-button"
+                                disabled={controls.busy}
+                                onClick={() => onEdit?.(item)}
+                                aria-label={`Edit ${item.title}`}
                               >
-                                <Badge status={item.status} />
-                                <ChevronDown size={12} aria-hidden="true" />
+                                <Pencil size={14} />
                               </button>
                               <button
-                                type="button"
-                                className="text-button scope-work-date"
-                                aria-label={`Schedule ${item.title}${item.dueDate ? `: ${item.dueDate}` : ""}`}
-                                onClick={() => onManageWork(item, "dueDate")}
+                                className="icon-button delete-action"
+                                disabled={controls.busy}
+                                onClick={() => onDelete(item)}
+                                aria-label={`Delete ${item.title}`}
                               >
-                                <CalendarDays size={13} aria-hidden="true" />
-                                {item.dueDate
-                                  ? date(`${item.dueDate}T12:00:00`, {
-                                      month: "short",
-                                      day: "numeric",
-                                    })
-                                  : "Schedule"}
+                                <Trash2 size={14} />
                               </button>
                             </div>
-                          ) : (
-                            <Badge status={item.status} />
-                          )}
-                        </td>
+                          </td>
+                        </tr>
                       )}
-                      <td>
-                        <div className="row-actions">
-                          <button
-                            className="icon-button"
-                            onClick={() => onEdit?.(item)}
-                            aria-label={`Edit ${item.title}`}
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            className="icon-button delete-action"
-                            onClick={() => onDelete(item)}
-                            aria-label={`Delete ${item.title}`}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+                    </ScopeWorkRow>
                   )}
                 </Fragment>
               );

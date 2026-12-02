@@ -5890,35 +5890,58 @@ small {
 .scope-status-select:disabled {
   opacity: 0.65;
 }
+/* Project work fields save independently in their scope row. */
 .scope-work-actions {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  min-width: 100px;
+  gap: 7px;
+  min-width: 155px;
 }
-.scope-work-status,
-.scope-work-date,
-.scope-work-contractor {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 30px;
-  text-align: left;
-}
-.scope-work-status {
-  padding: 0 4px 0 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-}
-.scope-work-date,
-.scope-work-contractor {
-  color: var(--theme-link, var(--blue));
+.scope-table select.scope-work-control,
+.scope-table input.scope-work-control {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
   font-size: 11px;
 }
-.scope-work-contractor {
-  min-height: 26px;
+.scope-table .scope-work-control:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #3e8cca15;
+}
+.scope-table select.scope-work-contractor {
+  max-width: 250px;
+  margin-top: 5px;
+}
+.scope-work-date-wrap {
+  width: 100%;
+}
+.scope-work-clear {
+  margin-top: 5px;
+  font-size: 10px;
+}
+.scope-work-save-state,
+.scope-work-date-label {
+  color: var(--muted);
+  font-size: 11px;
+}
+.scope-work-save-error {
+  max-width: 210px;
+  color: var(--red);
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.scope-work-save-error > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 4px;
 }
 .scope-scheduled-work {
   display: grid;
@@ -5937,13 +5960,6 @@ small {
 .scope-scheduled-work span {
   color: var(--muted);
   white-space: nowrap;
-}
-.scope-work-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 9px;
-  margin-top: 8px;
 }
 .scope-title-input {
   font-size: 11px;

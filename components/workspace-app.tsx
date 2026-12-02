@@ -90,7 +90,6 @@ import { Avatar, Badge, Empty, Loading, Modal } from "./ui";
 import { EntityForm, type Editor } from "./entity-form";
 import ProjectDetail, { projectTabs, type ProjectTab } from "./project-detail";
 import UpcomingPanel from "./upcoming-panel";
-import ScopeWorkEditor from "./scope-work-editor";
 import type { UpcomingView } from "@/lib/work";
 import { workToday } from "@/lib/work";
 import { contractClock, projectDates } from "@/lib/project-timing";
@@ -204,7 +203,6 @@ export default function WorkspaceApp({
         ) as Page | undefined) || "Settings",
   );
   const [projectId, setProjectId] = useState("");
-  const [scheduledScopeId, setScheduledScopeId] = useState("");
   const [recordId, setRecordId] = useState("");
   const [projectTab, setProjectTab] = useState<ProjectTab>("Overview");
   const [search, setSearch] = useState("");
@@ -1713,6 +1711,7 @@ export default function WorkspaceApp({
               demo={demo}
               onBack={() => navigate("Projects")}
               canEditScope={canEditWorkspaceRecord(config, user.group, "scope")}
+              initialScopeId={recordId}
               onEdit={setEditor}
               onLogActivity={(id) => logActivity(id)}
               onLogPayment={(id) => logActivity(id, "Payment received")}
@@ -2165,7 +2164,7 @@ export default function WorkspaceApp({
                     onEditTask={(task) =>
                       setEditor({ kind: "task", entity: task })
                     }
-                    onEditScope={(item) => setScheduledScopeId(item.id)}
+                    onEditScope={(item) => { navigate("Projects", item.projectId, "Scope & costs"); setRecordId(item.id); }}
                     onEditProject={(project) =>
                       setEditor({ kind: "project", entity: project })
                     }
@@ -2505,17 +2504,6 @@ export default function WorkspaceApp({
             <X size={16} />
           </button>
         </div>
-      )}
-      {scheduledScopeId && workspace.scope.find(item => item.id === scheduledScopeId) && (
-        <ScopeWorkEditor
-          item={workspace.scope.find(item => item.id === scheduledScopeId)!}
-          contractors={workspace.contractors}
-          focus="dueDate"
-          onClose={() => setScheduledScopeId("")}
-          onSave={async (data, item) => {
-            await save("scope", data, item);
-          }}
-        />
       )}
       {activityProject !== null && (
         <ActivityLogForm

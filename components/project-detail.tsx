@@ -43,7 +43,6 @@ import ClientLinkDialog from "./client-link-dialog";
 import Link from "next/link";
 import MsaDraftPanel from "./msa-draft-panel";
 import { useRegionalFormat } from "./regional-format-context";
-import ScopeWorkEditor, { type ScopeWorkField } from "./scope-work-editor";
 
 export const projectTabs = [
   "Overview",
@@ -76,6 +75,7 @@ export default function ProjectDetail({
   upcomingView,
   onUpcomingViewChange,
   canEditScope = true,
+  initialScopeId = "",
 }: {
   project: Project;
   contractToday: string;
@@ -101,6 +101,7 @@ export default function ProjectDetail({
   upcomingView: UpcomingView;
   onUpcomingViewChange: (view: UpcomingView) => void;
   canEditScope?: boolean;
+  initialScopeId?: string;
 }) {
   const regional = useRegionalFormat();
   const percent = (value: number | null) =>
@@ -111,10 +112,11 @@ export default function ProjectDetail({
           maximumFractionDigits: 1,
         });
   const [quoteLinkOpen, setQuoteLinkOpen] = useState(false);
-  const [workEditor, setWorkEditor] = useState<{
-    id: string;
-    focus: ScopeWorkField;
-  } | null>(null);
+  const [focusScopeId, setFocusScopeId] = useState(initialScopeId);
+  function focusScope(item: ScopeItem) {
+    setFocusScopeId(item.id);
+    setTab("Scope & costs");
+  }
   const clock = contractClock(project, contractToday, (value) =>
     regional.date(value),
   );
@@ -137,7 +139,6 @@ export default function ProjectDetail({
   const scheduledScope = items.filter(
     (item) => item.dueDate && item.status !== "Done",
   );
-  const workItem = items.find((item) => item.id === workEditor?.id);
   const files = workspace.attachments.filter((f) => f.projectId === project.id);
   const comments = workspace.comments.filter((c) => c.projectId === project.id);
   const finances = projectFinances(project, items, workspace.activities);
@@ -282,11 +283,10 @@ export default function ProjectDetail({
       onEdit={(item: ScopeItem) => onEdit({ kind: "scope", entity: item })}
       onDelete={(item) => onDelete("scope", item)}
       defaultSectionName={project.category || "General scope"}
-      onManageWork={
-        canEditScope
-          ? (item, focus) => setWorkEditor({ id: item.id, focus })
-          : undefined
+      onUpdateWork={
+        canEditScope ? (data, item) => onSave("scope", data, item) : undefined
       }
+      focusWorkId={focusScopeId}
     />
   );
   const taskList = (limited: boolean) => (
@@ -604,9 +604,7 @@ export default function ProjectDetail({
                     <li key={item.id}>
                       <button
                         className="text-button link"
-                        onClick={() =>
-                          setWorkEditor({ id: item.id, focus: "dueDate" })
-                        }
+                        onClick={() => focusScope(item)}
                       >
                         {item.title}
                       </button>
@@ -671,9 +669,7 @@ export default function ProjectDetail({
             view={upcomingView}
             onViewChange={onUpcomingViewChange}
             onEditTask={(task) => onEdit({ kind: "task", entity: task })}
-            onEditScope={(item) =>
-              setWorkEditor({ id: item.id, focus: "dueDate" })
-            }
+            onEditScope={(item) => focusScope(item)}
             onEditProject={(project) =>
               onEdit({ kind: "project", entity: project })
             }
@@ -746,16 +742,6 @@ export default function ProjectDetail({
           />
         )}
       </div>
-      {workItem && workEditor && (
-        <ScopeWorkEditor
-          key={workItem.id}
-          item={workItem}
-          contractors={workspace.contractors}
-          focus={workEditor.focus}
-          onClose={() => setWorkEditor(null)}
-          onSave={(data, item) => onSave("scope", data, item)}
-        />
-      )}
     </div>
   );
 }
