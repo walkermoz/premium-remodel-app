@@ -16,6 +16,9 @@ test("Marketing preview opens without contacting Gmail or sending email", async 
     page.getByRole("region", { name: "Marketing email" }),
   ).toBeVisible();
   await expect(page.getByText("How would you like to send?")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Audience", exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: /Bulk send/ }).click();
   await expect(page.getByText("FORMATTED DRAFT PREVIEW")).toBeVisible();
   await expect(
@@ -57,6 +60,13 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   await expect(
     page.getByRole("button", { name: "Send 1 approved email" }),
   ).toBeEnabled();
+  expect(
+    (
+      await page
+        .getByRole("button", { name: "Send 1 approved email" })
+        .boundingBox()
+    )?.height,
+  ).toBeLessThanOrEqual(40);
   await page.getByRole("button", { name: /Sample Plumbing/ }).click();
   await expect(page.getByRole("textbox", { name: "Subject" })).toHaveValue(
     "A quick introduction for Sample Plumbing",
@@ -68,6 +78,10 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   await expect(
     page.frameLocator('iframe[title="Rendered email body"]').locator("img"),
   ).toBeVisible();
+  expect(
+    (await page.locator('iframe[title="Rendered email body"]').boundingBox())
+      ?.width,
+  ).toBeGreaterThan(600);
   await expect
     .poll(() =>
       page
@@ -79,6 +93,10 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   await page.getByRole("button", { name: "Close email preview" }).click();
   await page.getByRole("button", { name: "Send 1 approved email" }).click();
   await expect(page.getByText("Review 1 approved email")).toBeVisible();
+  expect(
+    (await page.locator('iframe[title="Rendered email body"]').boundingBox())
+      ?.width,
+  ).toBeGreaterThan(600);
   await expect(
     page.getByRole("button", { name: "Send 1 approved", exact: true }),
   ).toBeVisible();

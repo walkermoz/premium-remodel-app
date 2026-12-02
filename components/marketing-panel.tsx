@@ -493,15 +493,6 @@ export default function MarketingPanel({
         </div>
         <div className={styles.headingActions}>
           <button
-            className="button secondary"
-            onClick={() => {
-              setView("audience");
-              setActiveId("");
-            }}
-          >
-            Audience
-          </button>
-          <button
             className="button primary"
             onClick={() => {
               setView(view === "choose" ? "campaigns" : "choose");
@@ -546,11 +537,6 @@ export default function MarketingPanel({
           <Link href="/?view=Settings#connections">
             Connect Gmail in Settings <ArrowRight size={13} />
           </Link>
-        )}
-        {data?.canConnectSender && (
-          <a href="/api/marketing/senders/connect">
-            Connect another Gmail sender
-          </a>
         )}
         {data && (
           <button
@@ -844,6 +830,9 @@ export default function MarketingPanel({
               </label>
               <div className={styles.recipientTop}>
                 <strong>Recipients</strong>
+                <button onClick={() => setView("audience")}>
+                  Manage audience
+                </button>
                 <button
                   onClick={() =>
                     setSelectedIds(
@@ -1011,7 +1000,13 @@ export default function MarketingPanel({
                     aria-label="Marketing sender"
                     value={activeSender}
                     disabled={active.state !== "draft" || working || sending}
-                    onChange={(event) =>
+                    onChange={(event) => {
+                      if (event.target.value === "connect-another") {
+                        window.location.assign(
+                          "/api/marketing/senders/connect",
+                        );
+                        return;
+                      }
                       void (async () => {
                         try {
                           setWorking(true);
@@ -1031,8 +1026,8 @@ export default function MarketingPanel({
                         } finally {
                           setWorking(false);
                         }
-                      })()
-                    }
+                      })();
+                    }}
                   >
                     {!activeSender && (
                       <option value="">Choose Gmail sender</option>
@@ -1042,6 +1037,11 @@ export default function MarketingPanel({
                         {item.email}
                       </option>
                     ))}
+                    {data?.canConnectSender && (
+                      <option value="connect-another">
+                        + Connect another Gmail
+                      </option>
+                    )}
                   </select>
                 </label>
               </div>
@@ -1115,28 +1115,36 @@ export default function MarketingPanel({
                         <X size={18} />
                       </button>
                     </header>
-                    <div className={styles.emailPreviewContent}>
-                      <nav
-                        className={styles.emailPreviewRecipients}
-                        aria-label="Email recipients"
-                      >
-                        {activeDeliveries
-                          .filter((item) => item.state === "pending")
-                          .map((item) => (
-                            <button
-                              type="button"
-                              key={item.id}
-                              className={
-                                bulkPreviewId === item.id
-                                  ? styles.emailPreviewRecipientActive
-                                  : ""
-                              }
-                              onClick={() => void previewBulkDelivery(item.id)}
-                            >
-                              {item.recipient_email}
-                            </button>
-                          ))}
-                      </nav>
+                    <div
+                      className={`${styles.emailPreviewContent} ${activeDeliveries.filter((item) => item.state === "pending").length > 1 ? "" : styles.emailPreviewContentSingle}`}
+                    >
+                      {activeDeliveries.filter(
+                        (item) => item.state === "pending",
+                      ).length > 1 && (
+                        <nav
+                          className={styles.emailPreviewRecipients}
+                          aria-label="Email recipients"
+                        >
+                          {activeDeliveries
+                            .filter((item) => item.state === "pending")
+                            .map((item) => (
+                              <button
+                                type="button"
+                                key={item.id}
+                                className={
+                                  bulkPreviewId === item.id
+                                    ? styles.emailPreviewRecipientActive
+                                    : ""
+                                }
+                                onClick={() =>
+                                  void previewBulkDelivery(item.id)
+                                }
+                              >
+                                {item.recipient_email}
+                              </button>
+                            ))}
+                        </nav>
+                      )}
                       <div className={styles.emailPreviewMain}>
                         {bulkPreviewBusy ? (
                           <p className={styles.emailPreviewState}>

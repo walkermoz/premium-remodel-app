@@ -700,11 +700,9 @@
 .individualToolbar {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
   gap: 9px;
   margin: 18px 0 8px;
-}
-.individualToolbar button:last-child {
-  margin-left: auto;
 }
 .senderChoice {
   display: flex;
@@ -724,7 +722,6 @@
   color: var(--theme-text, var(--ink));
   font-size: 11px;
 }
-.senderConnect,
 .previewAction {
   display: inline-flex;
   align-items: center;
@@ -739,7 +736,6 @@
   text-decoration: none;
   cursor: pointer;
 }
-.senderConnect:hover,
 .previewAction:hover {
   text-decoration: underline;
 }
@@ -800,6 +796,9 @@
   grid-template-columns: minmax(170px, 0.3fr) minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
+}
+.emailPreviewContentSingle {
+  grid-template-columns: minmax(0, 1fr);
 }
 .emailPreviewRecipients {
   display: flex;

@@ -558,7 +558,11 @@ export function IndividualCampaignDetail({
             aria-label="Marketing sender"
             value={effectiveSender}
             disabled={campaign.state !== "draft" || working || sending}
-            onChange={(event) =>
+            onChange={(event) => {
+              if (event.target.value === "connect-another") {
+                window.location.assign("/api/marketing/senders/connect");
+                return;
+              }
               void mutate(
                 {
                   action: "setSender",
@@ -566,8 +570,8 @@ export function IndividualCampaignDetail({
                   email: event.target.value,
                 },
                 `Sender set to ${event.target.value}.`,
-              )
-            }
+              );
+            }}
           >
             {!effectiveSender && <option value="">Choose Gmail sender</option>}
             {senders.map((item) => (
@@ -576,20 +580,15 @@ export function IndividualCampaignDetail({
                 {item.kind === "company" ? " · company" : ""}
               </option>
             ))}
+            {canConnectSender && (
+              <option value="connect-another">+ Connect another Gmail</option>
+            )}
           </select>
         </label>
-        {canConnectSender && (
-          <a
-            className={styles.senderConnect}
-            href="/api/marketing/senders/connect"
-          >
-            Connect another Gmail
-          </a>
-        )}
         {canReview && (
           <>
             <button
-              className="button secondary"
+              className="button secondary small-button"
               onClick={() => void generate()}
               disabled={generating || !queued || !aiReady}
             >
@@ -597,7 +596,7 @@ export function IndividualCampaignDetail({
               {generating ? "Generating…" : "Generate drafts"}
             </button>
             <button
-              className="button secondary"
+              className="button secondary small-button"
               onClick={() =>
                 void mutate(
                   { action: "approveAll", campaignId: campaign.id },
@@ -611,7 +610,7 @@ export function IndividualCampaignDetail({
           </>
         )}
         <button
-          className="button primary"
+          className="button primary small-button"
           onClick={() => {
             if (pendingDeliveries[0])
               void showPreview("send", pendingDeliveries[0]);
@@ -833,8 +832,10 @@ export function IndividualCampaignDetail({
                 <X size={18} />
               </button>
             </header>
-            <div className={styles.emailPreviewContent}>
-              {previewMode === "send" && (
+            <div
+              className={`${styles.emailPreviewContent} ${previewMode === "send" && pendingDeliveries.length > 1 ? "" : styles.emailPreviewContentSingle}`}
+            >
+              {previewMode === "send" && pendingDeliveries.length > 1 && (
                 <nav
                   className={styles.emailPreviewRecipients}
                   aria-label="Approved email recipients"
