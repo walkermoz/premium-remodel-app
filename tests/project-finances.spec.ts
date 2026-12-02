@@ -6,6 +6,7 @@ import {
 } from "../lib/project-finances";
 import { schemas } from "../lib/schemas";
 import { readFile } from "node:fs/promises";
+import { demoWorkspace } from "../lib/demo";
 import {
   emptyWorkspace,
   type Activity,
@@ -16,6 +17,60 @@ const base = {
   createdAt: "2026-09-01T12:00:00.000Z",
   updatedAt: "2026-09-01T12:00:00.000Z",
 };
+
+test("single project category does not create a redundant scope divider on either project tab", async ({
+  page,
+}) => {
+  const sample = demoWorkspace();
+  const project = sample.projects[0];
+  sample.scope = sample.scope.slice(0, 2).map((item) => ({
+    ...item,
+    projectId: project.id,
+    sectionId: undefined,
+    sectionName: undefined,
+  }));
+  await page.addInitScript((data) => {
+    if (!localStorage.getItem("premium-remodel-sample-v1"))
+      localStorage.setItem("premium-remodel-sample-v1", JSON.stringify(data));
+  }, sample);
+  await page.goto(`/demo?view=Projects&project=${project.id}`);
+  await expect(page.locator(".scope-section-row")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", {
+      name: `Edit ${sample.scope[0].title}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: /Scope & costs/ }).click();
+  await expect(page.locator(".scope-section-row")).toHaveCount(0);
+  await expect(
+    page.getByRole("combobox", {
+      name: `Status for ${sample.scope[0].title}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".scope-section-row")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", {
+      name: `Schedule dates for ${sample.scope[0].title}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  // A real split still needs headings to identify each group of priced work.
+  await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("premium-remodel-sample-v1")!);
+    data.scope[1].sectionId = "exterior";
+    data.scope[1].sectionName = "Exterior";
+    localStorage.setItem("premium-remodel-sample-v1", JSON.stringify(data));
+  });
+  await page.reload();
+  await expect(page.locator(".scope-section-row")).toHaveCount(2);
+  await expect(
+    page.locator(".scope-section-row").filter({ hasText: "Exterior" }),
+  ).toBeVisible();
+});
 const project: Project = {
   ...base,
   id: "p1",
