@@ -144,8 +144,8 @@ export async function generateNextIndividual(
   fetcher: typeof fetch = fetch,
 ) {
   const campaign = await individualCampaign(user, campaignId);
-  if (campaign.state !== "draft")
-    throw new HttpError(409, "This campaign has already started sending.");
+  if (campaign.state === "completed")
+    throw new HttpError(409, "This campaign is complete.");
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new HttpError(409, "OpenRouter is not connected.");
   const admin = supabaseAdmin();
@@ -291,8 +291,8 @@ export async function reviewIndividualDelivery(
   input: { subject: string; body: string },
 ) {
   const campaign = await individualCampaign(user, campaignId);
-  if (campaign.state !== "draft")
-    throw new HttpError(409, "This campaign has started sending.");
+  if (campaign.state === "completed")
+    throw new HttpError(409, "This campaign is complete.");
   const content = generatedSchema.parse(input);
   const result = await supabaseAdmin()
     .from("remodel_marketing_deliveries")
@@ -318,8 +318,8 @@ export async function approveAllGenerated(
   campaignId: string,
 ) {
   const campaign = await individualCampaign(user, campaignId);
-  if (campaign.state !== "draft")
-    throw new HttpError(409, "This campaign has started sending.");
+  if (campaign.state === "completed")
+    throw new HttpError(409, "This campaign is complete.");
   const result = await supabaseAdmin()
     .from("remodel_marketing_deliveries")
     .update({ state: "pending", approved_at: new Date().toISOString() })
@@ -337,8 +337,8 @@ export async function retryIndividualGeneration(
   deliveryId: string,
 ) {
   const campaign = await individualCampaign(user, campaignId);
-  if (campaign.state !== "draft")
-    throw new HttpError(409, "This campaign has started sending.");
+  if (campaign.state === "completed")
+    throw new HttpError(409, "This campaign is complete.");
   const result = await supabaseAdmin()
     .from("remodel_marketing_deliveries")
     .update({ state: "needs_generation", error: null })
@@ -355,8 +355,8 @@ export async function skipIndividualDelivery(
   deliveryId: string,
 ) {
   const campaign = await individualCampaign(user, campaignId);
-  if (campaign.state !== "draft")
-    throw new HttpError(409, "This campaign has started sending.");
+  if (campaign.state === "completed")
+    throw new HttpError(409, "This campaign is complete.");
   const result = await supabaseAdmin()
     .from("remodel_marketing_deliveries")
     .update({ state: "skipped", error: "Skipped by staff" })
@@ -365,4 +365,31 @@ export async function skipIndividualDelivery(
     .eq("id", deliveryId)
     .in("state", ["needs_generation", "ready", "generation_failed", "pending"]);
   if (result.error) throw result.error;
+  if (campaign.state === "sending") {
+    const admin = supabaseAdmin();
+    const remaining = await admin
+      .from("remodel_marketing_deliveries")
+      .select("id")
+      .eq("organization_id", user.organizationId)
+      .eq("campaign_id", campaignId)
+      .in("state", [
+        "needs_generation",
+        "generating",
+        "ready",
+        "generation_failed",
+        "pending",
+        "sending",
+      ])
+      .limit(1);
+    if (remaining.error) throw remaining.error;
+    if (!remaining.data.length) {
+      const completed = await admin
+        .from("remodel_marketing_campaigns")
+        .update({ state: "completed", updated_at: new Date().toISOString() })
+        .eq("organization_id", user.organizationId)
+        .eq("id", campaignId)
+        .eq("state", "sending");
+      if (completed.error) throw completed.error;
+    }
+  }
 }

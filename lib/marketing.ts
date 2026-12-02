@@ -370,27 +370,6 @@ export async function sendNextCampaignEmail(
   const sender = await googleMailAddressForOrganization(user.organizationId);
   if (!sender)
     throw new HttpError(409, "Connect company Gmail in Settings first.");
-  if (campaign.data.mode === "individual" && campaign.data.state === "draft") {
-    const unfinished = await admin
-      .from("remodel_marketing_deliveries")
-      .select("id")
-      .eq("organization_id", user.organizationId)
-      .eq("campaign_id", campaignId)
-      .in("state", [
-        "needs_generation",
-        "generating",
-        "ready",
-        "generation_failed",
-      ])
-      .limit(1);
-    if (unfinished.error) throw unfinished.error;
-    if (unfinished.data.length)
-      throw new HttpError(
-        409,
-        "Review or skip every personalized draft before sending.",
-      );
-  }
-
   const pending = await admin
     .from("remodel_marketing_deliveries")
     .select("id,recipient_email,subject,body,approved_at")
@@ -409,13 +388,30 @@ export async function sendNextCampaignEmail(
       .eq("state", "sending")
       .limit(1);
     if (active.error) throw active.error;
-    if (!active.data.length)
-      await admin
-        .from("remodel_marketing_campaigns")
-        .update({ state: "completed", updated_at: new Date().toISOString() })
+    if (active.data.length) return { outcome: "busy" };
+    if (campaign.data.mode === "individual") {
+      const unfinished = await admin
+        .from("remodel_marketing_deliveries")
+        .select("id")
         .eq("organization_id", user.organizationId)
-        .eq("id", campaignId);
-    return { outcome: active.data.length ? "busy" : "complete" };
+        .eq("campaign_id", campaignId)
+        .in("state", [
+          "needs_generation",
+          "generating",
+          "ready",
+          "generation_failed",
+        ])
+        .limit(1);
+      if (unfinished.error) throw unfinished.error;
+      if (unfinished.data.length) return { outcome: "paused" };
+    }
+    const completed = await admin
+      .from("remodel_marketing_campaigns")
+      .update({ state: "completed", updated_at: new Date().toISOString() })
+      .eq("organization_id", user.organizationId)
+      .eq("id", campaignId);
+    if (completed.error) throw completed.error;
+    return { outcome: "complete" };
   }
   if (
     campaign.data.mode === "individual" &&

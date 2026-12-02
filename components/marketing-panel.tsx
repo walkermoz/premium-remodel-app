@@ -99,6 +99,22 @@ export default function MarketingPanel({
               error: null,
               completed_at: null,
             },
+            {
+              id: "sample-approved-delivery",
+              campaign_id: "sample-individual",
+              recipient_email: "casey@sampleelectric.com",
+              recipient_name: "Casey",
+              fields: {
+                company_name: "Sample Electric",
+                contact_name: "Casey",
+              },
+              subject: "A quick introduction for Sample Electric",
+              body: "Hi Casey, I wanted to introduce Premium Remodel and see whether our teams might collaborate on a future renovation project.",
+              approved_at: "2026-12-01T13:30:00Z",
+              state: "pending",
+              error: null,
+              completed_at: null,
+            },
           ],
         }
       : null,
@@ -326,14 +342,16 @@ export default function MarketingPanel({
           setNotice("Campaign finished. Review delivery results below.");
           break;
         }
+        if (result.outcome === "paused") {
+          setNotice(
+            "All approved emails have been sent. Review the remaining drafts when ready.",
+          );
+          break;
+        }
         if (result.outcome === "busy") {
           setNotice(
             "Another send is in progress. Refresh to review its result.",
           );
-          break;
-        }
-        if (result.outcome === "needs_review") {
-          setError("Review or skip every personalized draft before sending.");
           break;
         }
         if (result.outcome === "failed" || result.outcome === "unknown") {

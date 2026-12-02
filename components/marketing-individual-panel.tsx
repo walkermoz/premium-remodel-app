@@ -327,6 +327,9 @@ export function IndividualCampaignDetail({
   const approved = deliveries.filter(
     (delivery) => delivery.state === "pending" || delivery.state === "sent",
   ).length;
+  const sendableCount = deliveries.filter(
+    (delivery) => delivery.state === "pending",
+  ).length;
   const failures = deliveries.filter(
     (delivery) => delivery.state === "generation_failed",
   ).length;
@@ -335,7 +338,13 @@ export function IndividualCampaignDetail({
       delivery.state,
     ),
   );
-  const sendable = deliveries.some((delivery) => delivery.state === "pending");
+  const canReview = campaign.state !== "completed";
+  const selectedEditable =
+    canReview &&
+    selected !== undefined &&
+    ["needs_generation", "ready", "generation_failed", "pending"].includes(
+      selected.state,
+    );
 
   function open(delivery: MarketingDelivery) {
     setSelectedId(delivery.id);
@@ -445,7 +454,7 @@ export function IndividualCampaignDetail({
         </span>
       </div>
       <div className={styles.individualToolbar}>
-        {campaign.state === "draft" && (
+        {canReview && (
           <>
             <button
               className="button secondary"
@@ -472,22 +481,28 @@ export function IndividualCampaignDetail({
         <button
           className="button primary"
           onClick={onSend}
-          disabled={
-            sending || incomplete || !sendable || !sender || !postalAddress
-          }
+          disabled={sending || !sendableCount || !sender || !postalAddress}
         >
           <Send size={15} />{" "}
           {sending
             ? "Sending…"
-            : campaign.state === "draft"
-              ? "Send approved emails"
-              : "Continue sending"}
+            : `Send ${sendableCount} approved email${sendableCount === 1 ? "" : "s"}`}
         </button>
       </div>
       {incomplete && (
         <p className={styles.privacyNote}>
-          Review or skip every row before sending. Generated text is never sent
-          automatically.
+          Only approved drafts will send. You can continue reviewing the other
+          rows afterward; generated text is never sent automatically.
+        </p>
+      )}
+      {!sender && (
+        <p className={styles.privacyNote}>
+          Connect company Gmail in Settings before sending.
+        </p>
+      )}
+      {!postalAddress && (
+        <p className={styles.privacyNote}>
+          Add the sender mailing address above before sending.
         </p>
       )}
       <div className={styles.reviewLayout}>
@@ -543,7 +558,7 @@ export function IndividualCampaignDetail({
                   value={editSubject}
                   onChange={(event) => setEditSubject(event.target.value)}
                   maxLength={160}
-                  disabled={campaign.state !== "draft"}
+                  disabled={!selectedEditable}
                 />
               </label>
               <label>
@@ -553,14 +568,14 @@ export function IndividualCampaignDetail({
                   onChange={(event) => setEditBody(event.target.value)}
                   rows={11}
                   maxLength={4000}
-                  disabled={campaign.state !== "draft"}
+                  disabled={!selectedEditable}
                 />
               </label>
               <p className={styles.privacyNote}>
                 The business signature, mailing address, and unsubscribe link
                 are added when sent.
               </p>
-              {campaign.state === "draft" && selected.state !== "skipped" && (
+              {selectedEditable && (
                 <div className={styles.reviewActions}>
                   <button
                     className="button primary"
