@@ -32,6 +32,7 @@ import { ensureEmailedQuoteLink } from "./client-quote-link";
 import { createClientEmailToken } from "./client-portal";
 import { updateRecord } from "./repository";
 import { appearsOnCustomerQuote } from "./customer-quote-scope";
+import { scopeTotal } from "./project-finances";
 import type { Quote, ScopeItem } from "./types";
 import { requireOrganizationCapability } from "./organization-permissions";
 import {
@@ -129,7 +130,7 @@ async function quoteSnapshot(
   if (documentKind === "current_quote")
     ({ quote, items } = await paperworkQuoteSource(user, quote, items));
   const business = await getBusinessConfigForOrganization(user.organizationId);
-  const total = items.reduce((sum, item) => sum + item.estimate, 0);
+  const total = scopeTotal(items);
   const snapshot: Record<string, unknown> = {
     contact: {
       id: quote.contactId || null,

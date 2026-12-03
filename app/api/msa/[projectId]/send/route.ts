@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { scopeTotal } from "@/lib/project-finances";
 import { requirePremiumAgreement } from "@/lib/agreements";
 import {
   apiError,
@@ -68,7 +69,7 @@ export async function GET(
     };
     return Response.json(
       {
-        price: snapshot.items.reduce((sum, item) => sum + item.estimate, 0),
+        price: scopeTotal(snapshot.items),
         scope: acceptedScopeSnapshot(snapshot.items, snapshot.quote.category),
         quoteNumber: snapshot.quote.quoteNumber || "",
       },
@@ -197,10 +198,7 @@ export async function POST(
           accepted.items,
           accepted.quote.category,
         );
-        verifiedProject.contractPrice = accepted.items.reduce(
-          (sum, item) => sum + item.estimate,
-          0,
-        );
+        verifiedProject.contractPrice = scopeTotal(accepted.items);
       }
       try {
         agreement = prepareMsa(

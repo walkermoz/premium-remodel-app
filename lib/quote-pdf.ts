@@ -8,6 +8,7 @@ import {
 import type { Quote, QuotePhoto, ScopeItem } from "./types";
 import { appearsOnCustomerQuote } from "./customer-quote-scope";
 import { isActiveScopeItem } from "./scope-archive";
+import { scopeTotal } from "./project-finances";
 import { resolveQuotePriceDisplay } from "./quote-price-display";
 import {
   customerQuoteSectionName,
@@ -371,7 +372,7 @@ export async function buildQuotePdf(
       return a.index - b.index;
     })
     .map(({ item }) => item);
-  const total = items.reduce((sum, item) => sum + item.estimate, 0);
+  const total = scopeTotal(items);
   const customerItems = items.filter(appearsOnCustomerQuote);
   const sectionTotals = new Map<string, { name: string; total: number }>();
   for (const item of items) {

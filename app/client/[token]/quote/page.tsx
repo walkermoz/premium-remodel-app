@@ -45,7 +45,6 @@ import {
 import { getBusinessConfigForOrganization } from "@/lib/business-config";
 import type { BusinessConfig } from "@/lib/business-config-schema";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import type { Activity } from "@/lib/types";
 import MsaDocument from "@/components/msa-document";
 import { savedPaymentMethods } from "@/lib/client-wallet";
 import { changeOrderTerms, paymentTerms } from "@/lib/quote-pdf";
@@ -56,6 +55,8 @@ import {
 import { appearsOnCustomerQuote } from "@/lib/customer-quote-scope";
 import { resolveQuotePriceDisplay } from "@/lib/quote-price-display";
 import { clientContractInvoice } from "@/lib/client-invoice";
+import { receivedProjectPaymentCents } from "@/lib/client-invoice-payments";
+import { scopeTotal } from "@/lib/project-finances";
 import ClientNewRequestForm from "./client-new-request-form";
 import ClientProjectCalendar from "./client-project-calendar";
 import CustomerAcceptance from "./customer-acceptance";
@@ -99,37 +100,6 @@ function date(value: string | undefined, business: BusinessConfig) {
         year: "numeric",
         timeZone: business.regional.timezone,
       }).format(parsed);
-}
-
-async function receivedPaymentCents(organizationId: string, projectId: string) {
-  const parent = await supabaseAdmin()
-    .from("remodel_records")
-    .select("data")
-    .eq("organization_id", organizationId)
-    .eq("id", projectId)
-    .eq("kind", "project")
-    .maybeSingle();
-  if (parent.error) throw parent.error;
-  const ids = [
-    projectId,
-    ...(parent.data?.data.sourceQuoteId
-      ? [String(parent.data.data.sourceQuoteId)]
-      : []),
-  ];
-  const { data: payments, error } = await supabaseAdmin()
-    .from("remodel_records")
-    .select("data")
-    .eq("organization_id", organizationId)
-    .in("project_id", ids)
-    .eq("kind", "activity")
-    .limit(1000);
-  if (error) throw error;
-  return payments.reduce((sum, row) => {
-    const payment = row.data as Activity;
-    return payment.activityType === "Payment received"
-      ? sum + Math.round((payment.amount || 0) * 100)
-      : sum;
-  }, 0);
 }
 
 type PortalView =
@@ -415,7 +385,7 @@ async function ClientSectionView({
       business.quotePreferences.paymentProvider === "stripe" &&
       (await organizationStripeEnabled(organizationId));
     if (agreement.status === "signed") {
-      paidCents = await receivedPaymentCents(organizationId, quote.id);
+      paidCents = await receivedProjectPaymentCents(organizationId, quote.id);
       if (cardAvailable) {
         try {
           cardAvailable =
@@ -425,8 +395,16 @@ async function ClientSectionView({
         }
       }
     }
-    const depositCents = Math.round(msaPaymentRows(agreement)[0].amount * 100);
-    const dueCents = Math.max(0, depositCents - paidCents);
+    const currentInvoice = clientContractInvoice(
+      agreement,
+      paidCents,
+      projectPortal ? quoteView.total : undefined,
+    );
+    const depositCents =
+      currentInvoice?.depositCents ??
+      Math.round(msaPaymentRows(agreement)[0].amount * 100);
+    const dueCents =
+      currentInvoice?.depositDueCents ?? Math.max(0, depositCents - paidCents);
     return (
       <main className={styles.sectionPage}>
         <h1>Master Services Agreement</h1>
@@ -627,14 +605,17 @@ async function ClientSectionView({
 
     const invoice = clientContractInvoice(
       agreement,
-      await receivedPaymentCents(organizationId, quote.id),
+      await receivedProjectPaymentCents(organizationId, quote.id),
+      projectPortal ? quoteView.total : undefined,
     )!;
     const invoiceNumber = `INV-${quote.quoteNumber || quote.id.slice(0, 8).toUpperCase()}`;
     return (
       <main className={styles.sectionPage}>
         <h1>Your invoices</h1>
         <p className={styles.sectionIntro}>
-          This invoice was created automatically from your signed agreement.
+          {projectPortal
+            ? "Based on your current project scope and payments received."
+            : "This invoice was created automatically from your signed agreement."}
         </p>
         <section
           className={styles.invoice}
@@ -657,7 +638,7 @@ async function ClientSectionView({
           </header>
           <dl className={styles.invoiceAmounts}>
             <div>
-              <dt>Contract total</dt>
+              <dt>{projectPortal ? "Project total" : "Contract total"}</dt>
               <dd>{money(invoice.totalCents / 100, business)}</dd>
             </div>
             <div>
@@ -692,17 +673,20 @@ async function ClientSectionView({
     return (
       <main className={styles.sectionPage}>
         <h1>Your quotes</h1>
-        {(emailQuotes.length
-          ? emailQuotes
-          : [{ id: quote.id, quote, items: [], url: quoteUrl }]
+        {(projectPortal
+          ? [
+              { id: quote.id, quote, items: [], url: quoteUrl },
+              ...emailQuotes.filter((entry) => entry.quote.id !== quote.id),
+            ]
+          : emailQuotes.length
+            ? emailQuotes
+            : [{ id: quote.id, quote, items: [], url: quoteUrl }]
         ).map((entry) => {
           const projectScope = projectPortal && entry.quote.id === quote.id;
           const entryApproved =
             projectScope || Boolean(entry.quote.quoteAcceptedAt);
           const entryTotal =
-            entry.quote.id === quote.id
-              ? total
-              : entry.items.reduce((sum, item) => sum + item.estimate, 0);
+            entry.quote.id === quote.id ? total : scopeTotal(entry.items);
           return (
             <div key={entry.id}>
               <h2

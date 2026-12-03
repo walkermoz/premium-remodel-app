@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { scopeTotal } from "@/lib/project-finances";
 import { requirePremiumAgreement } from "@/lib/agreements";
 import {
   apiError,
@@ -47,9 +48,7 @@ export async function POST(
     if (!row) throw new HttpError(404, "Quote not found.");
     const quote = row.data as Quote;
     const preparingBeforeQuote =
-      quote.status === "Draft" &&
-      !quote.quoteSentAt &&
-      !quote.quoteAcceptedAt;
+      quote.status === "Draft" && !quote.quoteSentAt && !quote.quoteAcceptedAt;
     const preparingAfterAcceptance =
       quote.status === "Accepted" &&
       Boolean(quote.quoteAcceptance) &&
@@ -79,7 +78,7 @@ export async function POST(
     );
     if (items.length > 500)
       throw new HttpError(413, "This quote has too many scope items.");
-    const price = items.reduce((total, item) => total + item.estimate, 0);
+    const price = scopeTotal(items);
     const now = new Date(
       Math.max(Date.now(), Date.parse(row.updated_at) + 1),
     ).toISOString();

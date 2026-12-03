@@ -1,4 +1,5 @@
 import { acceptedScopeSnapshot } from "./msa-draft";
+import { scopeTotal } from "./project-finances";
 import type { Quote, ScopeItem } from "./types";
 
 function canonicalJson(value: unknown): unknown {
@@ -24,7 +25,7 @@ export function preparedMsaMatchesQuote(quote: Quote, items: ScopeItem[]) {
   if (!agreement || !["prepared", "sent"].includes(agreement.status))
     return false;
   const quoteItems = items.filter((item) => item.projectId === quote.id);
-  const total = quoteItems.reduce((sum, item) => sum + item.estimate, 0);
+  const total = scopeTotal(quoteItems);
   return (
     Math.round(agreement.price * 100) === Math.round(total * 100) &&
     jsonValuesMatch(

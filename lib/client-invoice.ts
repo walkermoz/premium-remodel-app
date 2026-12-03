@@ -13,13 +13,23 @@ export type ClientContractInvoice = {
 export function clientContractInvoice(
   agreement: MsaAgreement | undefined,
   receivedCents: number,
+  currentScopeTotal?: number,
 ): ClientContractInvoice | null {
   if (!agreement || agreement.status !== "signed") return null;
-  const totalCents = Math.max(0, Math.round(agreement.price * 100));
-  const paidCents = Math.max(0, Math.round(receivedCents));
-  const depositCents = Math.max(
+  const totalCents = Math.max(
     0,
-    Math.round((msaPaymentRows(agreement)[0]?.amount || 0) * 100),
+    Math.round((currentScopeTotal ?? agreement.price) * 100),
+  );
+  const paidCents = Math.max(0, Math.round(receivedCents));
+  const depositCents = Math.min(
+    totalCents,
+    Math.max(
+      0,
+      Math.round(
+        (msaPaymentRows({ ...agreement, price: totalCents / 100 })[0]?.amount ||
+          0) * 100,
+      ),
+    ),
   );
   const balanceCents = Math.max(0, totalCents - paidCents);
   return {
@@ -27,7 +37,10 @@ export function clientContractInvoice(
     paidCents,
     balanceCents,
     depositCents,
-    depositDueCents: Math.max(0, depositCents - paidCents),
+    depositDueCents: Math.min(
+      balanceCents,
+      Math.max(0, depositCents - paidCents),
+    ),
     status: balanceCents === 0 ? "paid" : "open",
   };
 }
