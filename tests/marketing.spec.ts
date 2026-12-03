@@ -90,6 +90,34 @@ test("Individual send previews CSV rows and a prepared draft", async ({
         .evaluate((image: HTMLImageElement) => image.naturalWidth),
     )
     .toBeGreaterThan(0);
+  const emailFrame = page.locator('iframe[title="Rendered email body"]');
+  await emailFrame.evaluate((iframe: HTMLIFrameElement) => {
+    iframe.style.height = "200px";
+  });
+  await expect
+    .poll(() =>
+      page
+        .frameLocator('iframe[title="Rendered email body"]')
+        .locator("a")
+        .first()
+        .evaluate(
+          (link: HTMLAnchorElement) => getComputedStyle(link).pointerEvents,
+        ),
+    )
+    .toBe("none");
+  await emailFrame.hover();
+  await page.mouse.wheel(0, 400);
+  await expect
+    .poll(() =>
+      page
+        .frameLocator('iframe[title="Rendered email body"]')
+        .locator("body")
+        .evaluate(
+          (body: HTMLBodyElement) =>
+            body.ownerDocument.defaultView?.scrollY || 0,
+        ),
+    )
+    .toBeGreaterThan(0);
   await page.getByRole("button", { name: "Close email preview" }).click();
   await page.getByRole("button", { name: "Send 1 approved email" }).click();
   await expect(page.getByText("Review 1 approved email")).toBeVisible();

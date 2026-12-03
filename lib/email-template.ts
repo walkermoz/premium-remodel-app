@@ -31,6 +31,14 @@ export function escapeEmailHtml(value: string) {
   });
 }
 
+/** Keep the email scrollable in a sandboxed preview without opening its links. */
+export function emailPreviewHtml(html: string) {
+  return html.replace(
+    "</head>",
+    "<style>a{pointer-events:none!important;cursor:default!important}</style></head>",
+  );
+}
+
 function paragraphs(message: string) {
   return message
     .trim()

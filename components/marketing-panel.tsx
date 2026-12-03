@@ -13,7 +13,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { renderBusinessEmail } from "@/lib/email-template";
+import { emailPreviewHtml, renderBusinessEmail } from "@/lib/email-template";
 import type { Contact } from "@/lib/types";
 import type { MarketingOverview } from "@/lib/marketing-types";
 import {
@@ -916,7 +916,7 @@ export default function MarketingPanel({
               <iframe
                 title="Formatted draft email"
                 sandbox=""
-                srcDoc={composerHtml}
+                srcDoc={emailPreviewHtml(composerHtml)}
                 className={styles.composerFrame}
               />
               <p className={styles.previewHint}>
@@ -1175,7 +1175,7 @@ export default function MarketingPanel({
                             <iframe
                               title="Rendered email body"
                               sandbox=""
-                              srcDoc={bulkPreview.html}
+                              srcDoc={emailPreviewHtml(bulkPreview.html)}
                               className={styles.emailPreviewFrame}
                             />
                           </>

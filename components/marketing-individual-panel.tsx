@@ -13,7 +13,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { renderBusinessEmail } from "@/lib/email-template";
+import { emailPreviewHtml, renderBusinessEmail } from "@/lib/email-template";
 import {
   parseMarketingCsv,
   suggestedEmailColumn,
@@ -884,7 +884,7 @@ export function IndividualCampaignDetail({
                     <iframe
                       title="Rendered email body"
                       sandbox=""
-                      srcDoc={preview.html}
+                      srcDoc={emailPreviewHtml(preview.html)}
                       className={styles.emailPreviewFrame}
                     />
                   </>
