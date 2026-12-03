@@ -38,7 +38,6 @@ export type MarketingOverview = {
   sender: string | null;
   senders: Array<{ email: string; kind: "company" | "marketing" }>;
   canConnectSender: boolean;
-  postalAddress: string;
   aiReady: boolean;
   campaigns: MarketingCampaign[];
   subscribers: {

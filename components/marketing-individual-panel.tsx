@@ -294,7 +294,6 @@ export function IndividualCampaignDetail({
   senders,
   canConnectSender,
   businessName,
-  postalAddress,
   demo,
   aiReady,
   sending,
@@ -309,7 +308,6 @@ export function IndividualCampaignDetail({
   senders: Array<{ email: string; kind: "company" | "marketing" }>;
   canConnectSender: boolean;
   businessName: string;
-  postalAddress: string;
   demo: boolean;
   aiReady: boolean;
   sending: boolean;
@@ -409,11 +407,6 @@ export function IndividualCampaignDetail({
                 website: "https://premiumremodel.com",
                 email: effectiveSender,
                 phone: "(919) 454-4012",
-              },
-              unsubscribe: {
-                url: `${window.location.origin}/marketing/unsubscribe/example`,
-                mailingAddress: postalAddress,
-                advertisement: true,
               },
             }).html;
             return {
@@ -615,7 +608,7 @@ export function IndividualCampaignDetail({
             if (pendingDeliveries[0])
               void showPreview("send", pendingDeliveries[0]);
           }}
-          disabled={sending || !sendableCount || !senderReady || !postalAddress}
+          disabled={sending || !sendableCount || !senderReady}
         >
           <Send size={15} />{" "}
           {sending
@@ -632,11 +625,6 @@ export function IndividualCampaignDetail({
       {!senderReady && (
         <p className={styles.privacyNote}>
           Select a connected Gmail sender before sending.
-        </p>
-      )}
-      {!postalAddress && (
-        <p className={styles.privacyNote}>
-          Add the sender mailing address above before sending.
         </p>
       )}
       <div className={styles.reviewLayout}>
@@ -706,8 +694,7 @@ export function IndividualCampaignDetail({
                 />
               </label>
               <p className={styles.privacyNote}>
-                The business signature, mailing address, and unsubscribe link
-                are added when sent.
+                The business signature is added when sent.
               </p>
               {(editSubject.trim() || selected.subject) &&
                 (editBody.trim() || selected.body) && (

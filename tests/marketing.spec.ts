@@ -78,6 +78,12 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   await expect(
     page.frameLocator('iframe[title="Rendered email body"]').locator("img"),
   ).toBeVisible();
+  await expect(
+    page.frameLocator('iframe[title="Rendered email body"]').locator("body"),
+  ).not.toContainText("Advertisement");
+  await expect(
+    page.frameLocator('iframe[title="Rendered email body"]').locator("body"),
+  ).not.toContainText("Unsubscribe from marketing emails");
   expect(
     (await page.locator('iframe[title="Rendered email body"]').boundingBox())
       ?.width,

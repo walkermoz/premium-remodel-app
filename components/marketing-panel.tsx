@@ -49,7 +49,6 @@ export default function MarketingPanel({
           sender: "hello@example.com",
           senders: [{ email: "hello@example.com", kind: "company" }],
           canConnectSender: false,
-          postalAddress: "123 Sample Street, Raleigh, NC 27601",
           aiReady: true,
           campaigns: [
             {
@@ -141,8 +140,6 @@ export default function MarketingPanel({
   const [search, setSearch] = useState("");
   const [consentContact, setConsentContact] = useState<Contact | null>(null);
   const [consentSource, setConsentSource] = useState("");
-  const [editingAddress, setEditingAddress] = useState(false);
-  const [postalDraft, setPostalDraft] = useState("");
   const [loading, setLoading] = useState(!demo);
   const [working, setWorking] = useState(false);
   const [sending, setSending] = useState(false);
@@ -229,10 +226,6 @@ export default function MarketingPanel({
           email: data?.sender || "",
           phone: businessPhone,
         },
-        unsubscribe: {
-          url: "https://example.com/marketing/unsubscribe/preview",
-          mailingAddress: data?.postalAddress || "Add sender mailing address",
-        },
       }).html,
     [
       subject,
@@ -242,7 +235,6 @@ export default function MarketingPanel({
       businessWebsite,
       data?.sender,
       businessPhone,
-      data?.postalAddress,
     ],
   );
 
@@ -273,11 +265,6 @@ export default function MarketingPanel({
                 website: "https://premiumremodel.com",
                 email: activeSender,
                 phone: "(919) 454-4012",
-              },
-              unsubscribe: {
-                url: `${window.location.origin}/marketing/unsubscribe/example`,
-                mailingAddress: data?.postalAddress || "",
-                advertisement: false,
               },
             }).html,
           }
@@ -332,27 +319,6 @@ export default function MarketingPanel({
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not save permission.",
-      );
-    } finally {
-      setWorking(false);
-    }
-  }
-
-  async function saveAddress() {
-    if (demo) {
-      setNotice("Sample mode does not save settings.");
-      return;
-    }
-    setWorking(true);
-    setError("");
-    try {
-      await action({ action: "address", postalAddress: postalDraft });
-      await refresh();
-      setEditingAddress(false);
-      setNotice("Sender mailing address saved.");
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Could not save address.",
       );
     } finally {
       setWorking(false);
@@ -538,19 +504,6 @@ export default function MarketingPanel({
             Connect Gmail in Settings <ArrowRight size={13} />
           </Link>
         )}
-        {data && (
-          <button
-            className={styles.addressLink}
-            onClick={() => {
-              setPostalDraft(data.postalAddress);
-              setEditingAddress(true);
-            }}
-          >
-            {data.postalAddress
-              ? "Edit sender mailing address"
-              : "Add sender mailing address"}
-          </button>
-        )}
       </div>
       {data?.canConnectSender &&
         data.senders.some((sender) => sender.kind === "marketing") && (
@@ -601,38 +554,6 @@ export default function MarketingPanel({
               ))}
           </div>
         )}
-      {editingAddress && (
-        <div className={styles.addressEditor}>
-          <div>
-            <strong>Sender mailing address</strong>
-            <p>
-              Included in every campaign email footer. Use your business’s valid
-              postal address.
-            </p>
-          </div>
-          <input
-            value={postalDraft}
-            onChange={(event) => setPostalDraft(event.target.value)}
-            maxLength={500}
-            placeholder="Street, city, state, ZIP"
-            aria-label="Sender mailing address"
-          />
-          <button
-            className="button primary"
-            onClick={() => void saveAddress()}
-            disabled={working || postalDraft.trim().length < 10}
-          >
-            Save address
-          </button>
-          <button
-            className="button secondary"
-            onClick={() => setEditingAddress(false)}
-          >
-            Cancel
-          </button>
-        </div>
-      )}
-
       {view === "audience" ? (
         <div className={styles.workspace}>
           <div className={styles.sectionTop}>
@@ -951,7 +872,6 @@ export default function MarketingPanel({
               senders={data?.senders || []}
               canConnectSender={Boolean(data?.canConnectSender)}
               businessName={businessName}
-              postalAddress={data?.postalAddress || ""}
               demo={demo}
               aiReady={Boolean(data?.aiReady)}
               sending={sending}
@@ -978,7 +898,6 @@ export default function MarketingPanel({
                     disabled={
                       sending ||
                       !activeSenderReady ||
-                      !data?.postalAddress ||
                       !activeDeliveries.some((item) => item.state === "pending")
                     }
                     onClick={() => {

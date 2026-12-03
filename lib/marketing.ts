@@ -51,25 +51,18 @@ async function contactForOrganization(user: WorkspaceUser, contactId: string) {
 
 export async function marketingOverview(user: WorkspaceUser) {
   const admin = supabaseAdmin();
-  const [campaigns, sender, senders, canConnectSender, settings] =
-    await Promise.all([
-      admin
-        .from("remodel_marketing_campaigns")
-        .select("id,subject,body,mode,state,sender_email,created_at")
-        .eq("organization_id", user.organizationId)
-        .order("created_at", { ascending: false })
-        .limit(25),
-      googleMailAddressForOrganization(user.organizationId),
-      marketingMailSendersForOrganization(user.organizationId),
-      hasOrganizationCapability(user, "connections.manage"),
-      admin
-        .from("remodel_marketing_settings")
-        .select("postal_address")
-        .eq("organization_id", user.organizationId)
-        .maybeSingle(),
-    ]);
+  const [campaigns, sender, senders, canConnectSender] = await Promise.all([
+    admin
+      .from("remodel_marketing_campaigns")
+      .select("id,subject,body,mode,state,sender_email,created_at")
+      .eq("organization_id", user.organizationId)
+      .order("created_at", { ascending: false })
+      .limit(25),
+    googleMailAddressForOrganization(user.organizationId),
+    marketingMailSendersForOrganization(user.organizationId),
+    hasOrganizationCapability(user, "connections.manage"),
+  ]);
   if (campaigns.error) throw campaigns.error;
-  if (settings.error) throw settings.error;
   const subscribers = [] as Array<{
     email: string;
     status: string;
@@ -107,7 +100,6 @@ export async function marketingOverview(user: WorkspaceUser) {
     sender,
     senders,
     canConnectSender,
-    postalAddress: settings.data?.postal_address || "",
     aiReady: Boolean(process.env.OPENROUTER_API_KEY),
     campaigns: campaigns.data,
     subscribers,
@@ -157,26 +149,6 @@ async function selectedMarketingSender(
         ? gmailAccessTokenForOrganization(organizationId)
         : gmailAccessTokenForMarketingSender(organizationId, email),
   };
-}
-
-export async function setMarketingPostalAddress(
-  user: WorkspaceUser,
-  postalAddress: string,
-) {
-  const address = postalAddress.trim();
-  if (address.length < 10 || address.length > 500)
-    throw new HttpError(
-      400,
-      "Enter the business's valid postal mailing address.",
-    );
-  const { error } = await supabaseAdmin()
-    .from("remodel_marketing_settings")
-    .upsert({
-      organization_id: user.organizationId,
-      postal_address: address,
-      updated_at: new Date().toISOString(),
-    });
-  if (error) throw error;
 }
 
 export async function subscribeContact(
@@ -334,7 +306,7 @@ function mimeBody(value: string) {
   );
 }
 
-type MarketingMessageInput = {
+type MarketingMessageContent = {
   sender: string;
   recipient: string;
   businessName: string;
@@ -342,14 +314,18 @@ type MarketingMessageInput = {
   body: string;
   website: string;
   phone: string;
-  mailingAddress: string;
-  unsubscribeUrl: string;
-  advertisement?: boolean;
   logo?: Uint8Array | null;
   logoUrl?: string;
 };
 
-function renderMarketingMessage(input: MarketingMessageInput, preview = false) {
+type MarketingMessageInput = MarketingMessageContent & {
+  unsubscribeUrl: string;
+};
+
+function renderMarketingMessage(
+  input: MarketingMessageContent,
+  preview = false,
+) {
   const logoSrc = input.logo
     ? preview
       ? `data:image/png;base64,${Buffer.from(input.logo).toString("base64")}`
@@ -367,11 +343,6 @@ function renderMarketingMessage(input: MarketingMessageInput, preview = false) {
       website: input.website,
       email: input.sender,
       phone: input.phone,
-    },
-    unsubscribe: {
-      url: input.unsubscribeUrl,
-      mailingAddress: input.mailingAddress,
-      advertisement: input.advertisement,
     },
   });
 }
@@ -436,11 +407,10 @@ export async function previewMarketingEmail(
   user: WorkspaceUser,
   campaignId: string,
   deliveryId: string,
-  request: Request,
   overrides?: { subject: string; body: string },
 ) {
   const admin = supabaseAdmin();
-  const [campaign, delivery, settings] = await Promise.all([
+  const [campaign, delivery] = await Promise.all([
     admin
       .from("remodel_marketing_campaigns")
       .select("id,subject,body,mode,sender_email")
@@ -454,20 +424,14 @@ export async function previewMarketingEmail(
       .eq("campaign_id", campaignId)
       .eq("id", deliveryId)
       .maybeSingle(),
-    admin
-      .from("remodel_marketing_settings")
-      .select("postal_address")
-      .eq("organization_id", user.organizationId)
-      .maybeSingle(),
   ]);
   if (campaign.error) throw campaign.error;
   if (delivery.error) throw delivery.error;
-  if (settings.error) throw settings.error;
   if (!campaign.data || !delivery.data)
     throw new HttpError(404, "Marketing email not found.");
   const subscriber = await admin
     .from("remodel_marketing_subscribers")
-    .select("status,unsubscribe_token")
+    .select("status")
     .eq("organization_id", user.organizationId)
     .eq("email", delivery.data.recipient_email)
     .maybeSingle();
@@ -503,10 +467,6 @@ export async function previewMarketingEmail(
           : body,
       website: config.profile.website,
       phone: config.profile.phone,
-      mailingAddress:
-        settings.data?.postal_address?.trim() || "Add sender mailing address",
-      unsubscribeUrl: `${appOrigin(request)}/marketing/unsubscribe/${subscriber.data.unsubscribe_token}`,
-      advertisement: subscriber.data.status === "prospect",
       logo,
       logoUrl: config.profile.logoUrl,
     },
@@ -541,18 +501,6 @@ export async function sendNextCampaignEmail(
     getBusinessLogoBytes(user.organizationId),
     selectedMarketingSender(user.organizationId, campaign.data.sender_email),
   ]);
-  const settings = await admin
-    .from("remodel_marketing_settings")
-    .select("postal_address")
-    .eq("organization_id", user.organizationId)
-    .maybeSingle();
-  if (settings.error) throw settings.error;
-  const address = settings.data?.postal_address?.trim() || "";
-  if (!address)
-    throw new HttpError(
-      409,
-      "Add a business mailing address in Marketing before sending email.",
-    );
   const pending = await admin
     .from("remodel_marketing_deliveries")
     .select("id,recipient_email,subject,body,approved_at")
@@ -656,9 +604,7 @@ export async function sendNextCampaignEmail(
         : campaign.data.body,
     website: config.profile.website,
     phone: config.profile.phone,
-    mailingAddress: address,
     unsubscribeUrl,
-    advertisement: subscriber.data.status === "prospect",
     logo,
     logoUrl: config.profile.logoUrl,
   });

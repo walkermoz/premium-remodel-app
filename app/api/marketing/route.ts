@@ -15,7 +15,6 @@ import {
   previewMarketingEmail,
   sendNextCampaignEmail,
   setMarketingCampaignSender,
-  setMarketingPostalAddress,
   subscribeContact,
   suppressContact,
 } from "@/lib/marketing";
@@ -32,10 +31,6 @@ const actionSchema = z.discriminatedUnion("action", [
     consentSource: z.string().trim().min(3).max(300),
   }),
   z.object({ action: z.literal("unsubscribe"), email: z.email() }),
-  z.object({
-    action: z.literal("address"),
-    postalAddress: z.string().trim().min(10).max(500),
-  }),
   z.object({
     action: z.literal("setSender"),
     campaignId: z.uuid(),
@@ -106,10 +101,6 @@ export async function POST(request: Request) {
       await suppressContact(user, input.email);
       return Response.json({ ok: true });
     }
-    if (input.action === "address") {
-      await setMarketingPostalAddress(user, input.postalAddress);
-      return Response.json({ ok: true });
-    }
     if (input.action === "setSender") {
       await setMarketingCampaignSender(user, input.campaignId, input.email);
       return Response.json({ ok: true });
@@ -125,7 +116,6 @@ export async function POST(request: Request) {
           user,
           input.campaignId,
           input.deliveryId,
-          request,
           input.subject !== undefined && input.body !== undefined
             ? { subject: input.subject, body: input.body }
             : undefined,

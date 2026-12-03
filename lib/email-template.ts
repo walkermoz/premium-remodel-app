@@ -11,11 +11,6 @@ type EmailContent = {
     note?: string;
     secondary?: { label: string; url: string };
   };
-  unsubscribe?: {
-    url: string;
-    mailingAddress: string;
-    advertisement?: boolean;
-  };
 };
 
 export function escapeEmailHtml(value: string) {
@@ -74,13 +69,7 @@ export function renderBusinessEmail(content: EmailContent) {
       ? `<td class="footer-link" align="right" style="padding-top:16px;font-size:12px;line-height:1.6;white-space:nowrap;"><a href="${escapeEmailHtml(business.website)}" style="${linkStyle}">${escapeEmailHtml(new URL(business.website).host)}</a></td>`
       : "",
   ].join("");
-  const unsubscribe = content.unsubscribe;
-  if (unsubscribe && !/^https?:\/\//i.test(unsubscribe.url))
-    throw new Error("Unsubscribe URL must use HTTP or HTTPS.");
-  const marketingFooter = unsubscribe
-    ? `<p style="margin:22px 0 0;color:#62727d;font-size:12px;line-height:1.6;">${unsubscribe.advertisement ? "Advertisement · " : ""}${escapeEmailHtml(unsubscribe.mailingAddress)}<br><a href="${escapeEmailHtml(unsubscribe.url)}" style="${linkStyle}">Unsubscribe from marketing emails</a></p>`
-    : "";
-  const footer = `<tr><td style="background:#ffffff;padding:0 44px 34px;"><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;width:100%;border-top:1px solid #d5e0e6;"><tr>${footerLinks}</tr></table>${marketingFooter}</td></tr>`;
+  const footer = `<tr><td style="background:#ffffff;padding:0 44px 34px;"><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;width:100%;border-top:1px solid #d5e0e6;"><tr>${footerLinks}</tr></table></td></tr>`;
   if (content.action && !/^https?:\/\//i.test(content.action.url))
     throw new Error("Email action must use an HTTP URL.");
   if (
@@ -98,7 +87,7 @@ export function renderBusinessEmail(content: EmailContent) {
   const actionText = content.action
     ? `\n\n${content.action.label}: ${content.action.url}${content.action.note ? `\n${content.action.note}` : ""}${content.action.secondary ? `\n${content.action.secondary.label}: ${content.action.secondary.url}` : ""}`
     : "";
-  const text = `${content.title}\n\n${content.message.trim()}${actionText}\n\n${[business.phone, business.email, business.website].filter(Boolean).join("\n")}${unsubscribe ? `\n\n${unsubscribe.advertisement ? "Advertisement\n" : ""}${unsubscribe.mailingAddress}\nUnsubscribe from marketing emails: ${unsubscribe.url}` : ""}`;
+  const text = `${content.title}\n\n${content.message.trim()}${actionText}\n\n${[business.phone, business.email, business.website].filter(Boolean).join("\n")}`;
   return { html, text };
 }
 
