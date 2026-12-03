@@ -2,7 +2,8 @@ import type { Contact, Lead } from "./types";
 import { leadDisposition } from "./leads";
 
 export function isCustomerLead(lead: Lead) {
-  return leadDisposition(lead) !== "Junk";
+  const disposition = leadDisposition(lead);
+  return disposition !== "Junk" && disposition !== "Spam";
 }
 
 export function customerContacts(contacts: Contact[], leads: Lead[]) {

@@ -42,6 +42,7 @@ import {
   Megaphone,
   ChartNoAxesCombined,
   Newspaper,
+  ShieldAlert,
 } from "lucide-react";
 import { demoWorkspace } from "@/lib/demo";
 import { quoteProjectHandoffDemoWorkspace } from "@/lib/demo-quote-handoff";
@@ -1265,6 +1266,14 @@ export default function WorkspaceApp({
     (quote) => quote.id === projectId,
   );
   const openTasks = workspace.tasks.filter((t) => t.status !== "Done");
+  const spamWindowStart = new Date();
+  spamWindowStart.setDate(spamWindowStart.getDate() - 7);
+  const quarantinedThisWeek = workspace.leads.filter(
+    (lead) =>
+      leadDisposition(lead) === "Spam" &&
+      (lead.spamQuarantine?.quarantinedAt || "") >=
+        spamWindowStart.toISOString(),
+  ).length;
   const lateTasks = openTasks.filter((t) => overdue(t.dueDate, t.status));
   const activeProjects = workspace.projects.filter(
     (p) => p.status === "In progress",
@@ -1806,6 +1815,24 @@ export default function WorkspaceApp({
                   demo={demo}
                   initialLeadId={recordId}
                   onSaveLead={(data, lead) => save("lead", data, lead)}
+                  onNotSpam={
+                    demo
+                      ? undefined
+                      : async (lead) => {
+                          const response = await fetch(
+                            `/api/leads/${encodeURIComponent(lead.id)}/not-spam`,
+                            { method: "POST" },
+                          );
+                          const body = await response
+                            .json()
+                            .catch(() => ({}));
+                          if (!response.ok)
+                            throw new Error(
+                              body.error || "Could not restore this lead.",
+                            );
+                          await refresh();
+                        }
+                  }
                   onCreateLead={createLead}
                   onQuote={(lead, contact, quote) => {
                     if (quote) {
@@ -1916,6 +1943,27 @@ export default function WorkspaceApp({
                       }
                     />
                   )}
+                  {page === "Overview" &&
+                    canOpenPage("Leads") &&
+                    quarantinedThisWeek > 0 && (
+                      <div className="overview-spam-note" role="status">
+                        <ShieldAlert size={16} aria-hidden="true" />
+                        <span>
+                          {quarantinedThisWeek} website{" "}
+                          {quarantinedThisWeek === 1
+                            ? "submission was"
+                            : "submissions were"}{" "}
+                          held as spam in the last 7 days. Nobody was notified.
+                        </span>
+                        <button
+                          type="button"
+                          className="button secondary small-button"
+                          onClick={() => navigate("Leads")}
+                        >
+                          Review
+                        </button>
+                      </div>
+                    )}
                   <div className="page-heading">
                     <div>
                       <span className="eyebrow">
