@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { emailPreviewHtml, renderBusinessEmail } from "@/lib/email-template";
+import { addMarketingSenderName } from "@/lib/marketing-signoff";
 import {
   parseMarketingCsv,
   suggestedEmailColumn,
@@ -47,6 +48,7 @@ export function IndividualComposer({
   onCreate: (input: {
     name: string;
     brief: string;
+    senderName: string;
     rows: Array<{ email: string; fields: Record<string, string> }>;
   }) => Promise<void>;
 }) {
@@ -54,6 +56,7 @@ export function IndividualComposer({
   const [brief, setBrief] = useState(
     "Introduce our company to these local businesses. Make each note specific to the information in its row, briefly explain how our services could help, and invite a reply if they have an upcoming project.",
   );
+  const [senderName, setSenderName] = useState("");
   const [csv, setCsv] = useState<MarketingCsv | null>(null);
   const [fileName, setFileName] = useState("");
   const [emailColumn, setEmailColumn] = useState("");
@@ -111,6 +114,7 @@ export function IndividualComposer({
       await onCreate({
         name,
         brief,
+        senderName,
         rows: rows.map((row) => ({ email: row.email, fields: row.fields })),
       });
     } catch (cause) {
@@ -169,6 +173,18 @@ export function IndividualComposer({
             <small>
               OpenRouter uses this brief and each row’s values. It will not send
               emails during generation.
+            </small>
+          </label>
+          <label>
+            Sign off as
+            <input
+              value={senderName}
+              onChange={(event) => setSenderName(event.target.value)}
+              placeholder="Your name"
+              maxLength={120}
+            />
+            <small>
+              We add this name after each personalized email’s closing line.
             </small>
           </label>
           <div className={styles.uploadBox}>
@@ -322,7 +338,9 @@ export function IndividualCampaignDetail({
   const [regeneratingId, setRegeneratingId] = useState("");
   const [editingPrompt, setEditingPrompt] = useState(false);
   const [promptDraft, setPromptDraft] = useState("");
+  const [senderNameDraft, setSenderNameDraft] = useState("");
   const [demoPrompt, setDemoPrompt] = useState<string | null>(null);
+  const [demoSenderName, setDemoSenderName] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState("");
   const selectedIdRef = useRef("");
   const [editSubject, setEditSubject] = useState("");
@@ -345,6 +363,10 @@ export function IndividualCampaignDetail({
   const generationRef = useRef(false);
   const selected = deliveries.find((delivery) => delivery.id === selectedId);
   const displayedPrompt = demo && demoPrompt !== null ? demoPrompt : campaign.body;
+  const displayedSenderName =
+    demo && demoSenderName !== null
+      ? demoSenderName
+      : campaign.sender_name || "";
   const queued = deliveries.filter(
     (delivery) => delivery.state === "needs_generation",
   ).length;
@@ -405,7 +427,14 @@ export function IndividualCampaignDetail({
             const html = renderBusinessEmail({
               preheader: subject,
               title: subject,
-              message,
+              message: addMarketingSenderName(
+                message,
+                ["sending", "sent", "failed", "unknown"].includes(
+                  delivery.state,
+                )
+                  ? delivery.sender_name
+                  : displayedSenderName,
+              ),
               showTitle: false,
               logoSrc: new URL(
                 "/images/logo.png",
@@ -514,9 +543,11 @@ export function IndividualCampaignDetail({
 
   async function savePrompt() {
     const brief = promptDraft.trim();
+    const senderName = senderNameDraft.trim();
     if (brief.length < 20 || brief.length > 2_000) return;
     if (demo) {
       setDemoPrompt(brief);
+      setDemoSenderName(senderName);
       setEditingPrompt(false);
       setNotice("Sample prompt updated for this preview only.");
       return;
@@ -528,11 +559,12 @@ export function IndividualCampaignDetail({
         action: "updateIndividualBrief",
         campaignId: campaign.id,
         brief,
+        senderName,
       });
       await refresh();
       setEditingPrompt(false);
       setNotice(
-        "Prompt saved. New drafts and regenerations use it; existing drafts stay as they are.",
+        "Prompt and sender name saved. The name appears on unsent emails; existing draft text stays as it is.",
       );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not save prompt.");
@@ -587,6 +619,11 @@ export function IndividualCampaignDetail({
           </span>
           <h2>{campaign.subject}</h2>
           {!editingPrompt && <p className={styles.campaignBrief}>{displayedPrompt}</p>}
+          {!editingPrompt && (
+            <p className={styles.campaignSenderName}>
+              Sign off as: {displayedSenderName || "Not set"}
+            </p>
+          )}
         </div>
         <div className={styles.sectionTopActions}>
           {campaign.state !== "completed" && !editingPrompt && (
@@ -594,6 +631,7 @@ export function IndividualCampaignDetail({
               className="button secondary small-button"
               onClick={() => {
                 setPromptDraft(displayedPrompt);
+                setSenderNameDraft(displayedSenderName);
                 setEditingPrompt(true);
                 setError("");
               }}
@@ -617,9 +655,17 @@ export function IndividualCampaignDetail({
             maxLength={2_000}
             rows={7}
           />
+          <label htmlFor="individual-campaign-sender-name">Sign off as</label>
+          <input
+            id="individual-campaign-sender-name"
+            value={senderNameDraft}
+            onChange={(event) => setSenderNameDraft(event.target.value)}
+            maxLength={120}
+            placeholder="Your name"
+          />
           <p>
-            New drafts and regenerations use this prompt. Drafts you have already
-            reviewed or sent stay as they are.
+            New drafts and regenerations use this prompt. The name is added to
+            unsent emails after the closing line, including approved drafts.
           </p>
           <div className={styles.campaignPromptActions}>
             <button
@@ -630,7 +676,8 @@ export function IndividualCampaignDetail({
                 generating ||
                 sending ||
                 promptDraft.trim().length < 20 ||
-                promptDraft.trim() === displayedPrompt
+                (promptDraft.trim() === displayedPrompt &&
+                  senderNameDraft.trim() === displayedSenderName)
               }
             >
               {working ? "Saving…" : "Save prompt"}
@@ -828,7 +875,9 @@ export function IndividualCampaignDetail({
                 />
               </label>
               <p className={styles.privacyNote}>
-                The email includes your company contact details below the message.
+                {displayedSenderName
+                  ? `The email preview and send will add ${displayedSenderName} after the closing line.`
+                  : "Set a name in Edit prompt to sign these emails."}
               </p>
               {(editSubject.trim() || selected.subject) &&
                 (editBody.trim() || selected.body) && (

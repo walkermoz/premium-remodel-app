@@ -5,6 +5,7 @@ import {
   createIndividualCampaign,
   generateNextIndividual,
   individualInputSchema,
+  marketingSenderNameSchema,
   regenerateIndividualDelivery,
   retryIndividualGeneration,
   reviewIndividualDelivery,
@@ -58,6 +59,7 @@ const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("updateIndividualBrief"),
     campaignId: z.uuid(),
     brief: individualInputSchema.shape.brief,
+    senderName: marketingSenderNameSchema.optional(),
   }),
   z.object({ action: z.literal("generateNext"), campaignId: z.uuid() }),
   z.object({
@@ -147,7 +149,12 @@ export async function POST(request: Request) {
     }
     if (input.action === "updateIndividualBrief") {
       return Response.json(
-        await updateIndividualCampaignBrief(user, input.campaignId, input.brief),
+        await updateIndividualCampaignBrief(
+          user,
+          input.campaignId,
+          input.brief,
+          input.senderName,
+        ),
       );
     }
     if (input.action === "generateNext") {

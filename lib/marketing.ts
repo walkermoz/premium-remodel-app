@@ -5,6 +5,7 @@ import { z } from "zod";
 import { appOrigin, HttpError, type WorkspaceUser } from "./auth";
 import { getBusinessConfig } from "./business-config";
 import { getBusinessLogoBytes } from "./business-logo";
+import { addMarketingSenderName } from "./marketing-signoff";
 import { renderBusinessEmail } from "./email-template";
 import {
   gmailAccessTokenForOrganization,
@@ -54,7 +55,7 @@ export async function marketingOverview(user: WorkspaceUser) {
   const [campaigns, sender, senders, canConnectSender] = await Promise.all([
     admin
       .from("remodel_marketing_campaigns")
-      .select("id,subject,body,mode,state,sender_email,created_at")
+      .select("id,subject,body,mode,state,sender_email,sender_name,created_at")
       .eq("organization_id", user.organizationId)
       .order("created_at", { ascending: false })
       .limit(25),
@@ -86,7 +87,7 @@ export async function marketingOverview(user: WorkspaceUser) {
     const page = await admin
       .from("remodel_marketing_deliveries")
       .select(
-        "id,campaign_id,recipient_email,recipient_name,fields,subject,body,sender_email,approved_at,state,error,completed_at",
+        "id,campaign_id,recipient_email,recipient_name,fields,subject,body,sender_email,sender_name,approved_at,state,error,completed_at",
       )
       .eq("organization_id", user.organizationId)
       .in("campaign_id", ids)
@@ -414,13 +415,13 @@ export async function previewMarketingEmail(
   const [campaign, delivery] = await Promise.all([
     admin
       .from("remodel_marketing_campaigns")
-      .select("id,subject,body,mode,sender_email")
+      .select("id,subject,body,mode,sender_email,sender_name")
       .eq("organization_id", user.organizationId)
       .eq("id", campaignId)
       .maybeSingle(),
     admin
       .from("remodel_marketing_deliveries")
-      .select("id,campaign_id,recipient_email,subject,body,sender_email,state")
+      .select("id,campaign_id,recipient_email,subject,body,sender_email,sender_name,state")
       .eq("organization_id", user.organizationId)
       .eq("campaign_id", campaignId)
       .eq("id", deliveryId)
@@ -465,13 +466,24 @@ export async function previewMarketingEmail(
       : campaign.data.body);
   if (!subject || !body)
     throw new HttpError(409, "Generate a subject and message to preview.");
+  const signedBody =
+    campaign.data.mode === "individual"
+      ? addMarketingSenderName(
+          body,
+          ["sending", "sent", "failed", "unknown"].includes(
+            delivery.data.state,
+          )
+            ? delivery.data.sender_name
+            : campaign.data.sender_name,
+        )
+      : body;
   const html = renderMarketingMessage(
     {
       sender: senderEmail,
       recipient: delivery.data.recipient_email,
       businessName: config.profile.name,
       subject,
-      body,
+      body: signedBody,
       website: config.profile.website,
       phone: config.profile.phone,
       logo,
@@ -496,7 +508,7 @@ export async function sendNextCampaignEmail(
   const admin = supabaseAdmin();
   const campaign = await admin
     .from("remodel_marketing_campaigns")
-    .select("id,subject,body,mode,state,sender_email")
+    .select("id,subject,body,mode,state,sender_email,sender_name")
     .eq("organization_id", user.organizationId)
     .eq("id", campaignId)
     .maybeSingle();
@@ -563,6 +575,7 @@ export async function sendNextCampaignEmail(
     .update({
       state: "sending",
       sender_email: sender.email,
+      sender_name: campaign.data.mode === "individual" ? campaign.data.sender_name : null,
       attempted_at: new Date().toISOString(),
     })
     .eq("organization_id", user.organizationId)
@@ -611,7 +624,7 @@ export async function sendNextCampaignEmail(
         : campaign.data.subject,
     body:
       campaign.data.mode === "individual"
-        ? delivery.data.body!
+        ? addMarketingSenderName(delivery.data.body!, campaign.data.sender_name)
         : campaign.data.body,
     website: config.profile.website,
     phone: config.profile.phone,

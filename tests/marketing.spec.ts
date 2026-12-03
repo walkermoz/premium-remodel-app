@@ -70,6 +70,7 @@ test("Individual send previews CSV rows and a prepared draft", async ({
     .fill(
       "Introduce our remodeling company to this local business and invite a reply about future projects.",
     );
+  await page.getByRole("textbox", { name: "Sign off as" }).fill("Alex Morgan");
   await page.getByRole("button", { name: "Save prompt" }).click();
   await expect(
     page.getByText(
@@ -94,6 +95,12 @@ test("Individual send previews CSV rows and a prepared draft", async ({
     page.getByRole("button", { name: "Regenerate draft" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Preview formatted email" }).click();
+  await expect(
+    page
+      .frameLocator('iframe[title="Rendered email body"]')
+      .locator("p")
+      .filter({ hasText: "Best regards," }),
+  ).toContainText("Alex Morgan");
   await expect(
     page.getByRole("dialog", { name: "Formatted email preview" }),
   ).toBeVisible();

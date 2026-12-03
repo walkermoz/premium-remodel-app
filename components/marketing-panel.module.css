@@ -126,6 +126,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.sectionTop .campaignSenderName {
+  margin-top: 7px;
+}
 .campaignPromptEditor {
   display: grid;
   gap: 9px;
@@ -136,7 +139,8 @@
   font-size: 11px;
   font-weight: 650;
 }
-.campaignPromptEditor textarea {
+.campaignPromptEditor textarea,
+.campaignPromptEditor input {
   width: 100%;
   padding: 11px 12px;
   border: 1px solid var(--theme-border, var(--line));
@@ -145,6 +149,8 @@
   color: var(--theme-text, var(--ink));
   font-size: 12px;
   line-height: 1.55;
+}
+.campaignPromptEditor textarea {
   resize: vertical;
 }
 .campaignPromptEditor p {

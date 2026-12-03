@@ -4,6 +4,7 @@ export type MarketingCampaign = {
   id: string;
   subject: string;
   body: string;
+  sender_name: string | null;
   mode: MarketingMode;
   state: "draft" | "sending" | "completed";
   sender_email: string | null;
@@ -19,6 +20,7 @@ export type MarketingDelivery = {
   subject: string | null;
   body: string | null;
   sender_email: string | null;
+  sender_name: string | null;
   approved_at: string | null;
   state:
     | "needs_generation"

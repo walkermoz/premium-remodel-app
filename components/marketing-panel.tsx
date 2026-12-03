@@ -55,6 +55,7 @@ export default function MarketingPanel({
               id: "sample-campaign",
               subject: "A quick update from our team",
               body: "Hi Taylor,\n\nWe have a few project openings coming up and wanted to share what we have been working on. If you have a project in mind, just reply and tell us about it.\n\nThanks,\nThe team",
+              sender_name: null,
               mode: "bulk",
               state: "draft",
               sender_email: null,
@@ -64,6 +65,7 @@ export default function MarketingPanel({
               id: "sample-individual",
               subject: "Local business introductions",
               body: "Introduce our company and invite each business to reply if they have an upcoming project.",
+              sender_name: null,
               mode: "individual",
               state: "draft",
               sender_email: null,
@@ -88,6 +90,7 @@ export default function MarketingPanel({
               subject: null,
               body: null,
               sender_email: null,
+              sender_name: null,
               approved_at: null,
               state: "pending",
               error: null,
@@ -107,6 +110,7 @@ export default function MarketingPanel({
               subject: "A quick introduction for Sample Plumbing",
               body: "Hi Jordan,\n\nI wanted to introduce Premium Remodel. We work with local businesses on renovation projects and thought there might be opportunities to collaborate with Sample Plumbing in Cary. If that sounds useful, I would be glad to learn more about your team and see where we could help.\n\nWould you be open to a quick conversation?",
               sender_email: null,
+              sender_name: null,
               approved_at: null,
               state: "ready",
               error: null,
@@ -124,6 +128,7 @@ export default function MarketingPanel({
               subject: "A quick introduction for Sample Electric",
               body: "Hi Casey, I wanted to introduce Premium Remodel and see whether our teams might collaborate on a future renovation project.",
               sender_email: null,
+              sender_name: null,
               approved_at: "2026-12-01T13:30:00Z",
               state: "pending",
               error: null,
@@ -385,6 +390,7 @@ export default function MarketingPanel({
   async function createIndividual(input: {
     name: string;
     brief: string;
+    senderName: string;
     rows: Array<{ email: string; fields: Record<string, string> }>;
   }) {
     if (demo) {
