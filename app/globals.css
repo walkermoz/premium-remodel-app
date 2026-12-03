@@ -5940,30 +5940,6 @@ small {
   font-size: 10px;
   font-weight: 600;
 }
-.scope-archive-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 28px;
-  padding: 4px 7px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 10px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.scope-archive-button:hover,
-.scope-archive-button:focus-visible {
-  color: var(--blue);
-  border-color: var(--blue);
-}
-.scope-archive-button:disabled {
-  opacity: 0.5;
-  cursor: wait;
-}
 .scope-work-actions {
   display: flex;
   flex-direction: column;

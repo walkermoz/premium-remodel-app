@@ -39,3 +39,35 @@ test("payments reduce the invoice and deposit balances", () => {
 test("an unsigned agreement does not create an invoice", () => {
   expect(clientContractInvoice({ ...agreement, status: "sent" }, 0)).toBeNull();
 });
+
+test("a live project invoice subtracts archived scope and restores it without changing the signed agreement", () => {
+  const original = structuredClone(agreement);
+  const received = 50001;
+  expect(clientContractInvoice(agreement, received, 6000.03)).toMatchObject({
+    totalCents: 600003,
+    balanceCents: 550002,
+    depositCents: 300002,
+    depositDueCents: 250001,
+  });
+  expect(clientContractInvoice(agreement, received, 1000.02)).toMatchObject({
+    totalCents: 100002,
+    balanceCents: 50001,
+    depositCents: 50001,
+    depositDueCents: 0,
+  });
+  expect(clientContractInvoice(agreement, received, 0)).toMatchObject({
+    totalCents: 0,
+    balanceCents: 0,
+    depositCents: 0,
+    depositDueCents: 0,
+    status: "paid",
+  });
+  expect(clientContractInvoice(agreement, received, 6000.03)).toMatchObject({
+    totalCents: 600003,
+    balanceCents: 550002,
+    depositCents: 300002,
+    depositDueCents: 250001,
+  });
+  expect(agreement).toEqual(original);
+  expect(clientContractInvoice(agreement, received)?.totalCents).toBe(1975000);
+});

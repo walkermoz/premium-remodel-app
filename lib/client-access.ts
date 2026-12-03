@@ -112,6 +112,7 @@ export async function clientQuotesForEmail(
   if (!matches.length) return [] satisfies ClientEmailQuote[];
 
   const validRecords = new Map<string, Quote>();
+  const liveProjectIds = new Set<string>();
   for (let start = 0; start < matches.length; start += 200) {
     const ids = matches.slice(start, start + 200).map((link) => link.projectId);
     const { data, error } = await admin
@@ -127,9 +128,31 @@ export async function clientQuotesForEmail(
         ((record.kind === "quote" &&
           (current.status === "Sent" || current.status === "Accepted")) ||
           (record.kind === "project" && Boolean(current.quoteAcceptedAt)))
-      )
+      ) {
         validRecords.set(record.id, current);
+        if (record.kind === "project") liveProjectIds.add(record.id);
+      }
     }
+  }
+  // Legacy quote links can belong to a project; list its live scope, too.
+  const liveProjectScope = new Map<string, ScopeItem[]>();
+  for (const id of liveProjectIds) {
+    const { data, error } = await admin
+      .from("remodel_records")
+      .select("data")
+      .eq("organization_id", organizationId)
+      .eq("project_id", id)
+      .eq("kind", "scope")
+      .limit(501);
+    if (error) throw error;
+    if (data.length > 500)
+      throw new Error(
+        "This project has too many scope items for the customer portal.",
+      );
+    liveProjectScope.set(
+      id,
+      data.map((row) => row.data as ScopeItem),
+    );
   }
   return matches
     .filter((link) => validRecords.has(link.projectId))
@@ -141,13 +164,15 @@ export async function clientQuotesForEmail(
     .map((link) => ({
       id: link.id,
       quote: {
-        ...link.quote,
+        ...(liveProjectIds.has(link.projectId)
+          ? validRecords.get(link.projectId)!
+          : link.quote),
         quoteAcceptedAt: validRecords.get(link.projectId)?.quoteAcceptedAt,
         quoteSentAt:
           validRecords.get(link.projectId)?.quoteSentAt ||
           link.quote.quoteSentAt,
       },
-      items: link.items,
+      items: liveProjectScope.get(link.projectId) || link.items,
       url: `${origin}/client/${createClientEmailToken(link.id, normalized, issuedAt)}/quote`,
     }));
 }

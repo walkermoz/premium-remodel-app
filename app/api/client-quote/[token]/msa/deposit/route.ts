@@ -5,7 +5,8 @@ import {
   parseClientPortalToken,
   validClientWalletFormToken,
 } from "@/lib/client-portal";
-import { msaPaymentRows } from "@/lib/msa-contract";
+import { clientContractInvoice } from "@/lib/client-invoice";
+import { receivedProjectPaymentCents } from "@/lib/client-invoice-payments";
 import {
   organizationStripeEnabled,
   organizationStripePayoutsEnabled,
@@ -14,7 +15,7 @@ import {
 } from "@/lib/stripe-payments";
 import { getBusinessConfigForOrganization } from "@/lib/business-config";
 import { supabaseAdmin } from "@/lib/supabase/server";
-import type { Activity, Project, Quote } from "@/lib/types";
+import type { Project, Quote } from "@/lib/types";
 
 export const runtime = "nodejs";
 function portalUrl(request: Request, token: string, result?: string) {
@@ -77,22 +78,15 @@ export async function POST(
         (project.status !== "Accepted" || !project.quoteAcceptance))
     )
       return new Response(null, { status: 404 });
-    const { data: paymentRows, error: paymentError } = await admin
-      .from("remodel_records")
-      .select("data")
-      .eq("organization_id", source.organizationId)
-      .eq("project_id", project.id)
-      .eq("kind", "activity")
-      .limit(1000);
-    if (paymentError) throw paymentError;
-    const paidCents = paymentRows.reduce((sum, row) => {
-      const payment = row.data as Activity;
-      return payment.activityType === "Payment received"
-        ? sum + Math.round((payment.amount || 0) * 100)
-        : sum;
-    }, 0);
-    const depositCents = Math.round(msaPaymentRows(agreement)[0].amount * 100);
-    const dueCents = Math.max(0, depositCents - paidCents);
+    const paidCents = await receivedProjectPaymentCents(
+      source.organizationId,
+      project.id,
+    );
+    const dueCents = clientContractInvoice(
+      agreement,
+      paidCents,
+      row?.kind === "project" ? source.view.total : undefined,
+    )!.depositDueCents;
     if (dueCents < 50)
       return Response.redirect(portalUrl(request, token, "paid"), 303);
     const existing = agreement.depositCheckout;
@@ -102,8 +96,18 @@ export async function POST(
         {},
         stripeRequestOptions(stripeContext),
       );
-      if (session.status === "open" && session.url)
+      if (
+        session.status === "open" &&
+        session.url &&
+        session.amount_total === dueCents
+      )
         return Response.redirect(session.url, 303);
+      if (session.status === "open")
+        await stripe.checkout.sessions.expire(
+          session.id,
+          {},
+          stripeRequestOptions(stripeContext),
+        );
     }
     const metadata = {
       source: "servicebuddy_project_payment_v1",
@@ -116,29 +120,32 @@ export async function POST(
       milestoneId: agreement.paymentSchedule[0].id,
     };
     const expires = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
-    const session = await stripe.checkout.sessions.create({
-      mode: "payment",
-      allowed_payment_method_types: ["card"],
-      expires_at: expires,
-      customer_email: agreement.ownerEmail,
-      client_reference_id: linkId,
-      line_items: [
-        {
-          price_data: {
-            currency: "usd",
-            unit_amount: dueCents,
-            product_data: {
-              name: `${business.profile.name} deposit — ${agreement.projectName.slice(0, 100)}`,
+    const session = await stripe.checkout.sessions.create(
+      {
+        mode: "payment",
+        allowed_payment_method_types: ["card"],
+        expires_at: expires,
+        customer_email: agreement.ownerEmail,
+        client_reference_id: linkId,
+        line_items: [
+          {
+            price_data: {
+              currency: "usd",
+              unit_amount: dueCents,
+              product_data: {
+                name: `${business.profile.name} deposit — ${agreement.projectName.slice(0, 100)}`,
+              },
             },
+            quantity: 1,
           },
-          quantity: 1,
-        },
-      ],
-      metadata,
-      payment_intent_data: { metadata },
-      success_url: portalUrl(request, token, "payment-return"),
-      cancel_url: portalUrl(request, token, "payment-canceled"),
-    }, stripeRequestOptions(stripeContext));
+        ],
+        metadata,
+        payment_intent_data: { metadata },
+        success_url: portalUrl(request, token, "payment-return"),
+        cancel_url: portalUrl(request, token, "payment-canceled"),
+      },
+      stripeRequestOptions(stripeContext),
+    );
     if (!session.url) throw new Error("Stripe did not provide a checkout URL.");
     const now = new Date(
       Math.max(Date.now(), Date.parse(row!.updated_at) + 1),

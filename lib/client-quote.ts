@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 import { isActiveScopeItem } from "./scope-archive";
+import { scopeTotal } from "./project-finances";
 import {
   clientPortalEmailTag,
   createClientEmailTokenExpiringAt,
@@ -255,7 +256,8 @@ export async function readClientQuoteSource(
   if (quoteResult.error) throw quoteResult.error;
 
   const record = quoteResult.data;
-  const projectPortal = link.kind === "project";
+  // Older customer links used kind=quote even after their record became a project.
+  const projectPortal = record?.kind === "project";
   let snapshotValue = link.quote_snapshot;
   if (projectPortal && record?.kind === "project") {
     const scopeResult = await admin
@@ -366,7 +368,7 @@ export async function readClientQuoteSource(
         : undefined,
     },
     items,
-    total: items.reduce((sum, item) => sum + item.estimate, 0),
+    total: scopeTotal(items),
     approved,
     acceptance: acceptance
       ? {

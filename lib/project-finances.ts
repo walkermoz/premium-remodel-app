@@ -17,7 +17,13 @@ export const projectMoney = (value: number) =>
     maximumFractionDigits: 2,
   }).format(value);
 
-export function scopeTotal(items: ScopeItem[], projectId?: string) {
+export function scopeTotal(
+  items: ReadonlyArray<
+    Pick<ScopeItem, "estimate" | "archived"> &
+      Partial<Pick<ScopeItem, "projectId">>
+  >,
+  projectId?: string,
+) {
   return (
     items
       .filter(
