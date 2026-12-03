@@ -9,6 +9,7 @@ import {
   retryIndividualGeneration,
   reviewIndividualDelivery,
   skipIndividualDelivery,
+  updateIndividualCampaignBrief,
 } from "@/lib/marketing-individual.server";
 import {
   createCampaign,
@@ -53,6 +54,11 @@ const actionSchema = z.discriminatedUnion("action", [
     contactIds: z.array(z.uuid()).min(1).max(500),
   }),
   individualInputSchema.extend({ action: z.literal("createIndividual") }),
+  z.object({
+    action: z.literal("updateIndividualBrief"),
+    campaignId: z.uuid(),
+    brief: individualInputSchema.shape.brief,
+  }),
   z.object({ action: z.literal("generateNext"), campaignId: z.uuid() }),
   z.object({
     action: z.literal("regenerateIndividual"),
@@ -138,6 +144,11 @@ export async function POST(request: Request) {
       return Response.json(await createIndividualCampaign(user, input), {
         status: 201,
       });
+    }
+    if (input.action === "updateIndividualBrief") {
+      return Response.json(
+        await updateIndividualCampaignBrief(user, input.campaignId, input.brief),
+      );
     }
     if (input.action === "generateNext") {
       await limitAttempts(`marketing-generate:${user.organizationId}`, 500);

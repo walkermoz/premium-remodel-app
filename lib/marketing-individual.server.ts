@@ -138,6 +138,27 @@ async function individualCampaign(user: WorkspaceUser, campaignId: string) {
   return result.data;
 }
 
+export async function updateIndividualCampaignBrief(
+  user: WorkspaceUser,
+  campaignId: string,
+  brief: string,
+) {
+  const body = individualInputSchema.shape.brief.parse(brief);
+  const updated = await supabaseAdmin()
+    .from("remodel_marketing_campaigns")
+    .update({ body, updated_at: new Date().toISOString() })
+    .eq("organization_id", user.organizationId)
+    .eq("id", campaignId)
+    .eq("mode", "individual")
+    .neq("state", "completed")
+    .select("id")
+    .maybeSingle();
+  if (updated.error) throw updated.error;
+  if (!updated.data)
+    throw new HttpError(409, "This campaign is complete or unavailable.");
+  return { body };
+}
+
 export async function generateNextIndividual(
   user: WorkspaceUser,
   campaignId: string,

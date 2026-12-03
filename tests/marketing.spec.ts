@@ -57,6 +57,18 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   await expect(page.getByText("1 company row")).toBeVisible();
   await page.getByRole("button", { name: /Import and prepare drafts/ }).click();
   await expect(page.getByText("Sample Plumbing")).toBeVisible();
+  await page.getByRole("button", { name: "Edit prompt" }).click();
+  await page
+    .getByRole("textbox", { name: "What should the notes say?" })
+    .fill(
+      "Introduce our remodeling company to this local business and invite a reply about future projects.",
+    );
+  await page.getByRole("button", { name: "Save prompt" }).click();
+  await expect(
+    page.getByText(
+      "Introduce our remodeling company to this local business and invite a reply about future projects.",
+    ),
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Send 1 approved email" }),
   ).toBeEnabled();

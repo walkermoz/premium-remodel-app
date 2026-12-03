@@ -7,6 +7,7 @@ import {
   Check,
   FileSpreadsheet,
   Eye,
+  Pencil,
   RefreshCw,
   Send,
   Sparkles,
@@ -319,6 +320,9 @@ export function IndividualCampaignDetail({
   const [generating, setGenerating] = useState(false);
   const [working, setWorking] = useState(false);
   const [regeneratingId, setRegeneratingId] = useState("");
+  const [editingPrompt, setEditingPrompt] = useState(false);
+  const [promptDraft, setPromptDraft] = useState("");
+  const [demoPrompt, setDemoPrompt] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState("");
   const selectedIdRef = useRef("");
   const [editSubject, setEditSubject] = useState("");
@@ -340,6 +344,7 @@ export function IndividualCampaignDetail({
   const previewSequence = useRef(0);
   const generationRef = useRef(false);
   const selected = deliveries.find((delivery) => delivery.id === selectedId);
+  const displayedPrompt = demo && demoPrompt !== null ? demoPrompt : campaign.body;
   const queued = deliveries.filter(
     (delivery) => delivery.state === "needs_generation",
   ).length;
@@ -506,6 +511,35 @@ export function IndividualCampaignDetail({
     }
   }
 
+  async function savePrompt() {
+    const brief = promptDraft.trim();
+    if (brief.length < 20 || brief.length > 2_000) return;
+    if (demo) {
+      setDemoPrompt(brief);
+      setEditingPrompt(false);
+      setNotice("Sample prompt updated for this preview only.");
+      return;
+    }
+    setWorking(true);
+    setError("");
+    try {
+      await action({
+        action: "updateIndividualBrief",
+        campaignId: campaign.id,
+        brief,
+      });
+      await refresh();
+      setEditingPrompt(false);
+      setNotice(
+        "Prompt saved. New drafts and regenerations use it; existing drafts stay as they are.",
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save prompt.");
+    } finally {
+      setWorking(false);
+    }
+  }
+
   async function regenerate(delivery: MarketingDelivery) {
     if (demo || working || generating || sending) return;
     setRegeneratingId(delivery.id);
@@ -551,12 +585,65 @@ export function IndividualCampaignDetail({
             INDIVIDUAL SEND · {campaign.state.toUpperCase()}
           </span>
           <h2>{campaign.subject}</h2>
-          <p>{campaign.body}</p>
+          {!editingPrompt && <p className={styles.campaignBrief}>{displayedPrompt}</p>}
         </div>
-        <button className="button secondary" onClick={onBack}>
-          <ArrowLeft size={15} /> All campaigns
-        </button>
+        <div className={styles.sectionTopActions}>
+          {campaign.state !== "completed" && !editingPrompt && (
+            <button
+              className="button secondary small-button"
+              onClick={() => {
+                setPromptDraft(displayedPrompt);
+                setEditingPrompt(true);
+                setError("");
+              }}
+              disabled={working || generating || sending}
+            >
+              <Pencil size={14} /> Edit prompt
+            </button>
+          )}
+          <button className="button secondary" onClick={onBack}>
+            <ArrowLeft size={15} /> All campaigns
+          </button>
+        </div>
       </div>
+      {editingPrompt && (
+        <div className={styles.campaignPromptEditor}>
+          <label htmlFor="individual-campaign-prompt">What should the notes say?</label>
+          <textarea
+            id="individual-campaign-prompt"
+            value={promptDraft}
+            onChange={(event) => setPromptDraft(event.target.value)}
+            maxLength={2_000}
+            rows={7}
+          />
+          <p>
+            New drafts and regenerations use this prompt. Drafts you have already
+            reviewed or sent stay as they are.
+          </p>
+          <div className={styles.campaignPromptActions}>
+            <button
+              className="button primary small-button"
+              onClick={() => void savePrompt()}
+              disabled={
+                working ||
+                generating ||
+                sending ||
+                promptDraft.trim().length < 20 ||
+                promptDraft.trim() === displayedPrompt
+              }
+            >
+              {working ? "Saving…" : "Save prompt"}
+            </button>
+            <button
+              className="button secondary small-button"
+              onClick={() => setEditingPrompt(false)}
+              disabled={working}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       {error && (
         <div className={styles.error} role="alert">
           {error}
