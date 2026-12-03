@@ -809,7 +809,7 @@ export function IndividualCampaignDetail({
                     }
                     disabled={working}
                   >
-                    Skip row
+                    Skip
                   </button>
                 </div>
               )}
