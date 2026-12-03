@@ -405,7 +405,8 @@ export function IndividualCampaignDetail({
             const html = renderBusinessEmail({
               preheader: subject,
               title: subject,
-              message: `${message}\n\nThanks,\n${businessName}`,
+              message,
+              showTitle: false,
               logoSrc: new URL(
                 "/images/logo.png",
                 window.location.origin,
@@ -827,7 +828,7 @@ export function IndividualCampaignDetail({
                 />
               </label>
               <p className={styles.privacyNote}>
-                The business signature is added when sent.
+                The email includes your company contact details below the message.
               </p>
               {(editSubject.trim() || selected.subject) &&
                 (editBody.trim() || selected.body) && (

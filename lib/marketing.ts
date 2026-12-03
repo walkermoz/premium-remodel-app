@@ -337,6 +337,7 @@ function renderMarketingMessage(
     preheader: input.subject,
     title: input.subject,
     message: input.body,
+    showTitle: false,
     logoSrc,
     business: {
       name: input.businessName,
@@ -470,10 +471,7 @@ export async function previewMarketingEmail(
       recipient: delivery.data.recipient_email,
       businessName: config.profile.name,
       subject,
-      body:
-        campaign.data.mode === "individual"
-          ? `${body}\n\nThanks,\n${config.profile.name}`
-          : body,
+      body,
       website: config.profile.website,
       phone: config.profile.phone,
       logo,
@@ -613,7 +611,7 @@ export async function sendNextCampaignEmail(
         : campaign.data.subject,
     body:
       campaign.data.mode === "individual"
-        ? `${delivery.data.body}\n\nThanks,\n${config.profile.name}`
+        ? delivery.data.body!
         : campaign.data.body,
     website: config.profile.website,
     phone: config.profile.phone,

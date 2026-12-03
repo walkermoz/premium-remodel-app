@@ -2,6 +2,7 @@ type EmailContent = {
   preheader: string;
   title: string;
   message: string;
+  showTitle?: boolean;
   /** CID in delivered mail; a data URI may be used for local previews. */
   logoSrc?: string;
   business: { name: string; website: string; email: string; phone: string };
@@ -83,11 +84,14 @@ export function renderBusinessEmail(content: EmailContent) {
   const brand = logoSrc
     ? `<img src="${escapeEmailHtml(logoSrc)}" width="228" height="65" alt="${escapeEmailHtml(business.name)}" style="display:block;width:228px;max-width:100%;height:auto;border:0;color:#183244;font-size:17px;font-weight:bold;">`
     : `<strong style="color:#183244;font-size:22px;line-height:1.3;">${escapeEmailHtml(business.name)}</strong>`;
-  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeEmailHtml(content.title)}</title><style>@media only screen and (max-width:480px){.footer-link{display:block!important;width:100%!important;text-align:left!important;padding-top:8px!important;white-space:normal!important}.footer-link:first-child{padding-top:16px!important}}</style></head><body style="margin:0;padding:0;background:#f6f5f1;color:#183244;font-family:Arial,Helvetica,sans-serif;"><div style="display:none;font-size:1px;line-height:1px;color:#f6f5f1;max-height:0;opacity:0;overflow:hidden;">${escapeEmailHtml(content.preheader)}</div><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;background:#f6f5f1;"><tr><td align="center" style="padding:32px 16px 48px;"><table role="presentation" cellpadding="0" cellspacing="0" width="600" style="border-collapse:collapse;width:100%;max-width:600px;"><tr><td style="background:#ffffff;border-bottom:3px solid #e2e7e9;padding:24px 34px;">${brand}</td></tr><tr><td style="background:#ffffff;padding:42px 44px 38px;"><h1 style="margin:0 0 22px;color:#183244;font-size:30px;line-height:1.2;font-weight:600;letter-spacing:-.6px;">${escapeEmailHtml(content.title)}</h1>${paragraphs(content.message)}${action}</td></tr>${footer}</table></td></tr></table></body></html>`;
+  const heading = content.showTitle === false
+    ? ""
+    : `<h1 style="margin:0 0 22px;color:#183244;font-size:30px;line-height:1.2;font-weight:600;letter-spacing:-.6px;">${escapeEmailHtml(content.title)}</h1>`;
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeEmailHtml(content.title)}</title><style>@media only screen and (max-width:480px){.footer-link{display:block!important;width:100%!important;text-align:left!important;padding-top:8px!important;white-space:normal!important}.footer-link:first-child{padding-top:16px!important}}</style></head><body style="margin:0;padding:0;background:#f6f5f1;color:#183244;font-family:Arial,Helvetica,sans-serif;"><div style="display:none;font-size:1px;line-height:1px;color:#f6f5f1;max-height:0;opacity:0;overflow:hidden;">${escapeEmailHtml(content.preheader)}</div><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;background:#f6f5f1;"><tr><td align="center" style="padding:32px 16px 48px;"><table role="presentation" cellpadding="0" cellspacing="0" width="600" style="border-collapse:collapse;width:100%;max-width:600px;"><tr><td style="background:#ffffff;border-bottom:3px solid #e2e7e9;padding:24px 34px;">${brand}</td></tr><tr><td style="background:#ffffff;padding:42px 44px 38px;">${heading}${paragraphs(content.message)}${action}</td></tr>${footer}</table></td></tr></table></body></html>`;
   const actionText = content.action
     ? `\n\n${content.action.label}: ${content.action.url}${content.action.note ? `\n${content.action.note}` : ""}${content.action.secondary ? `\n${content.action.secondary.label}: ${content.action.secondary.url}` : ""}`
     : "";
-  const text = `${content.title}\n\n${content.message.trim()}${actionText}\n\n${[business.phone, business.email, business.website].filter(Boolean).join("\n")}`;
+  const text = `${content.showTitle === false ? "" : `${content.title}\n\n`}${content.message.trim()}${actionText}\n\n${[business.phone, business.email, business.website].filter(Boolean).join("\n")}`;
   return { html, text };
 }
 

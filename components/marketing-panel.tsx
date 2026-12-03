@@ -135,7 +135,7 @@ export default function MarketingPanel({
   );
   const [view, setView] = useState<
     "campaigns" | "choose" | "bulk" | "individual" | "audience"
-  >("choose");
+  >("campaigns");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -222,6 +222,7 @@ export default function MarketingPanel({
         preheader: subject || "Your subject",
         title: subject || "Your subject",
         message: body || "Your message will appear here.",
+        showTitle: false,
         logoSrc: businessLogoUrl,
         business: {
           name: businessName,
@@ -259,6 +260,7 @@ export default function MarketingPanel({
               preheader: active.subject,
               title: active.subject,
               message: active.body,
+              showTitle: false,
               logoSrc: new URL(
                 "/images/logo.png",
                 window.location.origin,

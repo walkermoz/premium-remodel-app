@@ -15,6 +15,9 @@ test("Marketing preview opens without contacting Gmail or sending email", async 
   await expect(
     page.getByRole("region", { name: "Marketing email" }),
   ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Campaigns" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New campaign" })).toBeVisible();
+  await page.getByRole("button", { name: "New campaign" }).click();
   await expect(page.getByText("How would you like to send?")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Audience", exact: true }),
@@ -24,6 +27,9 @@ test("Marketing preview opens without contacting Gmail or sending email", async 
   await expect(
     page.frameLocator('iframe[title="Formatted draft email"]').locator("img"),
   ).toBeVisible();
+  await expect(
+    page.frameLocator('iframe[title="Formatted draft email"]').locator("h1"),
+  ).toHaveCount(0);
   await expect
     .poll(() =>
       page
@@ -41,6 +47,7 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   page,
 }) => {
   await page.goto("/demo?view=Marketing");
+  await page.getByRole("button", { name: "New campaign" }).click();
   await page.getByRole("button", { name: /Individual send/ }).click();
   await page
     .getByRole("textbox", { name: "Campaign name" })
@@ -93,6 +100,15 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   await expect(
     page.frameLocator('iframe[title="Rendered email body"]').locator("img"),
   ).toBeVisible();
+  await expect(
+    page.frameLocator('iframe[title="Rendered email body"]').locator("h1"),
+  ).toHaveCount(0);
+  await expect(
+    page
+      .frameLocator('iframe[title="Rendered email body"]')
+      .locator("p")
+      .filter({ hasText: "Thanks," }),
+  ).toHaveCount(0);
   await expect(
     page.frameLocator('iframe[title="Rendered email body"]').locator("body"),
   ).not.toContainText("Advertisement");
