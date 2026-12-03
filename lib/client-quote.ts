@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import { isActiveScopeItem } from "./scope-archive";
 import {
   clientPortalEmailTag,
   createClientEmailTokenExpiringAt,
@@ -46,6 +47,7 @@ const quoteSchema = z.object({
 
 const itemSchema = z.object({
   id: z.uuid(),
+  archived: z.boolean().optional(),
   title: z.string(),
   details: z.string().optional(),
   estimate: z.number().finite(),
@@ -354,6 +356,7 @@ export async function readClientQuoteSource(
 
   const items = snapshot.data.items
     .map((item) => itemSchema.parse(item))
+    .filter(isActiveScopeItem)
     .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity));
   const view: ClientQuoteView = {
     quote: {

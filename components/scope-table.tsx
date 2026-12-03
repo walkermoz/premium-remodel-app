@@ -32,6 +32,7 @@ import {
 import { Badge, Empty } from "./ui";
 import PricebookPicker from "./pricebook-picker";
 import ScopeWorkRow from "./scope-work-row";
+import { isActiveScopeItem } from "@/lib/scope-archive";
 import PricebookAssemblyPicker from "./pricebook-assembly-picker";
 import type { PricebookAssembly } from "@/lib/pricebook-assemblies";
 import { readDemoPricebook } from "@/lib/demo-pricebook";
@@ -359,8 +360,9 @@ export default function ScopeTable({
     const current = sectionStats.get(key);
     sectionStats.set(key, {
       name: scopeSectionName(item, defaultSectionName),
-      count: (current?.count || 0) + 1,
-      total: (current?.total || 0) + item.estimate,
+      count: (current?.count || 0) + (isActiveScopeItem(item) ? 1 : 0),
+      total:
+        (current?.total || 0) + (isActiveScopeItem(item) ? item.estimate : 0),
     });
   }
   const nextPosition =
@@ -1126,11 +1128,16 @@ export default function ScopeTable({
                       focusDate={focusWorkId === item.id}
                     >
                       {(controls) => (
-                        <tr>
+                        <tr
+                          className={
+                            item.archived ? "scope-work-archived" : undefined
+                          }
+                        >
                           <td>
                             <button
                               className="text-button"
                               onClick={() => onEdit?.(item)}
+                              disabled={Boolean(item.archived) || controls.busy}
                             >
                               {item.title}
                             </button>
@@ -1168,7 +1175,7 @@ export default function ScopeTable({
                                   <Badge status={item.status} />
                                 )}
                                 {controls.date ||
-                                  (item.dueDate && (
+                                  (!item.archived && item.dueDate && (
                                     <span className="scope-work-date-label">
                                       <CalendarDays size={13} />
                                       {date(`${item.dueDate}T12:00:00`, {
@@ -1188,12 +1195,15 @@ export default function ScopeTable({
                             <div className="row-actions">
                               <button
                                 className="icon-button"
-                                disabled={controls.busy}
+                                disabled={
+                                  controls.busy || Boolean(item.archived)
+                                }
                                 onClick={() => onEdit?.(item)}
                                 aria-label={`Edit ${item.title}`}
                               >
                                 <Pencil size={14} />
                               </button>
+                              {controls.archive}
                               <button
                                 className="icon-button delete-action"
                                 disabled={controls.busy}

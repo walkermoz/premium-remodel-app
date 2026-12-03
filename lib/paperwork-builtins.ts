@@ -1,4 +1,5 @@
 import "server-only";
+import { isActiveScopeItem } from "./scope-archive";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { msaPermitValues } from "./msa-permits";
@@ -186,6 +187,7 @@ export async function captureBuiltinDocument(
   recipients: Recipient[],
 ) {
   if (kind === "custom") return undefined;
+  items = items.filter(isActiveScopeItem);
   if (!items.length)
     throw new HttpError(400, "Add quote items before preparing this document.");
   if (kind === "current_quote") {

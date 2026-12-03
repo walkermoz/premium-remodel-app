@@ -1,4 +1,5 @@
 import "server-only";
+import { isActiveScopeItem } from "./scope-archive";
 
 import type { WorkspaceUser } from "./auth";
 import { HttpError } from "./auth";
@@ -607,7 +608,10 @@ async function flowRuntimeResolver(
     throw new HttpError(409, "This quote has too many related records.");
   const quote = (quoteResult.data.data || {}) as Record<string, unknown>;
   const scope = (relatedResult.data || [])
-    .filter((record) => record.kind === "scope")
+    .filter(
+      (record) =>
+        record.kind === "scope" && isActiveScopeItem(record.data || {}),
+    )
     .map((record) => record.data as Record<string, unknown>);
   const activities = (relatedResult.data || [])
     .filter((record) => record.kind === "activity")
@@ -690,7 +694,7 @@ async function quoteFlowPaymentBalance(
     throw new HttpError(409, "This quote has too many related records.");
   const totalCents = (related.data || []).reduce(
     (total, record) =>
-      record.kind === "scope"
+      record.kind === "scope" && isActiveScopeItem(record.data || {})
         ? total + Math.round(Number(record.data?.estimate || 0) * 100)
         : total,
     0,

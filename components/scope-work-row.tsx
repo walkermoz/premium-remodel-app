@@ -4,12 +4,20 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Contractor, ScopeItem } from "@/lib/types";
 import { validCalendarDate, calendarDate } from "@/lib/calendar";
 import { createPortal } from "react-dom";
-import { CalendarDays, ChevronDown } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  CalendarDays,
+  ChevronDown,
+} from "lucide-react";
 import { Badge, Modal } from "./ui";
 import { useRegionalFormat } from "./regional-format-context";
 
 type WorkPatch = Partial<
-  Pick<ScopeItem, "status" | "dueDate" | "endDate" | "contractorId">
+  Pick<
+    ScopeItem,
+    "status" | "dueDate" | "endDate" | "contractorId" | "archived"
+  >
 >;
 
 export default function ScopeWorkRow({
@@ -28,6 +36,7 @@ export default function ScopeWorkRow({
     date: ReactNode;
     contractor: ReactNode;
     feedback: ReactNode;
+    archive: ReactNode;
     busy: boolean;
   }) => ReactNode;
 }) {
@@ -75,7 +84,10 @@ export default function ScopeWorkRow({
     }
     if (
       Object.entries(patch).every(
-        ([key, value]) => (item[key as keyof WorkPatch] || "") === value,
+        ([key, value]) =>
+          (key === "archived"
+            ? Boolean(item.archived)
+            : (item[key as keyof WorkPatch] ?? "")) === value,
       )
     ) {
       setPending((current) => {
@@ -122,30 +134,52 @@ export default function ScopeWorkRow({
     : "Schedule dates";
   return children({
     busy,
-    contractor: onSave ? (
-      <select
-        className="scope-work-control scope-work-contractor"
-        aria-label={`Subcontractor for ${item.title}`}
-        value={contractorId}
+    archive: onSave ? (
+      <button
+        type="button"
+        className="scope-archive-button"
         disabled={locked}
-        onChange={(event) => void save({ contractorId: event.target.value })}
+        aria-label={`${item.archived ? "Restore" : "Archive"} ${item.title}`}
+        title={
+          item.archived
+            ? "Restore item to scope and totals"
+            : "Archive item and exclude from totals"
+        }
+        onClick={() => void save({ archived: !item.archived })}
       >
-        <option value="">None</option>
-        {contractorId &&
-          !contractors.some((contractor) => contractor.id === contractorId) && (
-            <option value={contractorId}>
-              Current subcontractor unavailable
-            </option>
-          )}
-        {contractors.map((contractor) => (
-          <option key={contractor.id} value={contractor.id}>
-            {contractor.name}
-            {contractor.company ? ` · ${contractor.company}` : ""}
-          </option>
-        ))}
-      </select>
+        {item.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
+        {item.archived ? "Restore" : "Archive"}
+      </button>
     ) : null,
-    status: onSave ? (
+    contractor:
+      onSave && !item.archived ? (
+        <select
+          className="scope-work-control scope-work-contractor"
+          aria-label={`Subcontractor for ${item.title}`}
+          value={contractorId}
+          disabled={locked}
+          onChange={(event) => void save({ contractorId: event.target.value })}
+        >
+          <option value="">None</option>
+          {contractorId &&
+            !contractors.some(
+              (contractor) => contractor.id === contractorId,
+            ) && (
+              <option value={contractorId}>
+                Current subcontractor unavailable
+              </option>
+            )}
+          {contractors.map((contractor) => (
+            <option key={contractor.id} value={contractor.id}>
+              {contractor.name}
+              {contractor.company ? ` · ${contractor.company}` : ""}
+            </option>
+          ))}
+        </select>
+      ) : null,
+    status: item.archived ? (
+      <span className="scope-archived-label">Archived</span>
+    ) : onSave ? (
       <span className="scope-work-status-picker">
         <Badge status={status} />
         <ChevronDown size={12} aria-hidden="true" />
@@ -163,102 +197,103 @@ export default function ScopeWorkRow({
         </select>
       </span>
     ) : null,
-    date: onSave ? (
-      <>
-        <button
-          type="button"
-          className="scope-work-date-button"
-          ref={dateButton}
-          aria-label={`Schedule dates for ${item.title}`}
-          aria-haspopup="dialog"
-          disabled={locked}
-          onClick={openDates}
-        >
-          <CalendarDays size={14} aria-hidden="true" />
-          <span>{dateLabel}</span>
-        </button>
-        {datesOpen &&
-          createPortal(
-            <div className="scope-date-editor">
-              <Modal
-                title="Schedule work"
-                subtitle={item.title}
-                onClose={cancelDates}
-              >
-                <form
-                  onSubmit={async (event) => {
-                    event.preventDefault();
-                    if (await save({ dueDate: startDate, endDate }))
-                      setDatesOpen(false);
-                  }}
+    date:
+      onSave && !item.archived ? (
+        <>
+          <button
+            type="button"
+            className="scope-work-date-button"
+            ref={dateButton}
+            aria-label={`Schedule dates for ${item.title}`}
+            aria-haspopup="dialog"
+            disabled={locked}
+            onClick={openDates}
+          >
+            <CalendarDays size={14} aria-hidden="true" />
+            <span>{dateLabel}</span>
+          </button>
+          {datesOpen &&
+            createPortal(
+              <div className="scope-date-editor">
+                <Modal
+                  title="Schedule work"
+                  subtitle={item.title}
+                  onClose={cancelDates}
                 >
-                  <div className="scope-date-fields">
-                    <label>
-                      Start date
-                      <input
-                        type="date"
-                        aria-label={`Start date for ${item.title}`}
-                        value={startDate}
-                        disabled={busy}
-                        required={Boolean(endDate)}
-                        onChange={(event) => setStartDate(event.target.value)}
-                      />
-                    </label>
-                    <label>
-                      End date
-                      <input
-                        type="date"
-                        aria-label={`End date for ${item.title}`}
-                        value={endDate}
-                        disabled={busy}
-                        min={startDate || undefined}
-                        onChange={(event) => setEndDate(event.target.value)}
-                      />
-                    </label>
-                  </div>
-                  <p className="muted">
-                    Leave the end date blank for a single day.
-                  </p>
-                  {error && (
-                    <p role="alert" className="scope-work-save-error">
-                      Not saved: {error}
+                  <form
+                    onSubmit={async (event) => {
+                      event.preventDefault();
+                      if (await save({ dueDate: startDate, endDate }))
+                        setDatesOpen(false);
+                    }}
+                  >
+                    <div className="scope-date-fields">
+                      <label>
+                        Start date
+                        <input
+                          type="date"
+                          aria-label={`Start date for ${item.title}`}
+                          value={startDate}
+                          disabled={busy}
+                          required={Boolean(endDate)}
+                          onChange={(event) => setStartDate(event.target.value)}
+                        />
+                      </label>
+                      <label>
+                        End date
+                        <input
+                          type="date"
+                          aria-label={`End date for ${item.title}`}
+                          value={endDate}
+                          disabled={busy}
+                          min={startDate || undefined}
+                          onChange={(event) => setEndDate(event.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <p className="muted">
+                      Leave the end date blank for a single day.
                     </p>
-                  )}
-                  <div className="scope-date-footer">
-                    <button
-                      type="button"
-                      className="text-button link"
-                      disabled={busy}
-                      onClick={async () => {
-                        if (await save({ dueDate: "", endDate: "" }))
-                          setDatesOpen(false);
-                      }}
-                    >
-                      Clear dates
-                    </button>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      disabled={busy}
-                      onClick={cancelDates}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="button primary"
-                      disabled={busy}
-                    >
-                      {busy ? "Saving…" : "Save dates"}
-                    </button>
-                  </div>
-                </form>
-              </Modal>
-            </div>,
-            document.body,
-          )}
-      </>
-    ) : null,
+                    {error && (
+                      <p role="alert" className="scope-work-save-error">
+                        Not saved: {error}
+                      </p>
+                    )}
+                    <div className="scope-date-footer">
+                      <button
+                        type="button"
+                        className="text-button link"
+                        disabled={busy}
+                        onClick={async () => {
+                          if (await save({ dueDate: "", endDate: "" }))
+                            setDatesOpen(false);
+                        }}
+                      >
+                        Clear dates
+                      </button>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={busy}
+                        onClick={cancelDates}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="button primary"
+                        disabled={busy}
+                      >
+                        {busy ? "Saving…" : "Save dates"}
+                      </button>
+                    </div>
+                  </form>
+                </Modal>
+              </div>,
+              document.body,
+            )}
+        </>
+      ) : null,
     feedback: (
       <>
         {busy && (
