@@ -86,7 +86,7 @@ export async function marketingOverview(user: WorkspaceUser) {
     const page = await admin
       .from("remodel_marketing_deliveries")
       .select(
-        "id,campaign_id,recipient_email,recipient_name,fields,subject,body,approved_at,state,error,completed_at",
+        "id,campaign_id,recipient_email,recipient_name,fields,subject,body,sender_email,approved_at,state,error,completed_at",
       )
       .eq("organization_id", user.organizationId)
       .in("campaign_id", ids)
@@ -123,12 +123,12 @@ export async function setMarketingCampaignSender(
     .update({ sender_email: normalized, updated_at: new Date().toISOString() })
     .eq("organization_id", user.organizationId)
     .eq("id", campaignId)
-    .eq("state", "draft")
+    .in("state", ["draft", "sending"])
     .select("id")
     .maybeSingle();
   if (result.error) throw result.error;
   if (!result.data)
-    throw new HttpError(409, "The sender can only be changed before sending.");
+    throw new HttpError(409, "The sender cannot be changed after the campaign is complete.");
 }
 
 async function selectedMarketingSender(
@@ -419,7 +419,7 @@ export async function previewMarketingEmail(
       .maybeSingle(),
     admin
       .from("remodel_marketing_deliveries")
-      .select("id,campaign_id,recipient_email,subject,body")
+      .select("id,campaign_id,recipient_email,subject,body,sender_email,state")
       .eq("organization_id", user.organizationId)
       .eq("campaign_id", campaignId)
       .eq("id", deliveryId)
@@ -438,11 +438,20 @@ export async function previewMarketingEmail(
   if (subscriber.error) throw subscriber.error;
   if (!subscriber.data)
     throw new HttpError(409, "The recipient is no longer in the audience.");
-  const [config, logo, sender] = await Promise.all([
+  const [config, logo] = await Promise.all([
     getBusinessConfig(user),
     getBusinessLogoBytes(user.organizationId),
-    selectedMarketingSender(user.organizationId, campaign.data.sender_email),
   ]);
+  const senderEmail =
+    delivery.data.sender_email &&
+    ["sending", "sent", "failed", "unknown"].includes(delivery.data.state)
+      ? delivery.data.sender_email
+      : (
+          await selectedMarketingSender(
+            user.organizationId,
+            campaign.data.sender_email,
+          )
+        ).email;
   const subject =
     overrides?.subject ||
     (campaign.data.mode === "individual"
@@ -457,7 +466,7 @@ export async function previewMarketingEmail(
     throw new HttpError(409, "Generate a subject and message to preview.");
   const html = renderMarketingMessage(
     {
-      sender: sender.email,
+      sender: senderEmail,
       recipient: delivery.data.recipient_email,
       businessName: config.profile.name,
       subject,
@@ -474,7 +483,7 @@ export async function previewMarketingEmail(
   ).html;
   return {
     html,
-    sender: sender.email,
+    sender: senderEmail,
     recipient: delivery.data.recipient_email,
     subject,
   };
@@ -553,7 +562,11 @@ export async function sendNextCampaignEmail(
     throw new HttpError(409, "This personalized email has not been approved.");
   const delivery = await admin
     .from("remodel_marketing_deliveries")
-    .update({ state: "sending", attempted_at: new Date().toISOString() })
+    .update({
+      state: "sending",
+      sender_email: sender.email,
+      attempted_at: new Date().toISOString(),
+    })
     .eq("organization_id", user.organizationId)
     .eq("id", pending.data[0].id)
     .eq("state", "pending")

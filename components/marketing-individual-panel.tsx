@@ -677,7 +677,7 @@ export function IndividualCampaignDetail({
           <select
             aria-label="Marketing sender"
             value={effectiveSender}
-            disabled={campaign.state !== "draft" || working || sending}
+            disabled={campaign.state === "completed" || working || sending}
             onChange={(event) => {
               if (event.target.value === "connect-another") {
                 window.location.assign("/api/marketing/senders/connect");
@@ -743,6 +743,12 @@ export function IndividualCampaignDetail({
             : `Send ${sendableCount} approved email${sendableCount === 1 ? "" : "s"}`}
         </button>
       </div>
+      {campaign.state === "sending" && (
+        <p className={styles.senderHelp}>
+          Changing From applies to emails sent from now on. Previously sent
+          emails keep their original sender.
+        </p>
+      )}
       {incomplete && (
         <p className={styles.privacyNote}>
           Only approved drafts will send. You can continue reviewing the other

@@ -18,6 +18,7 @@ export type MarketingDelivery = {
   fields: Record<string, string>;
   subject: string | null;
   body: string | null;
+  sender_email: string | null;
   approved_at: string | null;
   state:
     | "needs_generation"

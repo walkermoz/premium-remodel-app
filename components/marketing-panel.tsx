@@ -87,6 +87,7 @@ export default function MarketingPanel({
               fields: {},
               subject: null,
               body: null,
+              sender_email: null,
               approved_at: null,
               state: "pending",
               error: null,
@@ -105,6 +106,7 @@ export default function MarketingPanel({
               },
               subject: "A quick introduction for Sample Plumbing",
               body: "Hi Jordan,\n\nI wanted to introduce Premium Remodel. We work with local businesses on renovation projects and thought there might be opportunities to collaborate with Sample Plumbing in Cary. If that sounds useful, I would be glad to learn more about your team and see where we could help.\n\nWould you be open to a quick conversation?",
+              sender_email: null,
               approved_at: null,
               state: "ready",
               error: null,
@@ -121,6 +123,7 @@ export default function MarketingPanel({
               },
               subject: "A quick introduction for Sample Electric",
               body: "Hi Casey, I wanted to introduce Premium Remodel and see whether our teams might collaborate on a future renovation project.",
+              sender_email: null,
               approved_at: "2026-12-01T13:30:00Z",
               state: "pending",
               error: null,
@@ -918,7 +921,7 @@ export default function MarketingPanel({
                   <select
                     aria-label="Marketing sender"
                     value={activeSender}
-                    disabled={active.state !== "draft" || working || sending}
+                    disabled={active.state === "completed" || working || sending}
                     onChange={(event) => {
                       if (event.target.value === "connect-another") {
                         window.location.assign(
@@ -964,6 +967,12 @@ export default function MarketingPanel({
                   </select>
                 </label>
               </div>
+              {active.state === "sending" && (
+                <p className={styles.senderHelp}>
+                  Changing From applies to emails sent from now on. Previously
+                  sent emails keep their original sender.
+                </p>
+              )}
               <p className={styles.messagePreview}>{active.body}</p>
               <div className={styles.deliverySummary}>
                 {[

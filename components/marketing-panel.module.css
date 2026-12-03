@@ -729,6 +729,12 @@
   color: var(--theme-text, var(--ink));
   font-size: 11px;
 }
+.senderHelp {
+  margin: 0 0 12px;
+  color: var(--theme-text-muted, var(--muted));
+  font-size: 10px;
+  line-height: 1.5;
+}
 .previewAction {
   display: inline-flex;
   align-items: center;
