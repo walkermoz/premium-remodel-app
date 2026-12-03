@@ -29,6 +29,7 @@ import type {
   Workspace,
 } from "@/lib/types";
 import { projectFinances, scopeDifference } from "@/lib/project-finances";
+import { isActiveScopeItem } from "@/lib/scope-archive";
 import TaskList from "./task-list";
 import ScopeTable from "./scope-table";
 import FilesPanel from "./files-panel";
@@ -135,8 +136,9 @@ export default function ProjectDetail({
       container.scrollLeft += selected.left - bounds.left - 12;
   }, [tab]);
   const items = workspace.scope.filter((i) => i.projectId === project.id);
+  const activeItems = items.filter(isActiveScopeItem);
   const tasks = workspace.tasks.filter((t) => t.projectId === project.id);
-  const scheduledScope = items.filter(
+  const scheduledScope = activeItems.filter(
     (item) => item.dueDate && item.status !== "Done",
   );
   const files = workspace.attachments.filter((f) => f.projectId === project.id);
@@ -212,7 +214,7 @@ export default function ProjectDetail({
         scopeDifference(i),
         workspace.contractors.find((c) => c.id === i.contractorId)?.name ||
           "Unassigned",
-        i.status,
+        i.archived ? "Archived" : i.status,
       ]),
       [
         "TOTAL",
@@ -407,7 +409,12 @@ export default function ProjectDetail({
         <div>
           <span>Scope total · project price</span>
           <strong>{regional.money(estimated)}</strong>
-          <small>{items.length} items</small>
+          <small>
+            {activeItems.length} active items
+            {items.length > activeItems.length
+              ? ` · ${items.length - activeItems.length} archived`
+              : ""}
+          </small>
           {legacyDifference !== 0 && (
             <p className="scope-price-warning">
               <TriangleAlert size={14} aria-hidden="true" />
@@ -567,7 +574,7 @@ export default function ProjectDetail({
                 <div>
                   <h2>
                     Scope of work{" "}
-                    <span className="count-pill">{items.length}</span>
+                    <span className="count-pill">{activeItems.length}</span>
                   </h2>
                   <p>Your job master sheet, broken down by item.</p>
                 </div>

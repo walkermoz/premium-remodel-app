@@ -1,4 +1,5 @@
 import type { Activity, Project, ScopeItem } from "./types";
+import { isActiveScopeItem } from "./scope-archive";
 
 const cents = (value: number) => Math.round(value * 100);
 export const percentLabel = (value: number | null) =>
@@ -19,7 +20,11 @@ export const projectMoney = (value: number) =>
 export function scopeTotal(items: ScopeItem[], projectId?: string) {
   return (
     items
-      .filter((item) => !projectId || item.projectId === projectId)
+      .filter(
+        (item) =>
+          isActiveScopeItem(item) &&
+          (!projectId || item.projectId === projectId),
+      )
       .reduce((total, item) => total + cents(item.estimate), 0) / 100
   );
 }
@@ -28,6 +33,7 @@ export function scopeCosts(items: ScopeItem[], projectId?: string) {
   let subCents = 0;
   let materialCents = 0;
   for (const item of items) {
+    if (!isActiveScopeItem(item)) continue;
     if (projectId && item.projectId !== projectId) continue;
     subCents += cents(item.subCost);
     materialCents += cents(item.materialCost ?? 0);
@@ -55,6 +61,7 @@ export function preserveScopeCosts(
 ) {
   return {
     ...input,
+    archived: input.archived === undefined ? current?.archived : input.archived,
     dueDate: input.dueDate === undefined ? current?.dueDate : input.dueDate,
     endDate:
       input.dueDate === ""

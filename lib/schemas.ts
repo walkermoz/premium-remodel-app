@@ -384,6 +384,7 @@ export const schemas = {
   scope: z
     .object({
       projectId: short.min(1),
+      archived: z.boolean().optional(),
       dueDate: date.optional(),
       endDate: date.optional(),
       sectionId: short.optional(),

@@ -167,6 +167,7 @@
   background: transparent;
 }
 .workflow-search {
+  --search-input-height: 34px;
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -3609,6 +3610,39 @@ input::placeholder,
 textarea::placeholder {
   color: var(--theme-text-muted, #a1a6ad);
 }
+/* Decorated search shells own the frame. Match the base input selector's
+   specificity so generic field borders/padding cannot create a second box. */
+:is(
+    .search-shell,
+    .workflow-search,
+    .activity-search,
+    .upcoming-search,
+    .pricebook-search,
+    .global-search
+  )
+  > input:not([type="checkbox"]):not([type="radio"]) {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--search-input-height, 40px);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:is(
+  .search-shell,
+  .workflow-search,
+  .activity-search,
+  .upcoming-search,
+  .pricebook-search,
+  .global-search
+):focus-within {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #3e8cca15;
+}
 textarea {
   resize: vertical;
   line-height: 1.6;
@@ -4093,6 +4127,7 @@ small {
   gap: 20px;
 }
 .global-search {
+  --search-input-height: 30px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -5891,6 +5926,44 @@ small {
   opacity: 0.65;
 }
 /* Project work fields save independently in their scope row. */
+.scope-table .scope-work-archived > td {
+  background: color-mix(in srgb, var(--muted) 6%, var(--surface));
+  color: var(--muted);
+}
+.scope-table .scope-work-archived > td:not(:last-child) {
+  opacity: 0.55;
+}
+.scope-work-archived > td:first-child > .text-button {
+  text-decoration: line-through;
+}
+.scope-archived-label {
+  font-size: 10px;
+  font-weight: 600;
+}
+.scope-archive-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.scope-archive-button:hover,
+.scope-archive-button:focus-visible {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+.scope-archive-button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
 .scope-work-actions {
   display: flex;
   flex-direction: column;

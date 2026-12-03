@@ -220,6 +220,8 @@ export interface Contractor extends Base {
 }
 export interface ScopeItem extends Base {
   projectId: string;
+  /** Retained for restoration, excluded from active work and financial totals. */
+  archived?: boolean;
   /** First scheduled day (retains the existing dueDate storage key). */
   dueDate?: string;
   /** Inclusive last scheduled day; blank means a single day. */

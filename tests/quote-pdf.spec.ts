@@ -126,6 +126,42 @@ function scopeItem(index: number): ScopeItem {
   };
 }
 
+test("archived scope is excluded from the customer PDF and its price total", async () => {
+  const bytes = await buildQuotePdf(
+    quote,
+    [
+      { ...scopeItem(0), title: "Included cabinetry", estimate: 1200 },
+      {
+        ...scopeItem(1),
+        title: "Archived optional shelving",
+        estimate: 9000,
+        archived: true,
+      },
+    ],
+    null,
+    [],
+    premiumBusiness,
+  );
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = getDocument({ data: new Uint8Array(bytes) });
+  const parsed = await task.promise;
+  const lines: string[] = [];
+  for (let number = 1; number <= parsed.numPages; number++) {
+    const page = await parsed.getPage(number);
+    const content = await page.getTextContent();
+    lines.push(
+      ...content.items.flatMap((item) => ("str" in item ? [item.str] : [])),
+    );
+  }
+  const text = lines.join(" ");
+  expect(text).toContain("Included cabinetry");
+  expect(text).toContain("$1,200.00");
+  expect(text).not.toContain("Archived optional shelving");
+  expect(text).not.toContain("$9,000.00");
+  expect(text).not.toContain("$10,200.00");
+  await task.destroy();
+});
+
 test("unsigned quote preview identifies signing locations and centers the total vertically", async ({}, testInfo) => {
   const previewQuote: Quote = {
     ...quote,

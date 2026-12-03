@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 import { supabaseAdmin } from "./supabase/server";
+import { isActiveScopeItem } from "./scope-archive";
 
 const optionalTimeSchema = z.preprocess(
   (value) => (value === "" || value === null ? undefined : value),
@@ -45,7 +46,10 @@ export async function readClientProjectSchedule(
   if (result.error) throw result.error;
   return result.data
     .filter(
-      (row) => row.kind !== "scope" || row.data?.customerVisible !== false,
+      (row) =>
+        row.kind !== "scope" ||
+        (isActiveScopeItem(row.data || {}) &&
+          row.data?.customerVisible !== false),
     )
     .map((row) =>
       clientScheduleItemSchema.safeParse(

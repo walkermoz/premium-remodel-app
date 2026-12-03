@@ -7,6 +7,7 @@ import {
 } from "pdf-lib";
 import type { Quote, QuotePhoto, ScopeItem } from "./types";
 import { appearsOnCustomerQuote } from "./customer-quote-scope";
+import { isActiveScopeItem } from "./scope-archive";
 import { resolveQuotePriceDisplay } from "./quote-price-display";
 import {
   customerQuoteSectionName,
@@ -360,7 +361,7 @@ export async function buildQuotePdf(
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const logo = logoBytes ? await pdf.embedPng(logoBytes) : null;
   const items = scope
-    .filter((item) => item.projectId === quote.id)
+    .filter((item) => item.projectId === quote.id && isActiveScopeItem(item))
     .map((item, index) => ({ item, index }))
     .sort((a, b) => {
       if (a.item.position !== undefined && b.item.position !== undefined)

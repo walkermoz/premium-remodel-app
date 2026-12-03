@@ -1,3 +1,4 @@
+import { isActiveScopeItem } from "./scope-archive";
 import type {
   AcceptedScopeItem,
   MsaContractTerms,
@@ -16,10 +17,12 @@ export function acceptedScopeSnapshot(
     estimate: number;
     position?: number;
     customerVisible?: boolean;
+    archived?: boolean;
   }>,
   category: string,
 ): AcceptedScopeItem[] {
   return [...items]
+    .filter(isActiveScopeItem)
     .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity))
     .map((item) => ({
       section: item.sectionName?.trim() || category || "General scope",
@@ -204,7 +207,9 @@ export function msaPrefill(
   project: Project | Quote,
   items: ScopeItem[],
 ): MsaPrefill {
-  const currentItems = items.filter((item) => item.projectId === project.id);
+  const currentItems = items.filter(
+    (item) => item.projectId === project.id && isActiveScopeItem(item),
+  );
   const hasAcceptedScope = Boolean(project.acceptedQuoteScope?.length);
   const scope = hasAcceptedScope
     ? project.acceptedQuoteScope!

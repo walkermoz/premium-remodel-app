@@ -6,6 +6,7 @@ import type {
   Task,
   Workspace,
 } from "./types";
+import { isActiveScopeItem } from "./scope-archive";
 
 export type CalendarKind = "task" | "start" | "finish" | "appointment";
 export interface CalendarEntry {
@@ -108,6 +109,7 @@ export function calendarEntries(
     });
   }
   for (const item of workspace.scope || []) {
+    if (!isActiveScopeItem(item)) continue;
     const project = projects.get(item.projectId);
     if (
       !project ||

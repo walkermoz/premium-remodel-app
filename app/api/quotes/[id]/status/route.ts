@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isActiveScopeItem } from "@/lib/scope-archive";
 import { getBusinessConfig } from "@/lib/business-config";
 import { canEditWorkspaceRecord } from "@/lib/workspace-tab-access";
 import { apiError, checkOrigin, HttpError, requireUser } from "@/lib/auth";
@@ -39,7 +40,7 @@ export async function POST(
     const patch: Record<string, unknown> = { ...quote, status: input.status };
     if (input.status === "Accepted" && quote.status !== "Accepted") {
       const scope = (await getWorkspace(user)).scope.filter(
-        (i) => i.projectId === quote.id,
+        (i) => i.projectId === quote.id && isActiveScopeItem(i),
       );
       if (!scope.length)
         throw new HttpError(400, "Add quote items before marking it accepted.");
