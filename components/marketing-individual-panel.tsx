@@ -318,7 +318,9 @@ export function IndividualCampaignDetail({
 }) {
   const [generating, setGenerating] = useState(false);
   const [working, setWorking] = useState(false);
+  const [regeneratingId, setRegeneratingId] = useState("");
   const [selectedId, setSelectedId] = useState("");
+  const selectedIdRef = useRef("");
   const [editSubject, setEditSubject] = useState("");
   const [editBody, setEditBody] = useState("");
   const [error, setError] = useState("");
@@ -372,6 +374,7 @@ export function IndividualCampaignDetail({
     );
 
   function open(delivery: MarketingDelivery) {
+    selectedIdRef.current = delivery.id;
     setSelectedId(delivery.id);
     setEditSubject(delivery.subject || "");
     setEditBody(delivery.body || "");
@@ -503,6 +506,43 @@ export function IndividualCampaignDetail({
     }
   }
 
+  async function regenerate(delivery: MarketingDelivery) {
+    if (demo || working || generating || sending) return;
+    setRegeneratingId(delivery.id);
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = (await action({
+        action: "regenerateIndividual",
+        campaignId: campaign.id,
+        deliveryId: delivery.id,
+      })) as { outcome: string; subject?: string; body?: string };
+      await refresh();
+      if (result.outcome === "generated" && result.subject && result.body) {
+        if (selectedIdRef.current === delivery.id) {
+          setEditSubject(result.subject);
+          setEditBody(result.body);
+        }
+        setNotice("New draft ready. Review and approve it before sending.");
+      } else if (result.outcome === "failed") {
+        setError(
+          "OpenRouter could not regenerate this row. The previous text is still available to edit or approve.",
+        );
+      } else {
+        setNotice("This row is already being generated. Refresh to review it.");
+      }
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Could not regenerate draft.",
+      );
+      await refresh();
+    } finally {
+      setRegeneratingId("");
+      setWorking(false);
+    }
+  }
+
   return (
     <div className={styles.workspace}>
       <div className={styles.sectionTop}>
@@ -583,7 +623,7 @@ export function IndividualCampaignDetail({
             <button
               className="button secondary small-button"
               onClick={() => void generate()}
-              disabled={generating || !queued || !aiReady}
+              disabled={generating || working || !queued || !aiReady}
             >
               <Sparkles size={15} />{" "}
               {generating ? "Generating…" : "Generate drafts"}
@@ -608,7 +648,7 @@ export function IndividualCampaignDetail({
             if (pendingDeliveries[0])
               void showPreview("send", pendingDeliveries[0]);
           }}
-          disabled={sending || !sendableCount || !senderReady}
+          disabled={sending || working || !sendableCount || !senderReady}
         >
           <Send size={15} />{" "}
           {sending
@@ -738,22 +778,21 @@ export function IndividualCampaignDetail({
                   >
                     Save and approve
                   </button>
-                  {selected.state === "generation_failed" && (
+                  {["ready", "pending", "generation_failed"].includes(
+                    selected.state,
+                  ) && (
                     <button
                       className="button secondary"
-                      onClick={() =>
-                        void mutate(
-                          {
-                            action: "retryGeneration",
-                            campaignId: campaign.id,
-                            deliveryId: selected.id,
-                          },
-                          "Row queued for regeneration.",
-                        )
+                      onClick={() => void regenerate(selected)}
+                      disabled={
+                        working || generating || sending || !aiReady || demo
                       }
-                      disabled={working}
+                      title="Replaces this draft and requires approval again before sending"
                     >
-                      <RefreshCw size={14} /> Retry AI
+                      <RefreshCw size={14} />{" "}
+                      {regeneratingId === selected.id
+                        ? "Regenerating…"
+                        : "Regenerate draft"}
                     </button>
                   )}
                   <button

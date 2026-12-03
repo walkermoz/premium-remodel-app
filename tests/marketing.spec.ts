@@ -71,6 +71,9 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   await expect(page.getByRole("textbox", { name: "Subject" })).toHaveValue(
     "A quick introduction for Sample Plumbing",
   );
+  await expect(
+    page.getByRole("button", { name: "Regenerate draft" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Preview formatted email" }).click();
   await expect(
     page.getByRole("dialog", { name: "Formatted email preview" }),

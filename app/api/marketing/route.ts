@@ -5,6 +5,7 @@ import {
   createIndividualCampaign,
   generateNextIndividual,
   individualInputSchema,
+  regenerateIndividualDelivery,
   retryIndividualGeneration,
   reviewIndividualDelivery,
   skipIndividualDelivery,
@@ -23,6 +24,7 @@ import { requireOrganizationCapability } from "@/lib/organization-permissions";
 import { requireWorkspaceTabs } from "@/lib/workspace-tab-access-server";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -52,6 +54,11 @@ const actionSchema = z.discriminatedUnion("action", [
   }),
   individualInputSchema.extend({ action: z.literal("createIndividual") }),
   z.object({ action: z.literal("generateNext"), campaignId: z.uuid() }),
+  z.object({
+    action: z.literal("regenerateIndividual"),
+    campaignId: z.uuid(),
+    deliveryId: z.uuid(),
+  }),
   z.object({
     action: z.literal("reviewIndividual"),
     campaignId: z.uuid(),
@@ -136,6 +143,16 @@ export async function POST(request: Request) {
       await limitAttempts(`marketing-generate:${user.organizationId}`, 500);
       return Response.json(
         await generateNextIndividual(user, input.campaignId),
+      );
+    }
+    if (input.action === "regenerateIndividual") {
+      await limitAttempts(`marketing-generate:${user.organizationId}`, 500);
+      return Response.json(
+        await regenerateIndividualDelivery(
+          user,
+          input.campaignId,
+          input.deliveryId,
+        ),
       );
     }
     if (input.action === "reviewIndividual") {
