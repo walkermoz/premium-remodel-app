@@ -137,7 +137,7 @@ export default function ScopeWorkRow({
     archive: onSave ? (
       <button
         type="button"
-        className="scope-archive-button"
+        className="icon-button"
         disabled={locked}
         aria-label={`${item.archived ? "Restore" : "Archive"} ${item.title}`}
         title={
@@ -147,8 +147,11 @@ export default function ScopeWorkRow({
         }
         onClick={() => void save({ archived: !item.archived })}
       >
-        {item.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />}
-        {item.archived ? "Restore" : "Archive"}
+        {item.archived ? (
+          <ArchiveRestore size={14} aria-hidden="true" />
+        ) : (
+          <Archive size={14} aria-hidden="true" />
+        )}
       </button>
     ) : null,
     contractor:
