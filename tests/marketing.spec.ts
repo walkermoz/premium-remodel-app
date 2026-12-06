@@ -99,8 +99,8 @@ test("Individual send previews CSV rows and a prepared draft", async ({
     page
       .frameLocator('iframe[title="Rendered email body"]')
       .locator("p")
-      .filter({ hasText: "Best regards," }),
-  ).toContainText("Alex Morgan");
+      .filter({ hasText: "Thanks," }),
+  ).toHaveText(/Thanks,\s*Alex Morgan/);
   await expect(
     page.getByRole("dialog", { name: "Formatted email preview" }),
   ).toBeVisible();
@@ -114,8 +114,14 @@ test("Individual send previews CSV rows and a prepared draft", async ({
     page
       .frameLocator('iframe[title="Rendered email body"]')
       .locator("p")
-      .filter({ hasText: "Thanks," }),
+      .filter({ hasText: "Best regards," }),
   ).toHaveCount(0);
+  await expect(
+    page
+      .frameLocator('iframe[title="Rendered email body"]')
+      .locator("p")
+      .filter({ hasText: "Thanks," }),
+  ).toHaveCount(1);
   await expect(
     page.frameLocator('iframe[title="Rendered email body"]').locator("body"),
   ).not.toContainText("Advertisement");
