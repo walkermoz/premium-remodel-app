@@ -1,21 +1,57 @@
-const closingLine = /^(?:best regards|kind regards|warm regards|regards|thanks|thank you|sincerely|cheers|all the best|best|from)[,.!]?$/i;
-const closingPrefix = /^(?:best regards|kind regards|warm regards|regards|thanks|thank you|sincerely|cheers|all the best|best|from)[,.!]?\s+/i;
+const closingLine =
+  /^(?:best regards|kind regards|warm regards|regards|thanks|thank you|sincerely|cheers|all the best|best|from)[,.!]?$/i;
+const closingPrefix =
+  /^(?:best regards|kind regards|warm regards|regards|thanks|thank you|sincerely|cheers|all the best|best|from)[,.!]?\s+/i;
 
-export function addMarketingSenderName(body: string, senderName: string | null) {
-  const message = body.trimEnd();
-  const name = senderName?.trim();
-  if (!name) return message;
-
-  const lines = message.split(/\r?\n/);
+function closingParts(body: string, name: string) {
+  const lines = body.trimEnd().split(/\r?\n/);
   const last = lines.at(-1)?.trim() || "";
-  const previous = lines.at(-2)?.trim() || "";
-  if (
-    last.toLowerCase() === name.toLowerCase() ||
-    (last.toLowerCase().endsWith(name.toLowerCase()) &&
-      closingPrefix.test(last)) ||
-    closingLine.test(previous)
-  )
-    return message;
-  if (closingLine.test(last)) return `${message}\n${name}`;
-  return `${message}\n\nBest regards,\n${name}`;
+  let signature: string | undefined;
+  if (last.toLowerCase() === name.toLowerCase()) lines.pop();
+  else if (
+    closingPrefix.test(last) &&
+    last.toLowerCase().endsWith(name.toLowerCase())
+  ) {
+    lines[lines.length - 1] = last.slice(0, -name.length).trim();
+  } else if (
+    !closingLine.test(last) &&
+    closingLine.test(
+      lines
+        .slice(0, -1)
+        .filter((line) => line.trim())
+        .at(-1)
+        ?.trim() || "",
+    )
+  ) {
+    signature = lines.pop()!.trim();
+  }
+  let closing: string | undefined;
+  while (lines.length) {
+    const line = lines.at(-1)!.trim();
+    if (!line) lines.pop();
+    else if (closingLine.test(line)) closing = lines.pop()!.trim();
+    else break;
+  }
+  return { message: lines.join("\n").trimEnd(), closing, signature };
+}
+
+/** Generated drafts use one closing; the chosen sender name is added at delivery. */
+export function generatedMarketingClosing(
+  body: string,
+  senderName: string | null,
+) {
+  const name = senderName?.trim();
+  if (!name) return body.trimEnd();
+  const { message } = closingParts(body, name);
+  return `${message}\n\nThanks,`;
+}
+
+export function addMarketingSenderName(
+  body: string,
+  senderName: string | null,
+) {
+  const name = senderName?.trim();
+  if (!name) return body.trimEnd();
+  const { message, closing, signature } = closingParts(body, name);
+  return `${message}\n\n${closing || "Thanks,"}\n${signature || name}`;
 }
