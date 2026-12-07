@@ -162,7 +162,7 @@ test("archived scope is excluded from the customer PDF and its price total", asy
   await task.destroy();
 });
 
-test("unsigned quote preview identifies signing locations and centers the total vertically", async ({}, testInfo) => {
+test("unsigned quote preview has printable acceptance lines and centers the total vertically", async ({}, testInfo) => {
   const previewQuote: Quote = {
     ...quote,
     name: "Kitchen Remodel",
@@ -205,12 +205,21 @@ test("unsigned quote preview identifies signing locations and centers the total 
       height: number;
     } => "str" in item,
   );
+  const printName = items.find((item) => item.str === "Print Name")!;
+  const date = items.find((item) => item.str === "Date")!;
+  const signName = items.find((item) => item.str === "Sign Name")!;
+  expect(printName).toBeTruthy();
+  expect(date).toBeTruthy();
+  expect(signName).toBeTruthy();
+  expect(printName.transform[5]).toBe(date.transform[5]);
+  expect(date.transform[4]).toBeGreaterThan(printName.transform[4]);
+  expect(signName.transform[5]).toBeLessThan(printName.transform[5]);
   for (const hint of [
     "Signature will appear here",
     "Printed name will appear here",
     "Date: Filled automatically when signed",
   ])
-    expect(items.some((item) => item.str === hint)).toBe(true);
+    expect(items.some((item) => item.str === hint)).toBe(false);
   const amount = items.find((item) => item.str === "$100.00")!;
   const label = items.find((item) => item.str === "TOTAL PROJECT INVESTMENT")!;
   const pdf = await PDFDocument.load(bytes);

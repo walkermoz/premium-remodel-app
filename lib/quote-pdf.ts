@@ -315,32 +315,19 @@ function drawUnsignedQuotePdfAcceptance(
   cursor: number,
   regular: PDFFont,
 ) {
-  drawTop(page, "Signature", LEFT, cursor, regular, 8);
-  drawTop(page, "Print name", 280, cursor, regular, 8);
-  for (const [x, width, hint] of [
-    [LEFT, 210, "Signature will appear here"],
-    [280, RIGHT - 280, "Printed name will appear here"],
+  for (const [label, x, right, top] of [
+    ["Print Name", LEFT, 380, cursor],
+    ["Date", 410, RIGHT, cursor],
+    ["Sign Name", LEFT, RIGHT, cursor + 38],
   ] as const) {
-    page.drawRectangle({
-      x: x + 0.5,
-      y: PAGE_HEIGHT - cursor - 55,
-      width: width - 1,
-      height: 40,
-      color: colors.pale,
-      borderColor: colors.line,
-      borderWidth: 0.5,
+    drawTop(page, label, x, top, regular, 8);
+    page.drawLine({
+      start: { x, y: PAGE_HEIGHT - top - 24 },
+      end: { x: right, y: PAGE_HEIGHT - top - 24 },
+      thickness: 0.6,
+      color: colors.navy,
     });
-    drawTop(page, hint, x + 8, cursor + 30, regular, 8, colors.muted);
   }
-  drawTop(
-    page,
-    "Date: Filled automatically when signed",
-    LEFT,
-    cursor + 58,
-    regular,
-    8,
-    colors.muted,
-  );
 }
 
 export async function buildQuotePdf(
