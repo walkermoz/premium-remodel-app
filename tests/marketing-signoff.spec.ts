@@ -45,18 +45,19 @@ test("blank lines and duplicate closings never add a second sign-off", () => {
   }
 });
 
-test("generated drafts use Thanks and delivery adds the sender name once", () => {
+test("generated drafts include the sender name and delivery does not duplicate it", () => {
   const body = "Hi Krista,\n\nWould you be open to a quick call next week?";
   for (const ending of [
     "",
     "\n\nBest regards,",
     "\n\nThanks,\n\nBest Regards,\nMatthew Magner",
+    "\n\nThanks,\nJordan",
   ]) {
     const generated = generatedMarketingClosing(
       body + ending,
       "Matthew Magner",
     );
-    expect(generated).toBe(`${body}\n\nThanks,`);
+    expect(generated).toBe(`${body}\n\nThanks,\nMatthew Magner`);
     expect(addMarketingSenderName(generated, "Matthew Magner")).toBe(
       `${body}\n\nThanks,\nMatthew Magner`,
     );

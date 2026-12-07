@@ -302,11 +302,11 @@ export async function generateNextIndividual(
       };
       const content = payload.choices?.[0]?.message?.content;
       if (content) {
-        generated = generatedSchema.parse(JSON.parse(content));
-        generated.body = generatedMarketingClosing(
-          generated.body,
-          campaign.sender_name,
-        );
+        const draft = generatedSchema.parse(JSON.parse(content));
+        generated = generatedSchema.parse({
+          ...draft,
+          body: generatedMarketingClosing(draft.body, campaign.sender_name),
+        });
       } else errorText = "OpenRouter returned an empty draft.";
     }
   } catch {

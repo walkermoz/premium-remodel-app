@@ -35,7 +35,7 @@ function closingParts(body: string, name: string) {
   return { message: lines.join("\n").trimEnd(), closing, signature };
 }
 
-/** Generated drafts use one closing; the chosen sender name is added at delivery. */
+/** Save the complete sign-off so the draft, preview and sent email agree. */
 export function generatedMarketingClosing(
   body: string,
   senderName: string | null,
@@ -43,7 +43,7 @@ export function generatedMarketingClosing(
   const name = senderName?.trim();
   if (!name) return body.trimEnd();
   const { message } = closingParts(body, name);
-  return `${message}\n\nThanks,`;
+  return `${message}\n\nThanks,\n${name}`;
 }
 
 export function addMarketingSenderName(
