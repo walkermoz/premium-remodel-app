@@ -458,34 +458,39 @@ export default function MarketingPanel({
     }
   }
 
+  const individualDetail =
+    view === "campaigns" && active?.mode === "individual";
+
   return (
     <section className={styles.shell} aria-label="Marketing email">
-      <div className={styles.heading}>
-        <div>
-          <span className="eyebrow">OUTREACH</span>
-          <h1>
-            Marketing<span className="accent">.</span>
-          </h1>
-          <p>Review and send campaigns from a connected Gmail mailbox.</p>
+      {!individualDetail && (
+        <div className={styles.heading}>
+          <div>
+            <span className="eyebrow">OUTREACH</span>
+            <h1>
+              Marketing<span className="accent">.</span>
+            </h1>
+            <p>Review and send campaigns from a connected Gmail mailbox.</p>
+          </div>
+          <div className={styles.headingActions}>
+            <button
+              className="button primary"
+              onClick={() => {
+                setView(view === "choose" ? "campaigns" : "choose");
+                setActiveId("");
+              }}
+            >
+              {view === "choose" ? (
+                "Campaigns"
+              ) : (
+                <>
+                  <Plus size={15} /> New campaign
+                </>
+              )}
+            </button>
+          </div>
         </div>
-        <div className={styles.headingActions}>
-          <button
-            className="button primary"
-            onClick={() => {
-              setView(view === "choose" ? "campaigns" : "choose");
-              setActiveId("");
-            }}
-          >
-            {view === "choose" ? (
-              "Campaigns"
-            ) : (
-              <>
-                <Plus size={15} /> New campaign
-              </>
-            )}
-          </button>
-        </div>
-      </div>
+      )}
 
       {error && (
         <div className={styles.error} role="alert">
@@ -497,26 +502,29 @@ export default function MarketingPanel({
           {notice}
         </div>
       )}
-      <div className={styles.statusLine}>
-        <span>
-          <Mail size={15} />{" "}
-          {loading
-            ? "Checking Gmail…"
-            : data?.senders.length
-              ? `${data.senders.length} Gmail sender${data.senders.length === 1 ? "" : "s"} connected`
-              : "Gmail is not connected"}
-        </span>
-        <span>
-          {eligibleContacts.length} eligible contact
-          {eligibleContacts.length === 1 ? "" : "s"}
-        </span>
-        {!data?.senders.length && !loading && (
-          <Link href="/?view=Settings#connections">
-            Connect Gmail in Settings <ArrowRight size={13} />
-          </Link>
-        )}
-      </div>
-      {data?.canConnectSender &&
+      {!individualDetail && (
+        <div className={styles.statusLine}>
+          <span>
+            <Mail size={15} />{" "}
+            {loading
+              ? "Checking Gmail…"
+              : data?.senders.length
+                ? `${data.senders.length} Gmail sender${data.senders.length === 1 ? "" : "s"} connected`
+                : "Gmail is not connected"}
+          </span>
+          <span>
+            {eligibleContacts.length} eligible contact
+            {eligibleContacts.length === 1 ? "" : "s"}
+          </span>
+          {!data?.senders.length && !loading && (
+            <Link href="/?view=Settings#connections">
+              Connect Gmail in Settings <ArrowRight size={13} />
+            </Link>
+          )}
+        </div>
+      )}
+      {!individualDetail &&
+        data?.canConnectSender &&
         data.senders.some((sender) => sender.kind === "marketing") && (
           <div
             className={styles.connectedSenders}
@@ -859,22 +867,24 @@ export default function MarketingPanel({
         </div>
       ) : (
         <div className={styles.workspace}>
-          <div className={styles.sectionTop}>
-            <div>
-              <h2>Campaigns</h2>
-              <p>
-                Drafts stay here until you send them. Delivery progress is saved
-                per recipient.
-              </p>
+          {!individualDetail && (
+            <div className={styles.sectionTop}>
+              <div>
+                <h2>Campaigns</h2>
+                <p>
+                  Drafts stay here until you send them. Delivery progress is
+                  saved per recipient.
+                </p>
+              </div>
+              <button
+                className={styles.refresh}
+                onClick={() => void refresh()}
+                aria-label="Refresh campaigns"
+              >
+                <RefreshCw size={15} />
+              </button>
             </div>
-            <button
-              className={styles.refresh}
-              onClick={() => void refresh()}
-              aria-label="Refresh campaigns"
-            >
-              <RefreshCw size={15} />
-            </button>
-          </div>
+          )}
           {active?.mode === "individual" ? (
             <IndividualCampaignDetail
               campaign={active}
@@ -929,7 +939,9 @@ export default function MarketingPanel({
                   <select
                     aria-label="Marketing sender"
                     value={activeSender}
-                    disabled={active.state === "completed" || working || sending}
+                    disabled={
+                      active.state === "completed" || working || sending
+                    }
                     onChange={(event) => {
                       if (event.target.value === "connect-another") {
                         window.location.assign(

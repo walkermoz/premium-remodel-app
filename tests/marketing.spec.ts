@@ -66,6 +66,15 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   await expect(page.getByText("1 company row")).toBeVisible();
   await page.getByRole("button", { name: /Import and prepare drafts/ }).click();
   await expect(page.getByText("Sample Plumbing")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Writing instructions/ }),
+  ).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    page.getByRole("region", { name: "Contacts", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Email settings", exact: true }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Edit prompt" }).click();
   await page
     .getByRole("textbox", { name: "What should the notes say?" })
@@ -79,6 +88,10 @@ test("Individual send previews CSV rows and a prepared draft", async ({
       "Introduce our remodeling company to this local business and invite a reply about future projects.",
     ),
   ).toBeVisible();
+  await page.getByRole("button", { name: /Writing instructions/ }).click();
+  await expect(
+    page.getByRole("button", { name: /Writing instructions/ }),
+  ).toHaveAttribute("aria-expanded", "false");
   await expect(
     page.getByRole("button", { name: "Send 1 approved email" }),
   ).toBeEnabled();
@@ -290,7 +303,26 @@ test("Individual send previews CSV rows and a prepared draft", async ({
     path: ".local/marketing-options-desktop.png",
     fullPage: true,
   });
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await page.screenshot({
+    path: ".local/marketing-workspace-dark.png",
+    fullPage: true,
+    animations: "disabled",
+  });
   await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByRole("heading", { name: "Local business introductions", exact: true })
+    .scrollIntoViewIfNeeded();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({
+    path: ".local/marketing-workspace-mobile.png",
+    fullPage: true,
+    animations: "disabled",
+  });
   await page.getByRole("button", { name: "Add contact", exact: true }).click();
   await expect(addDialog).toBeVisible();
   expect((await addDialog.boundingBox())!.width).toBeLessThanOrEqual(390);
