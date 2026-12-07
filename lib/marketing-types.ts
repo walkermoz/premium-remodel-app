@@ -1,6 +1,8 @@
 export type MarketingMode = "bulk" | "individual";
+export type MarketingEmailFormat = "branded" | "text";
 
 export type MarketingCampaign = {
+  email_format?: MarketingEmailFormat;
   id: string;
   subject: string;
   body: string;
@@ -12,6 +14,7 @@ export type MarketingCampaign = {
 };
 
 export type MarketingDelivery = {
+  email_format?: MarketingEmailFormat | null;
   id: string;
   campaign_id: string;
   recipient_email: string;

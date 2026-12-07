@@ -14,7 +14,17 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { emailPreviewHtml, renderBusinessEmail } from "@/lib/email-template";
+import { emailPreviewHtml } from "@/lib/email-template";
+import {
+  renderMarketingMessage,
+  marketingDeliveryFormat,
+} from "@/lib/marketing-message";
+import {
+  marketingCsvRecipients,
+  uniqueMarketingRecipients,
+  type MarketingRecipientRow,
+} from "@/lib/marketing-recipients";
+import MarketingCampaignRecipients from "./marketing-campaign-recipients";
 import { addMarketingSenderName } from "@/lib/marketing-signoff";
 import {
   parseMarketingCsv,
@@ -24,6 +34,7 @@ import {
 import type {
   MarketingCampaign,
   MarketingDelivery,
+  MarketingEmailFormat,
 } from "@/lib/marketing-types";
 import styles from "./marketing-panel.module.css";
 
@@ -70,10 +81,7 @@ export function IndividualComposer({
     }));
   }, [csv, emailColumn]);
   const invalid = rows.filter((row) => !emailPattern.test(row.email));
-  const duplicates = rows.filter(
-    (row, index) =>
-      rows.findIndex((candidate) => candidate.email === row.email) < index,
-  );
+  const duplicateCount = uniqueMarketingRecipients(rows).duplicates;
 
   async function loadFile(file: File | undefined) {
     if (!file) return;
@@ -107,7 +115,7 @@ export function IndividualComposer({
   }
 
   async function importRows() {
-    if (!rows.length || invalid.length || duplicates.length) return;
+    if (!rows.length || invalid.length) return;
     setWorking(true);
     setError("");
     try {
@@ -115,7 +123,9 @@ export function IndividualComposer({
         name,
         brief,
         senderName,
-        rows: rows.map((row) => ({ email: row.email, fields: row.fields })),
+        rows: uniqueMarketingRecipients(
+          marketingCsvRecipients(csv!, emailColumn),
+        ).rows,
       });
     } catch (cause) {
       setError(
@@ -225,7 +235,7 @@ export function IndividualComposer({
               </label>
               <span>
                 {csv.rows.length} rows · {csv.headers.length} columns ·{" "}
-                {invalid.length} invalid emails · {duplicates.length} duplicates
+                {invalid.length} invalid emails · {duplicateCount} duplicates
               </span>
               <div className={styles.csvColumns}>
                 {csv.headers.map((header) => (
@@ -279,8 +289,10 @@ export function IndividualComposer({
       </div>
       <div className={styles.importFooter}>
         <span>
-          {invalid.length || duplicates.length
-            ? "Fix invalid or duplicate email rows in the CSV before continuing."
+          {invalid.length || duplicateCount
+            ? invalid.length
+              ? "Fix invalid email rows before continuing."
+              : "Duplicate emails will be ignored automatically."
             : "You can edit every generated subject and message before sending."}
         </span>
         <button
@@ -291,8 +303,7 @@ export function IndividualComposer({
             name.trim().length < 1 ||
             brief.trim().length < 20 ||
             !rows.length ||
-            !!invalid.length ||
-            !!duplicates.length
+            !!invalid.length
           }
           onClick={() => void importRows()}
         >
@@ -306,7 +317,7 @@ export function IndividualComposer({
 
 export function IndividualCampaignDetail({
   campaign,
-  deliveries,
+  deliveries: sourceDeliveries,
   sender,
   senders,
   canConnectSender,
@@ -333,6 +344,15 @@ export function IndividualCampaignDetail({
   action: (payload: object) => Promise<unknown>;
   refresh: () => Promise<void>;
 }) {
+  const [demoAdded, setDemoAdded] = useState<MarketingDelivery[]>([]);
+  const [demoFormat, setDemoFormat] = useState<MarketingEmailFormat | null>(
+    null,
+  );
+  const [addMode, setAddMode] = useState<"manual" | "csv" | null>(null);
+  const deliveries = demo
+    ? [...sourceDeliveries, ...demoAdded]
+    : sourceDeliveries;
+  const displayedFormat = demoFormat || campaign.email_format || "branded";
   const [generating, setGenerating] = useState(false);
   const [working, setWorking] = useState(false);
   const [regeneratingId, setRegeneratingId] = useState("");
@@ -456,29 +476,34 @@ export function IndividualCampaignDetail({
         ? (() => {
             const subject = draft?.subject || delivery.subject || "";
             const message = draft?.body || delivery.body || "";
-            const html = renderBusinessEmail({
-              preheader: subject,
-              title: subject,
-              message: addMarketingSenderName(
-                message,
-                ["sending", "sent", "failed", "unknown"].includes(
+            const html = renderMarketingMessage(
+              {
+                sender: effectiveSender,
+                recipient: delivery.recipient_email,
+                businessName,
+                subject,
+                body: addMarketingSenderName(
+                  message,
+                  ["sending", "sent", "failed", "unknown"].includes(
+                    delivery.state,
+                  )
+                    ? delivery.sender_name
+                    : displayedSenderName,
+                ),
+                emailFormat: marketingDeliveryFormat(
                   delivery.state,
-                )
-                  ? delivery.sender_name
-                  : displayedSenderName,
-              ),
-              showTitle: false,
-              logoSrc: new URL(
-                "/images/logo.png",
-                window.location.origin,
-              ).toString(),
-              business: {
-                name: businessName,
+                  delivery.email_format,
+                  displayedFormat,
+                ),
+                logoUrl: new URL(
+                  "/images/logo.png",
+                  window.location.origin,
+                ).toString(),
                 website: "https://premiumremodel.com",
-                email: effectiveSender,
                 phone: "(919) 454-4012",
               },
-            }).html;
+              true,
+            ).html;
             return {
               html,
               sender: effectiveSender,
@@ -567,6 +592,56 @@ export function IndividualCampaignDetail({
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not update draft.",
+      );
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function addRecipients(rows: MarketingRecipientRow[]) {
+    setWorking(true);
+    try {
+      let result: { added: number; duplicates: number; suppressed: number };
+      if (demo) {
+        const unique = uniqueMarketingRecipients(
+          rows,
+          deliveries.map((row) => row.recipient_email),
+        );
+        if (deliveries.length + unique.rows.length > 500)
+          throw new Error("Campaigns support up to 500 contacts.");
+        setDemoAdded((previous) => [
+          ...previous,
+          ...unique.rows.map((row) => ({
+            id: crypto.randomUUID(),
+            campaign_id: campaign.id,
+            recipient_email: row.email,
+            recipient_name: row.fields.contact_name || "",
+            fields: row.fields,
+            subject: null,
+            body: null,
+            sender_email: null,
+            sender_name: null,
+            approved_at: null,
+            state: "needs_generation" as const,
+            error: null,
+            completed_at: null,
+          })),
+        ]);
+        result = {
+          added: unique.rows.length,
+          duplicates: unique.duplicates,
+          suppressed: 0,
+        };
+      } else {
+        result = (await action({
+          action: "addIndividualRecipients",
+          campaignId: campaign.id,
+          rows,
+        })) as typeof result;
+        await refresh();
+      }
+      setNotice(
+        `Added ${result.added} contacts. ${result.duplicates} duplicates ignored. ${result.suppressed} unsubscribed addresses excluded.`,
       );
     } finally {
       setWorking(false);
@@ -760,6 +835,46 @@ export function IndividualCampaignDetail({
       </div>
       <div className={styles.individualToolbar}>
         <label className={styles.senderChoice}>
+          Email format
+          <select
+            aria-label="Email format"
+            value={displayedFormat}
+            disabled={working || sending || !canReview}
+            onChange={(event) => {
+              const emailFormat = event.target.value as MarketingEmailFormat;
+              if (demo) setDemoFormat(emailFormat);
+              else
+                void mutate(
+                  {
+                    action: "setEmailFormat",
+                    campaignId: campaign.id,
+                    emailFormat,
+                  },
+                  "Email format saved for unsent emails.",
+                );
+            }}
+          >
+            <option value="branded">Branded email</option>
+            <option value="text">Plain text (normal email)</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          className="button secondary small-button"
+          disabled={working || sending || deliveries.length >= 500}
+          onClick={() => setAddMode("manual")}
+        >
+          Add contact
+        </button>
+        <button
+          type="button"
+          className="button secondary small-button"
+          disabled={working || sending || deliveries.length >= 500}
+          onClick={() => setAddMode("csv")}
+        >
+          <Upload size={15} /> Import CSV
+        </button>
+        <label className={styles.senderChoice}>
           From
           <select
             aria-label="Marketing sender"
@@ -933,7 +1048,7 @@ export function IndividualCampaignDetail({
                       )
                     }
                   >
-                    <Eye size={15} /> Preview formatted email
+                    <Eye size={15} /> Preview email
                   </button>
                 )}
               <div className={styles.reviewActions}>
@@ -1004,13 +1119,21 @@ export function IndividualCampaignDetail({
           )}
         </div>
       </div>
+      {addMode && (
+        <MarketingCampaignRecipients
+          mode={addMode}
+          existingEmails={deliveries.map((row) => row.recipient_email)}
+          onClose={() => setAddMode(null)}
+          onAdd={addRecipients}
+        />
+      )}
       {previewMode && (
         <div className={styles.emailPreviewOverlay} onClick={closePreview}>
           <section
             className={styles.emailPreviewDialog}
             role="dialog"
             aria-modal="true"
-            aria-label="Formatted email preview"
+            aria-label="Email preview"
             onClick={(event) => event.stopPropagation()}
           >
             <header className={styles.emailPreviewHeader}>
@@ -1019,7 +1142,7 @@ export function IndividualCampaignDetail({
                 <h2>
                   {previewMode === "send"
                     ? `Review ${sendableCount} approved email${sendableCount === 1 ? "" : "s"}`
-                    : "Formatted email preview"}
+                    : "Email preview"}
                 </h2>
                 <p>
                   {previewMode === "send"
