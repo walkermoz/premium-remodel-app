@@ -1049,3 +1049,9 @@
     flex-direction: column;
   }
 }
+.recipientForm {
+  display: grid;
+  gap: 18px;
+  padding: 24px;
+  min-width: 0;
+}

@@ -6,12 +6,15 @@ import { HttpError, type WorkspaceUser } from "./auth";
 import { getBusinessConfig } from "./business-config";
 import { supabaseAdmin } from "./supabase/server";
 import { generatedMarketingClosing } from "./marketing-signoff";
+import { uniqueMarketingRecipients } from "./marketing-recipients";
 
-const fieldsSchema = z.record(
-  z.string().trim().min(1).max(80),
-  z.string().max(500),
-);
-const rowSchema = z.object({
+const fieldsSchema = z
+  .record(z.string().trim().min(1).max(80), z.string().max(500))
+  .refine(
+    (fields) => Object.keys(fields).length <= 40,
+    "Use up to 40 contact fields.",
+  );
+export const marketingRowSchema = z.object({
   email: z.email().max(320),
   fields: fieldsSchema,
 });
@@ -27,7 +30,7 @@ export const individualInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
   brief: z.string().trim().min(20).max(2_000),
   senderName: marketingSenderNameSchema.optional(),
-  rows: z.array(rowSchema).min(1).max(500),
+  rows: z.array(marketingRowSchema).min(1).max(500),
 });
 
 const generatedSchema = z.object({
@@ -54,7 +57,7 @@ export async function createIndividualCampaign(
     );
   const admin = supabaseAdmin();
   const unique = new Map<string, Record<string, string>>();
-  for (const row of parsed.rows)
+  for (const row of uniqueMarketingRecipients(parsed.rows).rows)
     unique.set(row.email.trim().toLowerCase(), row.fields);
   const emails = [...unique.keys()];
   const existing = new Map<string, string>();
@@ -147,6 +150,50 @@ async function individualCampaign(user: WorkspaceUser, campaignId: string) {
   if (!result.data || result.data.mode !== "individual")
     throw new HttpError(404, "Individual campaign not found.");
   return result.data;
+}
+
+export async function addIndividualRecipients(
+  user: WorkspaceUser,
+  campaignId: string,
+  rows: Array<z.infer<typeof marketingRowSchema>>,
+) {
+  const parsed = z.array(marketingRowSchema).min(1).max(500).parse(rows);
+  const result = await supabaseAdmin().rpc(
+    "remodel_append_marketing_recipients",
+    {
+      org_id: user.organizationId,
+      target_campaign: campaignId,
+      new_rows: parsed,
+    },
+  );
+  if (result.error) {
+    if (result.error.code === "22023")
+      throw new HttpError(400, result.error.message);
+    throw result.error;
+  }
+  return result.data as {
+    added: number;
+    duplicates: number;
+    suppressed: number;
+  };
+}
+
+export async function setMarketingEmailFormat(
+  user: WorkspaceUser,
+  campaignId: string,
+  emailFormat: "branded" | "text",
+) {
+  const result = await supabaseAdmin()
+    .from("remodel_marketing_campaigns")
+    .update({ email_format: emailFormat, updated_at: new Date().toISOString() })
+    .eq("organization_id", user.organizationId)
+    .eq("id", campaignId)
+    .neq("state", "completed")
+    .select("id")
+    .maybeSingle();
+  if (result.error) throw result.error;
+  if (!result.data)
+    throw new HttpError(409, "This campaign is complete or unavailable.");
 }
 
 export async function updateIndividualCampaignBrief(

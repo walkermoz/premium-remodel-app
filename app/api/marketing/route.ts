@@ -2,6 +2,9 @@ import { z } from "zod";
 import { apiError, checkOrigin, limitAttempts, requireUser } from "@/lib/auth";
 import {
   approveAllGenerated,
+  addIndividualRecipients,
+  setMarketingEmailFormat,
+  marketingRowSchema,
   createIndividualCampaign,
   generateNextIndividual,
   individualInputSchema,
@@ -29,6 +32,16 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const actionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("setEmailFormat"),
+    campaignId: z.uuid(),
+    emailFormat: z.enum(["branded", "text"]),
+  }),
+  z.object({
+    action: z.literal("addIndividualRecipients"),
+    campaignId: z.uuid(),
+    rows: z.array(marketingRowSchema).min(1).max(500),
+  }),
   z.object({
     action: z.literal("subscribe"),
     contactId: z.uuid(),
@@ -108,6 +121,16 @@ export async function POST(request: Request) {
     await requireWorkspaceTabs(user, "Marketing");
     await requireOrganizationCapability(user, "marketing.manage");
     const input = actionSchema.parse(await request.json());
+    if (input.action === "setEmailFormat") {
+      await setMarketingEmailFormat(user, input.campaignId, input.emailFormat);
+      return Response.json({ ok: true });
+    }
+    if (input.action === "addIndividualRecipients") {
+      await limitAttempts(`marketing-add:${user.organizationId}`, 60);
+      return Response.json(
+        await addIndividualRecipients(user, input.campaignId, input.rows),
+      );
+    }
     if (input.action === "subscribe") {
       await subscribeContact(user, input.contactId, input.consentSource);
       return Response.json({ ok: true });

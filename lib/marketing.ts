@@ -6,7 +6,15 @@ import { appOrigin, HttpError, type WorkspaceUser } from "./auth";
 import { getBusinessConfig } from "./business-config";
 import { getBusinessLogoBytes } from "./business-logo";
 import { addMarketingSenderName } from "./marketing-signoff";
-import { renderBusinessEmail } from "./email-template";
+import {
+  renderMarketingMessage,
+  marketingDeliveryFormat,
+} from "./marketing-message";
+import {
+  marketingRawMessage as buildMarketingRawMessage,
+  MarketingHeaderError,
+  type MarketingMessageInput,
+} from "./marketing-mime";
 import {
   gmailAccessTokenForOrganization,
   gmailAccessTokenForMarketingSender,
@@ -31,12 +39,6 @@ function groups<T>(values: T[], size = 100) {
   return result;
 }
 
-function cleanHeader(value: string) {
-  if (/[\r\n\x00-\x1f\x7f]/.test(value))
-    throw new HttpError(400, "Email headers contain invalid characters.");
-  return value;
-}
-
 async function contactForOrganization(user: WorkspaceUser, contactId: string) {
   const { data, error } = await supabaseAdmin()
     .from("remodel_records")
@@ -55,7 +57,9 @@ export async function marketingOverview(user: WorkspaceUser) {
   const [campaigns, sender, senders, canConnectSender] = await Promise.all([
     admin
       .from("remodel_marketing_campaigns")
-      .select("id,subject,body,mode,state,sender_email,sender_name,created_at")
+      .select(
+        "id,subject,body,mode,state,sender_email,sender_name,email_format,created_at",
+      )
       .eq("organization_id", user.organizationId)
       .order("created_at", { ascending: false })
       .limit(25),
@@ -87,10 +91,11 @@ export async function marketingOverview(user: WorkspaceUser) {
     const page = await admin
       .from("remodel_marketing_deliveries")
       .select(
-        "id,campaign_id,recipient_email,recipient_name,fields,subject,body,sender_email,sender_name,approved_at,state,error,completed_at",
+        "id,campaign_id,recipient_email,recipient_name,fields,subject,body,sender_email,sender_name,email_format,approved_at,state,error,completed_at",
       )
       .eq("organization_id", user.organizationId)
       .in("campaign_id", ids)
+      .order("position", { ascending: true, nullsFirst: true })
       .order("id")
       .range(start, start + 999);
     if (page.error) throw page.error;
@@ -129,7 +134,10 @@ export async function setMarketingCampaignSender(
     .maybeSingle();
   if (result.error) throw result.error;
   if (!result.data)
-    throw new HttpError(409, "The sender cannot be changed after the campaign is complete.");
+    throw new HttpError(
+      409,
+      "The sender cannot be changed after the campaign is complete.",
+    );
 }
 
 async function selectedMarketingSender(
@@ -294,115 +302,14 @@ export async function createCampaign(user: WorkspaceUser, input: unknown) {
   return created.data.id as string;
 }
 
-function encodedSubject(subject: string) {
-  return `=?UTF-8?B?${Buffer.from(cleanHeader(subject), "utf8").toString("base64")}?=`;
-}
-
-function mimeBody(value: string) {
-  return (
-    Buffer.from(value, "utf8")
-      .toString("base64")
-      .match(/.{1,76}/g)
-      ?.join("\r\n") || ""
-  );
-}
-
-type MarketingMessageContent = {
-  sender: string;
-  recipient: string;
-  businessName: string;
-  subject: string;
-  body: string;
-  website: string;
-  phone: string;
-  logo?: Uint8Array | null;
-  logoUrl?: string;
-};
-
-type MarketingMessageInput = MarketingMessageContent & {
-  unsubscribeUrl: string;
-};
-
-function renderMarketingMessage(
-  input: MarketingMessageContent,
-  preview = false,
-) {
-  const logoSrc = input.logo
-    ? preview
-      ? `data:image/png;base64,${Buffer.from(input.logo).toString("base64")}`
-      : "cid:servicebuddy-business-logo"
-    : input.logoUrl?.startsWith("https://")
-      ? input.logoUrl
-      : "";
-  return renderBusinessEmail({
-    preheader: input.subject,
-    title: input.subject,
-    message: input.body,
-    showTitle: false,
-    logoSrc,
-    business: {
-      name: input.businessName,
-      website: input.website,
-      email: input.sender,
-      phone: input.phone,
-    },
-  });
-}
-
 export function marketingRawMessage(input: MarketingMessageInput) {
-  const rendered = renderMarketingMessage(input);
-  const boundary = `servicebuddy-marketing-${randomBytes(12).toString("hex")}`;
-  const alternativeBoundary = `servicebuddy-marketing-alternative-${randomBytes(12).toString("hex")}`;
-  const contentBoundary = input.logo ? alternativeBoundary : boundary;
-  return Buffer.from(
-    [
-      `From: ${encodedSubject(input.businessName)} <${cleanHeader(input.sender)}>`,
-      `To: ${cleanHeader(input.recipient)}`,
-      `Subject: ${encodedSubject(input.subject)}`,
-      `List-Unsubscribe: <${cleanHeader(input.unsubscribeUrl)}>`,
-      "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
-      "MIME-Version: 1.0",
-      input.logo
-        ? `Content-Type: multipart/related; boundary="${boundary}"`
-        : `Content-Type: multipart/alternative; boundary="${boundary}"`,
-      "",
-      ...(input.logo
-        ? [
-            `--${boundary}`,
-            `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`,
-            "",
-          ]
-        : []),
-      `--${contentBoundary}`,
-      'Content-Type: text/plain; charset="UTF-8"',
-      "Content-Transfer-Encoding: base64",
-      "",
-      mimeBody(rendered.text),
-      `--${contentBoundary}`,
-      'Content-Type: text/html; charset="UTF-8"',
-      "Content-Transfer-Encoding: base64",
-      "",
-      mimeBody(rendered.html),
-      ...(input.logo
-        ? [
-            `--${alternativeBoundary}--`,
-            `--${boundary}`,
-            'Content-Type: image/png; name="business-logo.png"',
-            "Content-Transfer-Encoding: base64",
-            "Content-ID: <servicebuddy-business-logo>",
-            'Content-Disposition: inline; filename="business-logo.png"',
-            "",
-            Buffer.from(input.logo)
-              .toString("base64")
-              .match(/.{1,76}/g)
-              ?.join("\r\n") || "",
-          ]
-        : []),
-      `--${boundary}--`,
-      "",
-    ].join("\r\n"),
-    "utf8",
-  ).toString("base64url");
+  try {
+    return buildMarketingRawMessage(input);
+  } catch (error) {
+    if (error instanceof MarketingHeaderError)
+      throw new HttpError(400, error.message);
+    throw error;
+  }
 }
 
 export async function previewMarketingEmail(
@@ -415,13 +322,15 @@ export async function previewMarketingEmail(
   const [campaign, delivery] = await Promise.all([
     admin
       .from("remodel_marketing_campaigns")
-      .select("id,subject,body,mode,sender_email,sender_name")
+      .select("id,subject,body,mode,sender_email,sender_name,email_format")
       .eq("organization_id", user.organizationId)
       .eq("id", campaignId)
       .maybeSingle(),
     admin
       .from("remodel_marketing_deliveries")
-      .select("id,campaign_id,recipient_email,subject,body,sender_email,sender_name,state")
+      .select(
+        "id,campaign_id,recipient_email,subject,body,sender_email,sender_name,email_format,state",
+      )
       .eq("organization_id", user.organizationId)
       .eq("campaign_id", campaignId)
       .eq("id", deliveryId)
@@ -440,9 +349,16 @@ export async function previewMarketingEmail(
   if (subscriber.error) throw subscriber.error;
   if (!subscriber.data)
     throw new HttpError(409, "The recipient is no longer in the audience.");
+  const emailFormat = marketingDeliveryFormat(
+    delivery.data.state,
+    delivery.data.email_format,
+    campaign.data.email_format,
+  );
   const [config, logo] = await Promise.all([
     getBusinessConfig(user),
-    getBusinessLogoBytes(user.organizationId),
+    emailFormat === "text"
+      ? Promise.resolve(null)
+      : getBusinessLogoBytes(user.organizationId),
   ]);
   const senderEmail =
     delivery.data.sender_email &&
@@ -470,9 +386,7 @@ export async function previewMarketingEmail(
     campaign.data.mode === "individual"
       ? addMarketingSenderName(
           body,
-          ["sending", "sent", "failed", "unknown"].includes(
-            delivery.data.state,
-          )
+          ["sending", "sent", "failed", "unknown"].includes(delivery.data.state)
             ? delivery.data.sender_name
             : campaign.data.sender_name,
         )
@@ -484,6 +398,7 @@ export async function previewMarketingEmail(
       businessName: config.profile.name,
       subject,
       body: signedBody,
+      emailFormat,
       website: config.profile.website,
       phone: config.profile.phone,
       logo,
@@ -508,7 +423,9 @@ export async function sendNextCampaignEmail(
   const admin = supabaseAdmin();
   const campaign = await admin
     .from("remodel_marketing_campaigns")
-    .select("id,subject,body,mode,state,sender_email,sender_name")
+    .select(
+      "id,subject,body,mode,state,sender_email,sender_name,email_format,updated_at",
+    )
     .eq("organization_id", user.organizationId)
     .eq("id", campaignId)
     .maybeSingle();
@@ -517,7 +434,9 @@ export async function sendNextCampaignEmail(
   if (campaign.data.state === "completed") return { outcome: "complete" };
   const [config, logo, sender] = await Promise.all([
     getBusinessConfig(user),
-    getBusinessLogoBytes(user.organizationId),
+    campaign.data.email_format === "text"
+      ? Promise.resolve(null)
+      : getBusinessLogoBytes(user.organizationId),
     selectedMarketingSender(user.organizationId, campaign.data.sender_email),
   ]);
   const pending = await admin
@@ -526,6 +445,7 @@ export async function sendNextCampaignEmail(
     .eq("organization_id", user.organizationId)
     .eq("campaign_id", campaignId)
     .eq("state", "pending")
+    .order("position", { ascending: true, nullsFirst: true })
     .order("id")
     .limit(1);
   if (pending.error) throw pending.error;
@@ -559,9 +479,11 @@ export async function sendNextCampaignEmail(
       .from("remodel_marketing_campaigns")
       .update({ state: "completed", updated_at: new Date().toISOString() })
       .eq("organization_id", user.organizationId)
-      .eq("id", campaignId);
+      .eq("id", campaignId)
+      .eq("updated_at", campaign.data.updated_at)
+      .select("id");
     if (completed.error) throw completed.error;
-    return { outcome: "complete" };
+    return { outcome: completed.data.length ? "complete" : "paused" };
   }
   if (
     campaign.data.mode === "individual" &&
@@ -575,7 +497,9 @@ export async function sendNextCampaignEmail(
     .update({
       state: "sending",
       sender_email: sender.email,
-      sender_name: campaign.data.mode === "individual" ? campaign.data.sender_name : null,
+      sender_name:
+        campaign.data.mode === "individual" ? campaign.data.sender_name : null,
+      email_format: campaign.data.email_format,
       attempted_at: new Date().toISOString(),
     })
     .eq("organization_id", user.organizationId)
@@ -629,6 +553,7 @@ export async function sendNextCampaignEmail(
     website: config.profile.website,
     phone: config.profile.phone,
     unsubscribeUrl,
+    emailFormat: campaign.data.email_format,
     logo,
     logoUrl: config.profile.logoUrl,
   });
