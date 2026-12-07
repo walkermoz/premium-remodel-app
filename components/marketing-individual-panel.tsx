@@ -345,6 +345,9 @@ export function IndividualCampaignDetail({
   const selectedIdRef = useRef("");
   const [editSubject, setEditSubject] = useState("");
   const [editBody, setEditBody] = useState("");
+  const draftEdits = useRef(
+    new Map<string, { subject: string; body: string }>(),
+  );
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [previewMode, setPreviewMode] = useState<"inspect" | "send" | null>(
@@ -361,8 +364,14 @@ export function IndividualCampaignDetail({
   const [previewError, setPreviewError] = useState("");
   const previewSequence = useRef(0);
   const generationRef = useRef(false);
-  const selected = deliveries.find((delivery) => delivery.id === selectedId);
-  const displayedPrompt = demo && demoPrompt !== null ? demoPrompt : campaign.body;
+  const selectedIndex = deliveries.findIndex(
+    (delivery) => delivery.id === selectedId,
+  );
+  const selected = deliveries[selectedIndex];
+  const nextDelivery =
+    selectedIndex >= 0 ? deliveries[selectedIndex + 1] : undefined;
+  const displayedPrompt =
+    demo && demoPrompt !== null ? demoPrompt : campaign.body;
   const displayedSenderName =
     demo && demoSenderName !== null
       ? demoSenderName
@@ -401,18 +410,32 @@ export function IndividualCampaignDetail({
     );
 
   function open(delivery: MarketingDelivery) {
+    if (selected && selectedEditable) {
+      draftEdits.current.set(selected.id, {
+        subject: editSubject,
+        body: editBody,
+      });
+    }
+    const draft =
+      canReview &&
+      ["needs_generation", "ready", "generation_failed", "pending"].includes(
+        delivery.state,
+      )
+        ? draftEdits.current.get(delivery.id)
+        : undefined;
     selectedIdRef.current = delivery.id;
     setSelectedId(delivery.id);
-    setEditSubject(delivery.subject || "");
+    setEditSubject(draft?.subject ?? delivery.subject ?? "");
     setEditBody(
-      delivery.body?.trim()
-        ? addMarketingSenderName(
-            delivery.body,
-            ["sending", "sent", "failed", "unknown"].includes(delivery.state)
-              ? delivery.sender_name
-              : displayedSenderName,
-          )
-        : "",
+      draft?.body ??
+        (delivery.body?.trim()
+          ? addMarketingSenderName(
+              delivery.body,
+              ["sending", "sent", "failed", "unknown"].includes(delivery.state)
+                ? delivery.sender_name
+                : displayedSenderName,
+            )
+          : ""),
     );
     setError("");
   }
@@ -576,7 +599,9 @@ export function IndividualCampaignDetail({
         "Prompt and sender name saved. The name appears on unsent emails; existing draft text stays as it is.",
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save prompt.");
+      setError(
+        cause instanceof Error ? cause.message : "Could not save prompt.",
+      );
     } finally {
       setWorking(false);
     }
@@ -596,6 +621,7 @@ export function IndividualCampaignDetail({
       })) as { outcome: string; subject?: string; body?: string };
       await refresh();
       if (result.outcome === "generated" && result.subject && result.body) {
+        draftEdits.current.delete(delivery.id);
         if (selectedIdRef.current === delivery.id) {
           setEditSubject(result.subject);
           setEditBody(result.body);
@@ -627,7 +653,9 @@ export function IndividualCampaignDetail({
             INDIVIDUAL SEND · {campaign.state.toUpperCase()}
           </span>
           <h2>{campaign.subject}</h2>
-          {!editingPrompt && <p className={styles.campaignBrief}>{displayedPrompt}</p>}
+          {!editingPrompt && (
+            <p className={styles.campaignBrief}>{displayedPrompt}</p>
+          )}
           {!editingPrompt && (
             <p className={styles.campaignSenderName}>
               Sign off as: {displayedSenderName || "Not set"}
@@ -656,7 +684,9 @@ export function IndividualCampaignDetail({
       </div>
       {editingPrompt && (
         <div className={styles.campaignPromptEditor}>
-          <label htmlFor="individual-campaign-prompt">What should the notes say?</label>
+          <label htmlFor="individual-campaign-prompt">
+            What should the notes say?
+          </label>
           <textarea
             id="individual-campaign-prompt"
             value={promptDraft}
@@ -906,65 +936,61 @@ export function IndividualCampaignDetail({
                     <Eye size={15} /> Preview formatted email
                   </button>
                 )}
-              {selectedEditable && (
-                <div className={styles.reviewActions}>
-                  <button
-                    className="button primary"
-                    onClick={() =>
-                      void mutate(
-                        {
-                          action: "reviewIndividual",
-                          campaignId: campaign.id,
-                          deliveryId: selected.id,
-                          subject: editSubject,
-                          body: editBody,
-                        },
-                        "Draft approved.",
-                      )
-                    }
-                    disabled={
-                      working ||
-                      editSubject.trim().length < 5 ||
-                      editBody.trim().length < 30
-                    }
-                  >
-                    Save and approve
-                  </button>
-                  {["ready", "pending", "generation_failed"].includes(
-                    selected.state,
-                  ) && (
+              <div className={styles.reviewActions}>
+                {selectedEditable && (
+                  <>
                     <button
-                      className="button secondary"
-                      onClick={() => void regenerate(selected)}
-                      disabled={
-                        working || generating || sending || !aiReady || demo
+                      className="button primary"
+                      onClick={() =>
+                        void mutate(
+                          {
+                            action: "reviewIndividual",
+                            campaignId: campaign.id,
+                            deliveryId: selected.id,
+                            subject: editSubject,
+                            body: editBody,
+                          },
+                          "Draft approved.",
+                        )
                       }
-                      title="Replaces this draft and requires approval again before sending"
+                      disabled={
+                        working ||
+                        editSubject.trim().length < 5 ||
+                        editBody.trim().length < 30
+                      }
                     >
-                      <RefreshCw size={14} />{" "}
-                      {regeneratingId === selected.id
-                        ? "Regenerating…"
-                        : "Regenerate draft"}
+                      Save and approve
                     </button>
-                  )}
-                  <button
-                    className="button secondary"
-                    onClick={() =>
-                      void mutate(
-                        {
-                          action: "skipIndividual",
-                          campaignId: campaign.id,
-                          deliveryId: selected.id,
-                        },
-                        "Row skipped.",
-                      )
-                    }
-                    disabled={working}
-                  >
-                    Skip
-                  </button>
-                </div>
-              )}
+                    {["ready", "pending", "generation_failed"].includes(
+                      selected.state,
+                    ) && (
+                      <button
+                        className="button secondary"
+                        onClick={() => void regenerate(selected)}
+                        disabled={
+                          working || generating || sending || !aiReady || demo
+                        }
+                        title="Replaces this draft and requires approval again before sending"
+                      >
+                        <RefreshCw size={14} />{" "}
+                        {regeneratingId === selected.id
+                          ? "Regenerating…"
+                          : "Regenerate draft"}
+                      </button>
+                    )}
+                  </>
+                )}
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => {
+                    if (nextDelivery) open(nextDelivery);
+                  }}
+                  disabled={working || !nextDelivery}
+                >
+                  Next <ArrowRight size={15} aria-hidden="true" />
+                </button>
+              </div>
             </>
           ) : (
             <div className={styles.reviewEmpty}>

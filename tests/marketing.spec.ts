@@ -183,6 +183,32 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   await expect(
     page.getByRole("button", { name: "Send 1 approved", exact: true }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "Close email preview" }).click();
+  const editedMessage =
+    "Hi Jordan,\n\nCould we discuss partnering on a future project?\n\nThanks,\nAlex Morgan";
+  await page
+    .getByRole("textbox", { name: "Message", exact: true })
+    .fill(editedMessage);
+  await expect(
+    page.getByRole("button", { name: "Skip", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Subject", exact: true }),
+  ).toHaveValue("A quick introduction for Sample Electric");
+  await expect(
+    page.getByRole("button", { name: /Sample Plumbing/ }),
+  ).toContainText("ready");
+  await expect(
+    page.getByRole("button", { name: /Sample Electric/ }),
+  ).toContainText("pending");
+  await expect(
+    page.getByRole("button", { name: "Next", exact: true }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: /Sample Plumbing/ }).click();
+  await expect(
+    page.getByRole("textbox", { name: "Message", exact: true }),
+  ).toHaveValue(editedMessage);
 });
 
 test("Marketing API requires a workspace login", async ({ request }) => {
