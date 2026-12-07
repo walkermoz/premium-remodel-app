@@ -200,3 +200,31 @@ export async function deleteRecord(user: WorkspaceUser, id: string) {
   if (error) throw error;
   if (!data) throw new HttpError(404, "Record not found.");
 }
+
+export async function deleteProject(user: WorkspaceUser, id: string) {
+  const { data, error } = await supabaseAdmin().rpc("remodel_delete_project", {
+    target_organization: user.organizationId,
+    target_id: id,
+    target_actor: user.id,
+  });
+  if (error) throw error;
+  if (data?.status === "not_found")
+    throw new HttpError(404, "Project not found.");
+  if (data?.status === "paperwork")
+    throw new HttpError(
+      409,
+      "This project has paperwork. Keep it for the contract record.",
+    );
+  if (data?.status === "payments")
+    throw new HttpError(
+      409,
+      "This project has recorded payments. Keep it for the payment record.",
+    );
+  if (data?.status !== "deleted")
+    throw new Error("Could not delete the project.");
+  return (Array.isArray(data.paths) ? data.paths : []).filter(
+    (path: unknown): path is string =>
+      typeof path === "string" &&
+      path.startsWith(`${user.organizationId}/${id}/`),
+  );
+}

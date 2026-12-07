@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth";
 import {
   allocateQuoteNumber,
+  deleteProject,
   deleteRecord,
   findRecord,
   getWorkspace,
@@ -661,11 +662,47 @@ export async function DELETE(request: Request) {
       throw new HttpError(403, "Door-knocker records cannot be removed here.");
     const body = await request.json();
     const kind = body.kind as EntityKind;
-    if (!["task", "scope", "comment", "activity", "alert"].includes(kind))
-      throw new HttpError(
-        400,
-        "This record cannot be deleted. Projects can be marked completed.",
+    if (kind === "project") {
+      if (user.role !== "admin")
+        throw new HttpError(
+          403,
+          "Only an organization administrator can delete a project.",
+        );
+      if (
+        !canEditWorkspaceRecord(await getBusinessConfig(user), user.group, kind)
+      )
+        throw new HttpError(
+          403,
+          "This workspace section is not available to your role.",
+        );
+      const project = await findRecord(user, String(body.id), "project");
+      if (!project) throw new HttpError(404, "Project not found.");
+      const paths = await deleteProject(user, project.id);
+      if (paths.length) {
+        after(async () => {
+          try {
+            for (let offset = 0; offset < paths.length; offset += 100) {
+              const { error } = await supabaseAdmin()
+                .storage.from(filesBucket)
+                .remove(paths.slice(offset, offset + 100));
+              if (error) throw error;
+            }
+          } catch (error) {
+            console.error("Project file cleanup failed", error);
+          }
+        });
+      }
+      const origin = appOrigin(request);
+      after(() =>
+        syncOrganizationGoogleCalendars(user.organizationId, origin).catch(
+          (error) =>
+            console.error("Automatic Google Calendar sync failed", error),
+        ),
       );
+      return Response.json({ ok: true });
+    }
+    if (!["task", "scope", "comment", "activity", "alert"].includes(kind))
+      throw new HttpError(400, "This record cannot be deleted.");
     if (
       !canEditWorkspaceRecord(await getBusinessConfig(user), user.group, kind)
     )

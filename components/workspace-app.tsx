@@ -236,6 +236,7 @@ export default function WorkspaceApp({
     entity: Entity;
   } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteConfirmationName, setDeleteConfirmationName] = useState("");
   const pending = useRef(new Set<string>());
   const syncVersion = useRef(0);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -1220,21 +1221,38 @@ export default function WorkspaceApp({
         const data = await response.json();
         if (!response.ok) throw new Error(data.error);
       }
-      const key = kindKey[target.kind];
       const current = workspaceRef.current;
-      commit(
-        {
+      if (target.kind === "project") {
+        const id = target.entity.id;
+        commit({
           ...current,
-          [key]: (current[key] as Entity[]).filter(
-            (item) => item.id !== target.entity.id,
+          projects: current.projects.filter((item) => item.id !== id),
+          tasks: current.tasks.filter((item) => item.projectId !== id),
+          scope: current.scope.filter((item) => item.projectId !== id),
+          comments: current.comments.filter((item) => item.projectId !== id),
+          attachments: current.attachments.filter((item) => item.projectId !== id),
+          activities: (current.activities || []).filter((item) => item.projectId !== id),
+          quotes: (current.quotes || []).map((item) =>
+            item.linkedProjectId === id ? { ...item, linkedProjectId: undefined } : item,
           ),
-        },
-        true,
-      );
+        }, true);
+        navigate("Projects");
+      } else {
+        const key = kindKey[target.kind];
+        commit(
+          {
+            ...current,
+            [key]: (current[key] as Entity[]).filter(
+              (item) => item.id !== target.entity.id,
+            ),
+          },
+          true,
+        );
+      }
       if (!demo)
         window.dispatchEvent(new Event("premium-remodel-audit-updated"));
       if (fromConfirmation) setDeleting(null);
-      notify(target.kind === "scope" ? "Scope row deleted" : "Record deleted");
+      notify(target.kind === "project" ? "Project deleted" : target.kind === "scope" ? "Scope row deleted" : "Record deleted");
     } catch (e) {
       notify(
         e instanceof Error ? e.message : "Could not delete. Please try again.",
@@ -1258,7 +1276,10 @@ export default function WorkspaceApp({
   };
   const requestDelete = (kind: EntityKind, entity: Entity) => {
     if (kind === "scope") void removeRecord({ kind, entity });
-    else setDeleting({ kind, entity });
+    else {
+      setDeleteConfirmationName("");
+      setDeleting({ kind, entity });
+    }
   };
   const selected = workspace.projects.find((p) => p.id === projectId);
   const selectedQuote = (workspace.quotes || []).find(
@@ -2480,12 +2501,24 @@ export default function WorkspaceApp({
       )}
       {deleting && (
         <Modal
-          title={`Delete this ${deleting.kind === "attachment" ? "file" : deleting.kind === "comment" ? "note" : deleting.kind === "activity" ? "activity" : deleting.kind === "alert" ? "alert" : "item"}?`}
-          subtitle="This removes it for everyone in your workspace and cannot be undone."
+          title={deleting.kind === "project" ? `Delete ${(deleting.entity as Project).name}?` : `Delete this ${deleting.kind === "attachment" ? "file" : deleting.kind === "comment" ? "note" : deleting.kind === "activity" ? "activity" : deleting.kind === "alert" ? "alert" : "item"}?`}
+          subtitle={deleting.kind === "project" ? "This permanently removes the project, its tasks, scope, notes, activity, and files for everyone. Linked quotes remain available. Projects with paperwork or payments cannot be deleted." : "This removes it for everyone in your workspace and cannot be undone."}
           onClose={() => {
             if (!deleteBusy) setDeleting(null);
           }}
         >
+          {deleting.kind === "project" && (
+            <label className="field">
+              <span>Type the project name to confirm</span>
+              <input
+                autoFocus
+                value={deleteConfirmationName}
+                onChange={(event) => setDeleteConfirmationName(event.target.value)}
+                placeholder={(deleting.entity as Project).name}
+                disabled={deleteBusy}
+              />
+            </label>
+          )}
           <div className="modal-footer">
             <button
               className="button secondary"
@@ -2496,10 +2529,10 @@ export default function WorkspaceApp({
             </button>
             <button
               className="button danger"
-              disabled={deleteBusy}
+              disabled={deleteBusy || (deleting.kind === "project" && deleteConfirmationName.trim() !== (deleting.entity as Project).name)}
               onClick={() => void remove()}
             >
-              {deleteBusy ? "Deleting…" : "Delete"}
+              {deleteBusy ? "Deleting…" : deleting.kind === "project" ? "Delete project" : "Delete"}
             </button>
           </div>
         </Modal>

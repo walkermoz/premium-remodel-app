@@ -17,6 +17,7 @@ import {
   TriangleAlert,
   StickyNote,
   Share2,
+  Trash2,
 } from "lucide-react";
 import type {
   Attachment,
@@ -351,6 +352,15 @@ export default function ProjectDetail({
             <Pencil size={15} />
             Edit project
           </button>
+          {user.role === "admin" && (
+            <button
+              className="button secondary"
+              onClick={() => onDelete("project", project)}
+            >
+              <Trash2 size={15} />
+              Delete project
+            </button>
+          )}
         </div>
       </div>
       {quoteLinkOpen && (
