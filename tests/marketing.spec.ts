@@ -16,7 +16,9 @@ test("Marketing preview opens without contacting Gmail or sending email", async 
     page.getByRole("region", { name: "Marketing email" }),
   ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Campaigns" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "New campaign" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "New campaign" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "New campaign" }).click();
   await expect(page.getByText("How would you like to send?")).toBeVisible();
   await expect(
@@ -94,6 +96,9 @@ test("Individual send previews CSV rows and a prepared draft", async ({
   await expect(
     page.getByRole("button", { name: "Regenerate draft" }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("textbox", { name: "Message", exact: true }),
+  ).toHaveValue(/Thanks,\s*Alex Morgan$/);
   await page.getByRole("button", { name: "Preview formatted email" }).click();
   await expect(
     page

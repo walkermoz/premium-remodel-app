@@ -404,7 +404,16 @@ export function IndividualCampaignDetail({
     selectedIdRef.current = delivery.id;
     setSelectedId(delivery.id);
     setEditSubject(delivery.subject || "");
-    setEditBody(delivery.body || "");
+    setEditBody(
+      delivery.body?.trim()
+        ? addMarketingSenderName(
+            delivery.body,
+            ["sending", "sent", "failed", "unknown"].includes(delivery.state)
+              ? delivery.sender_name
+              : displayedSenderName,
+          )
+        : "",
+    );
     setError("");
   }
 
@@ -876,7 +885,7 @@ export function IndividualCampaignDetail({
               </label>
               <p className={styles.privacyNote}>
                 {displayedSenderName
-                  ? `The email preview and send will add ${displayedSenderName} after the closing line.`
+                  ? "Your sign-off is shown in the message and included in the preview and sent email."
                   : "Set a name in Edit prompt to sign these emails."}
               </p>
               {(editSubject.trim() || selected.subject) &&
