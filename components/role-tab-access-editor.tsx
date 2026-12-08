@@ -18,7 +18,7 @@ import {
   type NavigationPage,
 } from "@/lib/business-config-schema";
 import { workspaceGroups, type WorkspaceGroup } from "@/lib/types";
-import { workspaceObjects } from "@/lib/workspace-objects";
+import { workspacePageLabel } from "@/lib/workspace-objects";
 import { productVisibility } from "@/lib/product-visibility";
 
 const roleLabels: Record<WorkspaceGroup, string> = {
@@ -33,9 +33,7 @@ const roleLabels: Record<WorkspaceGroup, string> = {
 const companyPages = new Set<NavigationPage>(["Team map", "Team", "Settings"]);
 
 function tabLabel(page: NavigationPage) {
-  return page === "Contractors"
-    ? workspaceObjects.tradeContact.pluralTitle
-    : page;
+  return workspacePageLabel(page);
 }
 
 function sameSection(a: NavigationPage, b: NavigationPage) {
@@ -60,10 +58,9 @@ export default function RoleTabAccessEditor({
   const pages = configuredPages.filter(
     (page) => productVisibility.analytics || page !== "Analytics",
   );
-  const supportedPages =
-    (selectedRole === "doorknocker" ? doorKnockerPages : navigationPages).filter(
-      (page) => productVisibility.analytics || page !== "Analytics",
-    );
+  const supportedPages = (
+    selectedRole === "doorknocker" ? doorKnockerPages : navigationPages
+  ).filter((page) => productVisibility.analytics || page !== "Analytics");
   const availablePages = supportedPages.filter((page) => !pages.includes(page));
 
   function updateRole(nextPages: NavigationPage[]) {

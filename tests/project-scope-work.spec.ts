@@ -152,7 +152,7 @@ test("colored statuses stay inline and date ranges save through a compact schedu
     estimate: item.estimate,
     subCost: item.subCost,
   });
-  await page.getByRole("tab", { name: /Upcoming/ }).click();
+  await page.getByRole("tab", { name: /Calendar/ }).click();
   const calendar = page.getByRole("region", {
     name: "Project calendar",
     exact: true,

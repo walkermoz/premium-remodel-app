@@ -48,7 +48,7 @@ test("door-knocking map saves a visit, lead, and consultation", async ({
   await expect(
     page.getByText("410 Sample Oak Lane, Cary, NC 27513"),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Upcoming" }).click();
+  await page.getByRole("button", { name: "Calendar" }).click();
   await expect(
     page.getByRole("button", {
       name: "Consultation · Morgan Lee",

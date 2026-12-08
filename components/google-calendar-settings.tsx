@@ -1,16 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  CalendarDays,
-  ExternalLink,
-  RefreshCw,
-  ShieldCheck,
-  Unplug,
-} from "lucide-react";
+import { CalendarDays, ExternalLink, RefreshCw, Unplug } from "lucide-react";
 import type { GoogleCalendarStatus } from "@/lib/google-calendar-types";
 import { useRegionalFormat } from "./regional-format-context";
-import ConnectionSetupGuide from "./connection-setup-guide";
 
 const emptyStatus: GoogleCalendarStatus = {
   configured: false,
@@ -65,7 +58,7 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
     const result = params.get("calendar");
     const resultNotice = result
       ? result === "connected"
-        ? "Google Calendar connected and the first sync has started."
+        ? "Google Calendar connected."
         : result === "denied"
           ? "Google Calendar access was not approved."
           : result === "expired"
@@ -77,7 +70,7 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
       window.history.replaceState(
         null,
         "",
-        `${window.location.pathname}?${params.toString()}`,
+        `${window.location.pathname}?${params.toString()}${window.location.hash}`,
       );
     }
     const controller = new AbortController();
@@ -150,13 +143,19 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
         aria-busy={loading || Boolean(busy)}
       >
         {demo ? (
-          <ConnectionSetupGuide
-            title="Connect your calendar"
-            steps={[
-              "Choose your Google account and approve access to a calendar created by the app.",
-              "Return here to run the first sync and check the result.",
-            ]}
-          />
+          <div className="calendar-connect-card">
+            <div>
+              <strong>Connect your Google account</strong>
+              <p>
+                Choose your Google account and approve access to a calendar
+                created by the app.
+              </p>
+            </div>
+            <button type="button" className="button primary" disabled>
+              <CalendarDays size={15} aria-hidden="true" />
+              Connect Google Calendar
+            </button>
+          </div>
         ) : (
           <>
             {loading && (
@@ -177,57 +176,29 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
                 {notice}
               </div>
             )}
-            {!loading && !status.configured && (
-              <ConnectionSetupGuide
-                title="Waiting for platform setup"
-                platform
-                steps={[
-                  "The ServiceBuddy platform administrator enables the Google Calendar API and creates a Google OAuth web client with redirect URI https://servicebuddy-ui.vercel.app/api/google-calendar/callback.",
-                  "Set GOOGLE_CALENDAR_CLIENT_ID, GOOGLE_CALENDAR_CLIENT_SECRET, and GOOGLE_TOKEN_ENCRYPTION_KEY in the app’s production environment, then redeploy.",
-                  "Once available, each team member can connect their own Google account here. The built-in schedule works meanwhile.",
-                ]}
-                resources={[
-                  {
-                    label: "Open Google Cloud Console",
-                    href: "https://console.cloud.google.com/apis/credentials",
-                  },
-                  {
-                    label: "Google OAuth setup",
-                    href: "https://developers.google.com/identity/protocols/oauth2/web-server",
-                  },
-                  {
-                    label: "Vercel environment variables",
-                    href: "https://vercel.com/docs/environment-variables",
-                  },
-                ]}
-              />
+            {!loading && !error && !status.configured && (
+              <p className="generation-note" role="status">
+                Calendar connection is being set up. Your schedule is still
+                available in Service Buddy.
+              </p>
             )}
             {status.configured && !status.connected && (
-              <>
-                <div className="calendar-connect-card">
-                  <div>
-                    <strong>Connect your Google account</strong>
-                    <p>
-                      The app manages only its own secondary calendar, not your
-                      other calendars.
-                    </p>
-                  </div>
-                  <a
-                    className="button primary"
-                    href="/api/google-calendar/connect"
-                  >
-                    <CalendarDays size={15} aria-hidden="true" />
-                    Connect Google Calendar
-                  </a>
+              <div className="calendar-connect-card">
+                <div>
+                  <strong>Connect your Google account</strong>
+                  <p>
+                    Choose an account and approve Google access. Your schedule
+                    syncs automatically to a separate company calendar.
+                  </p>
                 </div>
-                <ConnectionSetupGuide
-                  title="What happens next"
-                  steps={[
-                    "Approve Google’s permission request.",
-                    "Return here to sync your workspace schedule and check for errors.",
-                  ]}
-                />
-              </>
+                <a
+                  className="button primary"
+                  href="/api/google-calendar/connect"
+                >
+                  <CalendarDays size={15} aria-hidden="true" />
+                  Connect Google Calendar
+                </a>
+              </div>
             )}
             {status.connected && (
               <>
@@ -246,13 +217,6 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
                   <div>
                     <dt>Last synced</dt>
                     <dd>{timeLabel(status.lastSyncedAt)}</dd>
-                  </div>
-                  <div>
-                    <dt>Security</dt>
-                    <dd>
-                      <ShieldCheck size={14} aria-hidden="true" /> Encrypted
-                      server connection
-                    </dd>
                   </div>
                 </dl>
                 {status.lastError && (
@@ -294,9 +258,9 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
           </>
         )}
         <p className="generation-note calendar-sync-note">
-          Project dates, items, inspections, deliveries, contractor visits, and
-          consultations sync automatically. Edit scheduling in the workspace;
-          Google Calendar is a read-only copy of the workspace plan.
+          Project dates, work, inspections, deliveries, and visits sync
+          automatically. Make schedule changes in Service Buddy. Your other
+          Google calendars stay private.
         </p>
       </div>
     </section>

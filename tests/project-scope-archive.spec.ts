@@ -121,7 +121,7 @@ test("scope archives in place, updates both project tables and totals, and resto
     archived: true,
     updatedAt: expect.any(String),
   });
-  await page.getByRole("tab", { name: /Upcoming/ }).click();
+  await page.getByRole("tab", { name: /Calendar/ }).click();
   await expect(
     page
       .getByRole("region", { name: "Project calendar", exact: true })

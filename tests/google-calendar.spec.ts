@@ -23,6 +23,10 @@ test("Google Calendar sample settings do not contact a live account", async ({
     "Choose your Google account and approve access to a calendar created by the app.",
   );
   await expect(section).toContainText("private company calendar");
+  await expect(
+    section.getByRole("button", { name: "Connect Google Calendar" }),
+  ).toBeDisabled();
+  await expect(section).not.toContainText("GOOGLE_CALENDAR_CLIENT_SECRET");
   expect(requests).toBe(0);
 });
 
@@ -68,7 +72,7 @@ cloudTest(
       name: "Google Calendar",
       exact: true,
     });
-    await expect(section).toContainText("Waiting for platform setup");
+    await expect(section).toContainText("Calendar connection is being set up.");
     await expect(section.locator('input[type="password"]')).toHaveCount(0);
 
     await page.route("**/api/google-calendar", (route) => {
@@ -95,6 +99,8 @@ cloudTest(
     await expect(
       section.getByRole("link", { name: "Connect Google Calendar" }),
     ).toHaveAttribute("href", "/api/google-calendar/connect");
-    await expect(section).toContainText("only its own secondary calendar");
+    await expect(section).toContainText(
+      "Your other Google calendars stay private.",
+    );
   },
 );

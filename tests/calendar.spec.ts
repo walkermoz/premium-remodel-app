@@ -129,7 +129,7 @@ test("workspace calendar combines projects, filters work, and navigates dates", 
     .first()
     .click();
   await expect(page).toHaveURL(/project=p1&tab=Upcoming&layout=Calendar/);
-  await expect(page.getByRole("tab", { name: /^Upcoming/ })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: /^Calendar/ })).toHaveAttribute(
     "aria-selected",
     "true",
   );
@@ -138,7 +138,7 @@ test("workspace calendar combines projects, filters work, and navigates dates", 
   ).not.toContainText("Bathroom tile");
   await page.goBack();
   await expect(
-    page.getByRole("heading", { name: "Upcoming.", exact: true }),
+    page.getByRole("heading", { name: "Calendar.", exact: true }),
   ).toBeVisible();
 });
 
@@ -194,7 +194,7 @@ test("project calendar creates dated tasks, moves deadlines, and preserves the t
     .getByRole("button", { name: "Reopen Deliver cabinets", exact: true })
     .click();
   await page.reload();
-  await expect(page.getByRole("tab", { name: /^Upcoming/ })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: /^Calendar/ })).toHaveAttribute(
     "aria-selected",
     "true",
   );
@@ -209,7 +209,7 @@ test("project calendar creates dated tasks, moves deadlines, and preserves the t
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("tab", { name: "Overview", exact: true }).click();
   await page.goBack();
-  await expect(page.getByRole("tab", { name: /^Upcoming/ })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: /^Calendar/ })).toHaveAttribute(
     "aria-selected",
     "true",
   );
@@ -288,7 +288,7 @@ test("Upcoming groups work, retains filters across views, and supports legacy ta
   const panel = page.getByRole("region", { name: "Workspace upcoming work" });
   await panel.getByRole("button", { name: "List", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Upcoming.", exact: true }),
+    page.getByRole("heading", { name: "Calendar.", exact: true }),
   ).toBeVisible();
   await expect(
     panel.getByRole("region", { name: "Overdue", exact: true }),

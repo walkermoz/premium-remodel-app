@@ -1,19 +1,21 @@
 import { cookies } from "next/headers";
-import { appOrigin, requireUser } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import {
   connectGoogleCalendar,
   googleCalendarOAuthCookie,
+  googleCalendarOrigin,
 } from "@/lib/google-calendar";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 function settingsUrl(request: Request, result: string) {
-  const url = new URL(appOrigin(request));
+  const url = new URL(googleCalendarOrigin(request));
   url.search = new URLSearchParams({
     view: "Settings",
     calendar: result,
   }).toString();
+  url.hash = "account";
   return url;
 }
 
