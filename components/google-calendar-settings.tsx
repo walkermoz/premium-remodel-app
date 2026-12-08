@@ -273,8 +273,9 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
         )}
         <p className="generation-note calendar-sync-note">
           Project dates, work, inspections, deliveries, and visits sync
-          automatically. Make schedule changes in Service Buddy. Your other
-          Google calendars stay private.
+          automatically after changes, with a backup sync every five minutes.
+          Make schedule changes in Service Buddy. Your other Google calendars
+          stay private.
         </p>
       </div>
     </section>
