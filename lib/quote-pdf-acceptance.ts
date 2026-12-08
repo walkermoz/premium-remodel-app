@@ -49,7 +49,9 @@ export async function fillQuotePdfAcceptance(
           if (label === "CUSTOMER ACCEPTANCE") inAcceptance = true;
           if (
             inAcceptance &&
-            (label.startsWith("Signature:") || label === "Signature")
+            (label.startsWith("Signature:") ||
+              label === "Signature" ||
+              label === "Print Name")
           ) {
             const matrix = block[1].match(
               /[-\d.]+\s+[-\d.]+\s+[-\d.]+\s+[-\d.]+\s+([-\d.]+)\s+([-\d.]+)\s+Tm/,
