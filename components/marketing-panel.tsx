@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -162,7 +162,6 @@ export default function MarketingPanel({
   } | null>(null);
   const [bulkPreviewBusy, setBulkPreviewBusy] = useState(false);
   const [bulkPreviewError, setBulkPreviewError] = useState("");
-  const sendingRef = useRef(false);
 
   const refresh = useCallback(async () => {
     if (demo) return;
@@ -184,12 +183,12 @@ export default function MarketingPanel({
     const timer = window.setTimeout(() => void refresh(), 0);
     return () => window.clearTimeout(timer);
   }, [refresh]);
-  useEffect(
-    () => () => {
-      sendingRef.current = false;
-    },
-    [],
-  );
+  useEffect(() => {
+    if (!data?.campaigns.some((campaign) => campaign.state === "sending"))
+      return;
+    const timer = window.setInterval(() => void refresh(), 15_000);
+    return () => window.clearInterval(timer);
+  }, [data?.campaigns, refresh]);
 
   const subscribers = useMemo(
     () => new Map(data?.subscribers.map((item) => [item.email, item]) || []),
@@ -413,46 +412,18 @@ export default function MarketingPanel({
   }
 
   async function sendCampaign(id: string) {
-    if (demo || sendingRef.current) return;
-    sendingRef.current = true;
+    if (demo || sending) return;
     setSending(true);
     setError("");
     setNotice("");
     try {
-      for (let attempt = 0; attempt < 501 && sendingRef.current; attempt++) {
-        const result = await action<{ outcome: string; recipient?: string }>({
-          action: "sendNext",
-          campaignId: id,
-        });
-        if (result.outcome === "complete") {
-          setNotice("Campaign finished. Review delivery results below.");
-          break;
-        }
-        if (result.outcome === "paused") {
-          setNotice(
-            "All approved emails have been sent. Review the remaining drafts when ready.",
-          );
-          break;
-        }
-        if (result.outcome === "busy") {
-          setNotice(
-            "Another send is in progress. Refresh to review its result.",
-          );
-          break;
-        }
-        if (result.outcome === "failed" || result.outcome === "unknown") {
-          setError(
-            `Sending paused at ${result.recipient || "a recipient"}. Review the delivery result before continuing.`,
-          );
-          break;
-        }
-        if (attempt % 3 === 2) await refresh();
-        await new Promise((resolve) => setTimeout(resolve, 1200));
-      }
+      await action({ action: "startSend", campaignId: id });
+      setNotice(
+        "Sending is queued. It will continue if you leave this page. The worker checks for new work every five minutes.",
+      );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Sending paused.");
     } finally {
-      sendingRef.current = false;
       setSending(false);
       await refresh();
     }
@@ -908,6 +879,7 @@ export default function MarketingPanel({
                     className="button primary"
                     disabled={
                       sending ||
+                      active.state === "sending" ||
                       !activeSenderReady ||
                       !activeDeliveries.some((item) => item.state === "pending")
                     }
@@ -919,7 +891,9 @@ export default function MarketingPanel({
                     }}
                   >
                     <Send size={15} />{" "}
-                    {sending ? "Sending…" : "Preview and send"}
+                    {sending || active.state === "sending"
+                      ? "Sending…"
+                      : "Preview and send"}
                   </button>
                 )}
               </div>
@@ -929,7 +903,9 @@ export default function MarketingPanel({
                   <select
                     aria-label="Marketing sender"
                     value={activeSender}
-                    disabled={active.state === "completed" || working || sending}
+                    disabled={
+                      active.state === "completed" || working || sending
+                    }
                     onChange={(event) => {
                       if (event.target.value === "connect-another") {
                         window.location.assign(
@@ -977,10 +953,22 @@ export default function MarketingPanel({
               </div>
               {active.state === "sending" && (
                 <p className={styles.senderHelp}>
-                  Changing From applies to emails sent from now on. Previously
-                  sent emails keep their original sender.
+                  Sending continues on the server. You can leave this page and
+                  return to check progress.
                 </p>
               )}
+              {active.state === "draft" &&
+                activeDeliveries.some(
+                  (item) =>
+                    item.state === "failed" ||
+                    item.state === "unknown" ||
+                    (item.state === "pending" && Boolean(item.error)),
+                ) && (
+                  <p className={styles.caution}>
+                    Sending paused. Review the delivery results and Gmail Sent
+                    before sending the remaining emails.
+                  </p>
+                )}
               <p className={styles.messagePreview}>{active.body}</p>
               <div className={styles.deliverySummary}>
                 {[

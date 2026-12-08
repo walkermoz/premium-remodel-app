@@ -937,20 +937,38 @@ export function IndividualCampaignDetail({
             if (pendingDeliveries[0])
               void showPreview("send", pendingDeliveries[0]);
           }}
-          disabled={sending || working || !sendableCount || !senderReady}
+          disabled={
+            sending ||
+            campaign.state === "sending" ||
+            working ||
+            !sendableCount ||
+            !senderReady
+          }
         >
           <Send size={15} />{" "}
-          {sending
+          {sending || campaign.state === "sending"
             ? "Sending…"
             : `Send ${sendableCount} approved email${sendableCount === 1 ? "" : "s"}`}
         </button>
       </div>
       {campaign.state === "sending" && (
         <p className={styles.senderHelp}>
-          Changing From applies to emails sent from now on. Previously sent
-          emails keep their original sender.
+          Sending continues on the server. You can leave this page and return to
+          check progress.
         </p>
       )}
+      {campaign.state === "draft" &&
+        deliveries.some(
+          (delivery) =>
+            delivery.state === "failed" ||
+            delivery.state === "unknown" ||
+            (delivery.state === "pending" && Boolean(delivery.error)),
+        ) && (
+          <p className={styles.privacyNote}>
+            Sending paused. Review the delivery results and Gmail Sent before
+            sending the remaining emails.
+          </p>
+        )}
       {incomplete && (
         <p className={styles.privacyNote}>
           Only approved drafts will send. You can continue reviewing the other

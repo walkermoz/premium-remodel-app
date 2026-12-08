@@ -303,6 +303,7 @@ test("Individual send previews CSV rows and a prepared draft", async ({
 
 test("Marketing API requires a workspace login", async ({ request }) => {
   expect((await request.get("/api/marketing")).status()).toBe(401);
+  expect((await request.post("/api/marketing/worker")).status()).toBe(401);
   expect((await request.get("/api/marketing/senders/connect")).status()).toBe(
     401,
   );
@@ -313,7 +314,7 @@ test("Marketing API requires a workspace login", async ({ request }) => {
           Origin: `http://localhost:${process.env.PLAYWRIGHT_PORT || 3100}`,
         },
         data: {
-          action: "sendNext",
+          action: "startSend",
           campaignId: "00000000-0000-4000-8000-000000000000",
         },
       })
