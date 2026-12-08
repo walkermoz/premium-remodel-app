@@ -36,6 +36,7 @@ import {
 import { entryType, workTimeZone } from "./work";
 import type { GoogleCalendarStatus } from "./google-calendar-types";
 import { runCalendarBackupBatch } from "./google-calendar-backup";
+import { calendarAvailability } from "./calendar-availability";
 import {
   GoogleCalendarError,
   googleCalendarRequest,
@@ -391,6 +392,7 @@ function googleEventBody(
   entry: CalendarEntry,
   organizationId: string,
   origin: string,
+  profileId: string,
 ) {
   const projectName = entry.project?.name || "Project";
   const address = entry.contact?.address || entry.project?.address || "";
@@ -429,10 +431,7 @@ function googleEventBody(
       : { date: nextDate(entry.endDate || entry.date) },
     visibility: "private",
     status: "confirmed",
-    transparency:
-      entry.kind === "start" || entry.kind === "finish"
-        ? "transparent"
-        : "opaque",
+    transparency: calendarAvailability(entry, profileId),
     extendedProperties: {
       private: {
         premiumRemodelEntryId: entry.id,
@@ -551,6 +550,7 @@ async function syncWithAccessToken(
       entry,
       connection.organization_id,
       origin,
+      connection.profile_id,
     );
     if (event) {
       await googleRequest(

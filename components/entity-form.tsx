@@ -13,6 +13,7 @@ import type {
 import { Avatar, Modal } from "./ui";
 import { Camera, LoaderCircle } from "lucide-react";
 import ContractorFields from "./contractor-fields";
+import StaffAssignmentSelect from "./staff-assignment-select";
 import { contactPhotoUrl } from "@/lib/contact-photo";
 import AddressInput from "./address-input";
 import { projectCategories, workTypes, type WorkType } from "@/lib/types";
@@ -817,6 +818,10 @@ export function EntityForm({
                 </select>
               </label>
               {contractor("Assigned trade contact", true)}
+              <StaffAssignmentSelect
+                defaultValue={task?.assignedUserId}
+                demo={demo}
+              />
               <div className="form-grid">
                 <label>
                   {workType === "Task" ? "Due date" : "Scheduled date"}

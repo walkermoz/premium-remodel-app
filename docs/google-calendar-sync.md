@@ -8,6 +8,24 @@ The backup uses the same reconciliation and event IDs as immediate/manual sync.
 It selects active members with connected calendars, processes oldest attempts
 first in bounded batches, and continues when a different business fails.
 
+## Availability and Calendly
+
+The private company calendar still shows the workspace schedule. Only timed tasks
+and consultations explicitly assigned to the calendar's connected staff profile
+are marked **Busy**. Everything else is **Free**, including date-only tasks,
+multi-day scope items, project milestones, unassigned work, and another person's
+assignments. Trade-contact assignment and the record's creator do not imply staff
+attendance. Existing records without a staff assignment remain visible and Free.
+
+Choose **Assigned staff member** when editing an item or scheduling a consultation.
+This is separate from the assigned trade contact. Removing the time, clearing or
+changing the staff assignment, or completing the item releases the block on the
+next sync. Manual, save-triggered, initial and backup sync all use the same rule
+and patch existing events, including their Free/Busy status.
+
+Calendly must check the dedicated company calendar along with the user's primary
+calendar. New Calendly bookings continue to go to the primary calendar.
+
 ## Production setup
 
 The migration creates `servicebuddy-google-calendar-backup` inactive. Generate a

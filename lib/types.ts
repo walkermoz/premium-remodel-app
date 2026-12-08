@@ -195,6 +195,8 @@ export interface QuotePhoto {
   caption: string;
 }
 export interface Task extends Base {
+  /** Staff member whose availability this timed work reserves. */
+  assignedUserId?: string;
   completion?: { id: string; at: string; byId: string; byName: string };
   projectId: string;
   title: string;
@@ -379,6 +381,8 @@ export interface LeadDispositionEvent {
 }
 
 export interface Lead extends Base {
+  /** Staff member attending the scheduled consultation. */
+  assignedUserId?: string;
   contactId: string;
   name: string;
   project: string;
