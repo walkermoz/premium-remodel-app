@@ -168,14 +168,17 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
                 {error}
               </div>
             )}
-            {notice && !error && (
-              <div
-                className={noticeError ? "alert" : "success-note"}
-                role="status"
-              >
-                {notice}
-              </div>
-            )}
+            {notice &&
+              !loading &&
+              !error &&
+              (noticeError || !status.lastError) && (
+                <div
+                  className={noticeError ? "alert" : "success-note"}
+                  role="status"
+                >
+                  {notice}
+                </div>
+              )}
             {!loading && !error && !status.configured && (
               <p className="generation-note" role="status">
                 Calendar connection is being set up. Your schedule is still
@@ -203,7 +206,10 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
             {status.connected && (
               <>
                 <div className="success-note" role="status">
-                  Connected · {status.email}
+                  {status.lastError
+                    ? "Account connected · Sync needs attention"
+                    : "Connected"}{" "}
+                  · {status.email}
                 </div>
                 <dl className="google-calendar-details">
                   <div>
@@ -234,6 +240,14 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
                     <RefreshCw size={15} aria-hidden="true" />
                     {busy === "sync" ? "Syncing…" : "Sync now"}
                   </button>
+                  {status.lastError?.includes("Reconnect Google Calendar") && (
+                    <a
+                      className="button primary"
+                      href="/api/google-calendar/connect"
+                    >
+                      Reconnect Google Calendar
+                    </a>
+                  )}
                   <a
                     className="button secondary"
                     href="https://calendar.google.com"

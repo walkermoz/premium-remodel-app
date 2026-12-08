@@ -9701,6 +9701,9 @@ small {
   padding: 15px 16px;
   background: var(--surface);
 }
+.google-calendar-details > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
 .google-calendar-details dt {
   margin-bottom: 7px;
   color: var(--theme-text-muted, #8093a0);
