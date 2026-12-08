@@ -35,11 +35,15 @@ import {
 } from "./types";
 import { entryType, workTimeZone } from "./work";
 import type { GoogleCalendarStatus } from "./google-calendar-types";
+import {
+  GoogleCalendarError,
+  googleCalendarRequest,
+} from "./google-calendar-api";
+export { GoogleCalendarError } from "./google-calendar-api";
 
 export const googleCalendarOAuthCookie = "premium_remodel_google_calendar";
 export const googleCalendarScope =
   "https://www.googleapis.com/auth/calendar.app.created";
-const googleApi = "https://www.googleapis.com/calendar/v3";
 const timeoutMs = 15_000;
 
 type Fetcher = typeof fetch;
@@ -71,16 +75,6 @@ type GoogleEvent = {
     private?: Record<string, string>;
   };
 };
-
-export class GoogleCalendarError extends Error {
-  constructor(
-    message: string,
-    public status?: number,
-  ) {
-    super(message);
-    this.name = "GoogleCalendarError";
-  }
-}
 
 function config() {
   return {
@@ -289,7 +283,10 @@ async function accessTokenFromRefresh(refreshToken: string, fetcher: Fetcher) {
   const body = await responseJson(response);
   if (!response.ok)
     throw new GoogleCalendarError(
-      "Google access has expired. Reconnect Google Calendar.",
+      body?.error === "invalid_grant"
+        ? "Google authorization expired or was revoked. Reconnect Google Calendar."
+        : "Google Calendar could not refresh access. Try Sync now again; the connection settings may need attention.",
+      response.status,
     );
   return tokenSchema.parse(body).access_token;
 }
@@ -300,30 +297,7 @@ async function googleRequest(
   init: RequestInit = {},
   fetcher: Fetcher = fetch,
 ) {
-  const response = await fetcher(`${googleApi}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      ...(init.body ? { "Content-Type": "application/json" } : {}),
-      ...init.headers,
-    },
-    signal: init.signal || AbortSignal.timeout(timeoutMs),
-  });
-  if (!response.ok) {
-    const body = await responseJson(response);
-    const reason =
-      typeof body?.error?.message === "string" ? body.error.message : "";
-    throw new GoogleCalendarError(
-      response.status === 401 || response.status === 403
-        ? "Google Calendar access needs to be reconnected."
-        : reason
-          ? `Google Calendar could not sync: ${reason.slice(0, 240)}`
-          : "Google Calendar could not sync. Please try again.",
-      response.status,
-    );
-  }
-  if (response.status === 204) return null;
-  return responseJson(response);
+  return googleCalendarRequest(accessToken, path, init, fetcher);
 }
 
 async function createDedicatedCalendar(
