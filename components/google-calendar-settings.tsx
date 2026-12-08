@@ -274,8 +274,10 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
         <p className="generation-note calendar-sync-note">
           Project dates, work, inspections, deliveries, and visits sync
           automatically after changes, with a backup sync every five minutes.
-          Make schedule changes in Service Buddy. Your other Google calendars
-          stay private.
+          Only timed work and consultations assigned to you mark you busy.
+          Untimed items and work assigned to others stay visible without
+          blocking bookings. Make schedule changes in Service Buddy. Your other
+          Google calendars stay private.
         </p>
       </div>
     </section>

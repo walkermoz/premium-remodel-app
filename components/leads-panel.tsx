@@ -28,6 +28,7 @@ import { manualLeadInput, type ManualLeadInput } from "@/lib/manual-lead";
 import { workspaceObjects } from "@/lib/workspace-objects";
 import AddressInput from "./address-input";
 import { Modal } from "./ui";
+import StaffAssignmentSelect from "./staff-assignment-select";
 import { useRegionalFormat } from "./regional-format-context";
 
 const contactObject = workspaceObjects.contact;
@@ -873,6 +874,7 @@ export default function LeadsPanel({
                     quoteDate,
                     quoteStartTime,
                     quoteEndTime,
+                    assignedUserId: String(form.get("assignedUserId") || ""),
                     quoteNotes: String(form.get("quoteNotes") || "").trim(),
                   },
                   scheduling,
@@ -890,6 +892,10 @@ export default function LeadsPanel({
             }}
           >
             <div className="form-fields lead-consultation-fields">
+              <StaffAssignmentSelect
+                defaultValue={scheduling.assignedUserId}
+                demo={demo}
+              />
               <div className="form-row three">
                 <label>
                   Consultation date

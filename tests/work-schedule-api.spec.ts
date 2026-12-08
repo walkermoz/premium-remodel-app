@@ -15,6 +15,7 @@ cloudTest(
         })
       ).status(),
     ).toBe(200);
+    const { user } = await (await request.get("/api/auth")).json();
     const projectResponse = await request.post("/api/workspace", {
       headers,
       data: { kind: "project", data: sample.projects[0] },
@@ -29,6 +30,7 @@ cloudTest(
       dueDate: "2026-09-12",
       startTime: "09:00",
       endTime: "10:30",
+      assignedUserId: user.id,
     };
     const createdResponse = await request.post("/api/workspace", {
       headers,
@@ -37,6 +39,7 @@ cloudTest(
     expect(createdResponse.status()).toBe(201);
     const created = await createdResponse.json();
     expect(created).toMatchObject({
+      assignedUserId: user.id,
       workType: "Inspection",
       startTime: "09:00",
       endTime: "10:30",
@@ -74,6 +77,7 @@ cloudTest(
     expect(updatedResponse.status()).toBe(200);
     const updated = await updatedResponse.json();
     expect(updated).toMatchObject({
+      assignedUserId: user.id,
       workType: "Inspection",
       startTime: "09:00",
       endTime: "10:30",
@@ -85,14 +89,29 @@ cloudTest(
         kind: "task",
         id: updated.id,
         updatedAt: updated.updatedAt,
-        data: { ...updated, startTime: "", endTime: "" },
+        data: { ...updated, startTime: "", endTime: "", assignedUserId: "" },
       },
     });
     expect(clearedResponse.status()).toBe(200);
     expect(await clearedResponse.json()).toMatchObject({
+      assignedUserId: "",
       startTime: "",
       endTime: "",
       workType: "Inspection",
+    });
+    const foreignAssignment = await request.post("/api/workspace", {
+      headers,
+      data: {
+        kind: "task",
+        data: {
+          ...taskData,
+          assignedUserId: "11111111-1111-4111-8111-111111111111",
+        },
+      },
+    });
+    expect(foreignAssignment.status()).toBe(400);
+    expect(await foreignAssignment.json()).toMatchObject({
+      error: "Choose an active staff member from your team.",
     });
   },
 );

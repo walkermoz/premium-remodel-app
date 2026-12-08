@@ -206,6 +206,11 @@ async function save(request: Request, editing: boolean) {
     ) {
       if (kind === "task")
         input = preserveWorkSchedule(body.data, current as Task | undefined);
+      if (kind === "lead" && current && !("assignedUserId" in body.data))
+        input = {
+          ...body.data,
+          assignedUserId: (current as Lead).assignedUserId,
+        };
       if (kind === "project")
         input = projectDates(body.data, current as Project | null);
       if (kind === "scope")
@@ -224,6 +229,35 @@ async function save(request: Request, editing: boolean) {
     if (!parsed.success)
       throw new HttpError(400, parsed.error.issues[0].message);
     let data = parsed.data as Record<string, unknown>;
+    if (
+      (kind === "task" || kind === "lead") &&
+      data.assignedUserId &&
+      data.assignedUserId !== (current as Task | Lead | null)?.assignedUserId
+    ) {
+      const db = supabaseAdmin();
+      const [membership, profile] = await Promise.all([
+        db
+          .from("remodel_memberships")
+          .select("profile_id")
+          .eq("organization_id", user.organizationId)
+          .eq("profile_id", String(data.assignedUserId))
+          .eq("active", true)
+          .maybeSingle(),
+        db
+          .from("profiles")
+          .select("id")
+          .eq("id", String(data.assignedUserId))
+          .eq("active", true)
+          .maybeSingle(),
+      ]);
+      if (membership.error) throw membership.error;
+      if (profile.error) throw profile.error;
+      if (!membership.data || !profile.data)
+        throw new HttpError(
+          400,
+          "Choose an active staff member from your team.",
+        );
+    }
     if (
       kind === "contact" &&
       !editing &&

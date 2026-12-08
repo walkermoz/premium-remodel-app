@@ -97,7 +97,12 @@ export function preserveWorkSchedule(
   current?: Task,
 ) {
   const result = { ...data };
-  for (const key of ["workType", "startTime", "endTime"] as const)
+  for (const key of [
+    "workType",
+    "startTime",
+    "endTime",
+    "assignedUserId",
+  ] as const)
     if (!(key in result) && current?.[key] !== undefined)
       result[key] = current[key];
   return result;

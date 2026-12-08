@@ -137,6 +137,7 @@ export const schemas = {
       submittedAt: z.iso.datetime(),
       quoteDate: date.optional(),
       quoteStartTime: time.optional(),
+      assignedUserId: z.union([z.uuid(), z.literal("")]).optional(),
       quoteEndTime: time.optional(),
       quoteNotes: text.optional(),
       canvasserId: z.uuid().optional(),
@@ -342,6 +343,7 @@ export const schemas = {
     ),
   task: z
     .object({
+      assignedUserId: z.union([z.uuid(), z.literal("")]).optional(),
       projectId: short.min(1),
       title: short.min(1),
       description: text,
