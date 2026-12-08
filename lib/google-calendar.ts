@@ -35,6 +35,7 @@ import {
 } from "./types";
 import { entryType, workTimeZone } from "./work";
 import type { GoogleCalendarStatus } from "./google-calendar-types";
+import { runCalendarBackupBatch } from "./google-calendar-backup";
 import {
   GoogleCalendarError,
   googleCalendarRequest,
@@ -826,15 +827,21 @@ export async function syncOrganizationGoogleCalendars(
   organizationId: string,
   origin: string,
   fetcher: Fetcher = fetch,
+  profileIds?: string[],
 ) {
-  if (!googleCalendarConfigured()) return;
+  const result = { synced: 0, failed: 0, skipped: 0 };
+  if (!googleCalendarConfigured()) return result;
   const db = supabaseAdmin();
+  let connectionsQuery = db
+    .from("remodel_google_calendar_connections")
+    .select("*")
+    .eq("organization_id", organizationId)
+    .is("disconnected_at", null)
+    .not("refresh_token_ciphertext", "is", null);
+  if (profileIds)
+    connectionsQuery = connectionsQuery.in("profile_id", profileIds);
   const [connectionsResult, membershipsResult, rows] = await Promise.all([
-    db
-      .from("remodel_google_calendar_connections")
-      .select("*")
-      .eq("organization_id", organizationId)
-      .not("refresh_token_ciphertext", "is", null),
+    connectionsQuery,
     db
       .from("remodel_memberships")
       .select("profile_id,role,active")
@@ -844,12 +851,14 @@ export async function syncOrganizationGoogleCalendars(
   ]);
   if (connectionsResult.error) throw connectionsResult.error;
   if (membershipsResult.error) throw membershipsResult.error;
-  const profileIds = membershipsResult.data.map((item) => item.profile_id);
-  const activeProfiles = profileIds.length
+  const memberProfileIds = membershipsResult.data.map(
+    (item) => item.profile_id,
+  );
+  const activeProfiles = memberProfileIds.length
     ? await db
         .from("profiles")
         .select("id")
-        .in("id", profileIds)
+        .in("id", memberProfileIds)
         .eq("active", true)
     : { data: [], error: null };
   if (activeProfiles.error) throw activeProfiles.error;
@@ -864,7 +873,10 @@ export async function syncOrganizationGoogleCalendars(
   );
   for (const raw of connectionsResult.data as ConnectionRow[]) {
     const group = groups.get(raw.profile_id);
-    if (!group) continue;
+    if (!group) {
+      result.skipped++;
+      continue;
+    }
     try {
       await syncConnection(
         raw,
@@ -872,7 +884,9 @@ export async function syncOrganizationGoogleCalendars(
         origin,
         fetcher,
       );
+      result.synced++;
     } catch (error) {
+      result.failed++;
       await saveSyncResult(
         raw,
         error instanceof GoogleCalendarError
@@ -881,6 +895,23 @@ export async function syncOrganizationGoogleCalendars(
       );
     }
   }
+  return result;
+}
+
+/** Reconcile active, connected calendars independently of app activity. */
+export async function processGoogleCalendarBackup(origin: string) {
+  if (!googleCalendarConfigured())
+    throw new GoogleCalendarError(
+      "Google Calendar is not configured for backup sync.",
+    );
+  const { data, error } = await supabaseAdmin().rpc(
+    "remodel_calendar_backup_candidates",
+    { p_limit: 5 },
+  );
+  if (error) throw error;
+  return runCalendarBackupBatch(data || [], (organizationId, profileIds) =>
+    syncOrganizationGoogleCalendars(organizationId, origin, fetch, profileIds),
+  );
 }
 
 export async function disconnectGoogleCalendar(
