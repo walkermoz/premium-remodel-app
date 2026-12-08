@@ -112,27 +112,24 @@
 .sectionTop > div:first-child {
   min-width: 0;
 }
-.sectionTopActions,
 .campaignPromptActions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
-.sectionTopActions {
-  flex-shrink: 0;
-}
 .campaignBrief {
+  margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-.sectionTop .campaignSenderName {
-  margin-top: 7px;
+  color: var(--theme-text-muted, var(--muted));
+  font-size: 12px;
+  line-height: 1.7;
 }
 .campaignPromptEditor {
   display: grid;
   gap: 9px;
-  margin: -5px 0 20px;
+  margin: 0;
   max-width: 900px;
 }
 .campaignPromptEditor label {
@@ -691,31 +688,203 @@
   font-size: 10px;
 }
 .importFooter button,
-.individualToolbar button,
 .reviewActions button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
-.individualProgress {
+.campaignWorkspace {
+  min-width: 0;
+}
+.campaignHeader,
+.campaignHeaderActions,
+.instructionsHeader,
+.campaignContactActions,
+.campaignReviewActions {
   display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.campaignHeader {
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+.campaignHeader > div:first-child {
+  min-width: 0;
+}
+.campaignHeader h1 {
+  margin: 5px 0 0;
+  font-size: 23px;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.campaignHeaderActions,
+.campaignContactActions,
+.campaignReviewActions {
   flex-wrap: wrap;
-  gap: 19px;
-  padding: 14px 0;
+}
+.campaignState {
+  padding: 5px 9px;
+  border-radius: 4px;
+  background: var(--blue-soft);
+  color: var(--theme-link, var(--blue));
+  font-size: 10px;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+.campaignHeader button,
+.instructionsHeader > button,
+.campaignContactActions button,
+.campaignReviewActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.campaignInstructions {
   border-top: 1px solid var(--theme-border, var(--line));
   border-bottom: 1px solid var(--theme-border, var(--line));
-  color: var(--theme-text-muted, var(--muted));
-  font-size: 10px;
 }
-.individualProgress strong {
+.instructionsHeader {
+  justify-content: space-between;
+  padding: 12px 0;
+}
+.instructionsToggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
   color: var(--theme-text, var(--ink));
+  cursor: pointer;
+  text-align: left;
 }
-.individualToolbar {
+.instructionsToggle strong {
+  font-size: 12px;
+  font-weight: 650;
+}
+.instructionsHeader > .instructionsToggle {
+  justify-content: flex-start;
+}
+.instructionsToggle span {
+  margin-left: 8px;
+  color: var(--theme-text-muted, var(--muted));
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.instructionsToggle svg {
+  flex-shrink: 0;
+  color: var(--theme-text-muted, var(--muted));
+  transition: transform 160ms ease;
+}
+.instructionsToggle .instructionsExpanded {
+  transform: rotate(180deg);
+}
+.instructionsBody {
+  max-width: 900px;
+  padding: 4px 0 20px;
+}
+.campaignProgress {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 9px;
-  margin: 18px 0 8px;
+  gap: 20px 42px;
+  margin: 0;
+  padding: 22px 0;
+}
+.campaignProgress > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 5px;
+}
+.campaignProgress dt {
+  color: var(--theme-text-muted, var(--muted));
+  font-size: 11px;
+}
+.campaignProgress dd {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.campaignSettings {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.75fr) minmax(0, 1.25fr);
+  gap: 28px;
+  padding: 20px 0 24px;
+  border-top: 1px solid var(--theme-border, var(--line));
+  border-bottom: 1px solid var(--theme-border, var(--line));
+}
+.campaignSettings h3,
+.campaignReviewHeader h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+}
+.campaignSettings p,
+.campaignReviewHeader p {
+  margin: 6px 0 0;
+  color: var(--theme-text-muted, var(--muted));
+  font-size: 11px;
+  line-height: 1.55;
+}
+.campaignContacts {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.campaignEmailSettings {
+  min-width: 0;
+  padding-left: 28px;
+  border-left: 1px solid var(--theme-border, var(--line));
+}
+.campaignEmailFields {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 12px;
+  margin: 12px 0 0;
+}
+.campaignSelect {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: var(--theme-text-muted, var(--muted));
+  font-size: 11px;
+}
+.campaignSelect select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid var(--theme-border, var(--line));
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--theme-text, var(--ink));
+  font-size: 12px;
+}
+.campaignEmailSettings .caution {
+  color: var(--theme-warning, #9b5d17);
+}
+.campaignReviewHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 24px 0 16px;
+}
+.campaignReviewHeader + .reviewLayout {
+  margin-top: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .instructionsToggle svg {
+    transition: none;
+  }
 }
 .senderChoice {
   display: flex;
@@ -973,6 +1142,21 @@
   font-size: 11px;
 }
 @media (max-width: 900px) {
+  .campaignSettings {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .campaignContacts {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .campaignEmailSettings {
+    padding: 20px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--theme-border, var(--line));
+  }
   .composer {
     grid-template-columns: 1fr;
   }
@@ -984,6 +1168,46 @@
   }
 }
 @media (max-width: 600px) {
+  .campaignHeader {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .campaignHeaderActions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .campaignProgress {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px 12px;
+  }
+  .instructionsHeader {
+    align-items: flex-start;
+  }
+  .instructionsHeader > button:not(.instructionsToggle) {
+    flex-shrink: 0;
+  }
+  .instructionsToggle span {
+    flex-basis: 100%;
+    margin-left: 24px;
+  }
+  .campaignEmailFields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .campaignReviewActions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .campaignReviewActions button {
+    min-height: 40px;
+    padding: 8px;
+    white-space: normal;
+  }
+  .campaignReviewActions button:last-child {
+    grid-column: 1 / -1;
+  }
   .emailPreviewOverlay {
     padding: 0;
   }

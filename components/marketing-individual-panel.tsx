@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  ChevronDown,
   FileSpreadsheet,
   Eye,
   Pencil,
@@ -357,6 +358,7 @@ export function IndividualCampaignDetail({
   const [working, setWorking] = useState(false);
   const [regeneratingId, setRegeneratingId] = useState("");
   const [editingPrompt, setEditingPrompt] = useState(false);
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [promptDraft, setPromptDraft] = useState("");
   const [senderNameDraft, setSenderNameDraft] = useState("");
   const [demoPrompt, setDemoPrompt] = useState<string | null>(null);
@@ -403,7 +405,10 @@ export function IndividualCampaignDetail({
     (delivery) => delivery.state === "ready",
   ).length;
   const approved = deliveries.filter(
-    (delivery) => delivery.state === "pending" || delivery.state === "sent",
+    (delivery) => delivery.state === "pending",
+  ).length;
+  const sentCount = deliveries.filter(
+    (delivery) => delivery.state === "sent",
   ).length;
   const sendableCount = deliveries.filter(
     (delivery) => delivery.state === "pending",
@@ -721,29 +726,61 @@ export function IndividualCampaignDetail({
   }
 
   return (
-    <div className={styles.workspace}>
-      <div className={styles.sectionTop}>
+    <div className={styles.campaignWorkspace}>
+      <div className={styles.campaignHeader}>
         <div>
-          <span className={styles.overline}>
-            INDIVIDUAL SEND · {campaign.state.toUpperCase()}
-          </span>
-          <h2>{campaign.subject}</h2>
-          {!editingPrompt && (
-            <p className={styles.campaignBrief}>{displayedPrompt}</p>
-          )}
-          {!editingPrompt && (
-            <p className={styles.campaignSenderName}>
-              Sign off as: {displayedSenderName || "Not set"}
-            </p>
-          )}
+          <span className={styles.overline}>INDIVIDUAL EMAIL CAMPAIGN</span>
+          <h1>{campaign.subject}</h1>
         </div>
-        <div className={styles.sectionTopActions}>
+        <div className={styles.campaignHeaderActions}>
+          <span className={styles.campaignState}>
+            {campaign.state.replaceAll("_", " ")}
+          </span>
+          <button
+            type="button"
+            className={styles.refresh}
+            aria-label="Refresh campaign"
+            onClick={() => void refresh()}
+            disabled={working || sending || generating}
+          >
+            <RefreshCw size={15} />
+          </button>
+          <button className="button secondary small-button" onClick={onBack}>
+            <ArrowLeft size={15} /> All campaigns
+          </button>
+        </div>
+      </div>
+      <section
+        className={styles.campaignInstructions}
+        aria-label="Campaign instructions"
+      >
+        <div className={styles.instructionsHeader}>
+          <button
+            type="button"
+            className={styles.instructionsToggle}
+            aria-expanded={instructionsOpen || editingPrompt}
+            aria-controls="campaign-instructions"
+            onClick={() => setInstructionsOpen(!instructionsOpen)}
+            disabled={editingPrompt}
+          >
+            <ChevronDown
+              size={16}
+              className={
+                instructionsOpen || editingPrompt
+                  ? styles.instructionsExpanded
+                  : ""
+              }
+            />
+            <strong>Writing instructions</strong>
+            <span>Sign-off: {displayedSenderName || "Not set"}</span>
+          </button>
           {campaign.state !== "completed" && !editingPrompt && (
             <button
               className="button secondary small-button"
               onClick={() => {
                 setPromptDraft(displayedPrompt);
                 setSenderNameDraft(displayedSenderName);
+                setInstructionsOpen(true);
                 setEditingPrompt(true);
                 setError("");
               }}
@@ -752,60 +789,67 @@ export function IndividualCampaignDetail({
               <Pencil size={14} /> Edit prompt
             </button>
           )}
-          <button className="button secondary" onClick={onBack}>
-            <ArrowLeft size={15} /> All campaigns
-          </button>
         </div>
-      </div>
-      {editingPrompt && (
-        <div className={styles.campaignPromptEditor}>
-          <label htmlFor="individual-campaign-prompt">
-            What should the notes say?
-          </label>
-          <textarea
-            id="individual-campaign-prompt"
-            value={promptDraft}
-            onChange={(event) => setPromptDraft(event.target.value)}
-            maxLength={2_000}
-            rows={7}
-          />
-          <label htmlFor="individual-campaign-sender-name">Sign off as</label>
-          <input
-            id="individual-campaign-sender-name"
-            value={senderNameDraft}
-            onChange={(event) => setSenderNameDraft(event.target.value)}
-            maxLength={120}
-            placeholder="Your name"
-          />
-          <p>
-            New drafts and regenerations use this prompt. The name is added to
-            unsent emails after the closing line, including approved drafts.
-          </p>
-          <div className={styles.campaignPromptActions}>
-            <button
-              className="button primary small-button"
-              onClick={() => void savePrompt()}
-              disabled={
-                working ||
-                generating ||
-                sending ||
-                promptDraft.trim().length < 20 ||
-                (promptDraft.trim() === displayedPrompt &&
-                  senderNameDraft.trim() === displayedSenderName)
-              }
-            >
-              {working ? "Saving…" : "Save prompt"}
-            </button>
-            <button
-              className="button secondary small-button"
-              onClick={() => setEditingPrompt(false)}
-              disabled={working}
-            >
-              Cancel
-            </button>
+        {(instructionsOpen || editingPrompt) && (
+          <div id="campaign-instructions" className={styles.instructionsBody}>
+            {!editingPrompt && (
+              <p className={styles.campaignBrief}>{displayedPrompt}</p>
+            )}
+            {editingPrompt && (
+              <div className={styles.campaignPromptEditor}>
+                <label htmlFor="individual-campaign-prompt">
+                  What should the notes say?
+                </label>
+                <textarea
+                  id="individual-campaign-prompt"
+                  value={promptDraft}
+                  onChange={(event) => setPromptDraft(event.target.value)}
+                  maxLength={2_000}
+                  rows={7}
+                />
+                <label htmlFor="individual-campaign-sender-name">
+                  Sign off as
+                </label>
+                <input
+                  id="individual-campaign-sender-name"
+                  value={senderNameDraft}
+                  onChange={(event) => setSenderNameDraft(event.target.value)}
+                  maxLength={120}
+                  placeholder="Your name"
+                />
+                <p>
+                  New drafts and regenerations use this prompt. The name is
+                  added to unsent emails after the closing line, including
+                  approved drafts.
+                </p>
+                <div className={styles.campaignPromptActions}>
+                  <button
+                    className="button primary small-button"
+                    onClick={() => void savePrompt()}
+                    disabled={
+                      working ||
+                      generating ||
+                      sending ||
+                      promptDraft.trim().length < 20 ||
+                      (promptDraft.trim() === displayedPrompt &&
+                        senderNameDraft.trim() === displayedSenderName)
+                    }
+                  >
+                    {working ? "Saving…" : "Save prompt"}
+                  </button>
+                  <button
+                    className="button secondary small-button"
+                    onClick={() => setEditingPrompt(false)}
+                    disabled={working}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </section>
       {error && (
         <div className={styles.error} role="alert">
           {error}
@@ -816,152 +860,193 @@ export function IndividualCampaignDetail({
           {notice}
         </div>
       )}
-      <div className={styles.individualProgress}>
-        <span>
-          <strong>{deliveries.length}</strong> imported
-        </span>
-        <span>
-          <strong>{queued}</strong> to generate
-        </span>
-        <span>
-          <strong>{ready}</strong> to review
-        </span>
-        <span>
-          <strong>{approved}</strong> approved / sent
-        </span>
-        <span>
-          <strong>{failures}</strong> generation errors
-        </span>
-      </div>
-      <div className={styles.individualToolbar}>
-        <label className={styles.senderChoice}>
-          Email format
-          <select
-            aria-label="Email format"
-            value={displayedFormat}
-            disabled={working || sending || !canReview}
-            onChange={(event) => {
-              const emailFormat = event.target.value as MarketingEmailFormat;
-              if (demo) setDemoFormat(emailFormat);
-              else
-                void mutate(
-                  {
-                    action: "setEmailFormat",
-                    campaignId: campaign.id,
-                    emailFormat,
-                  },
-                  "Email format saved for unsent emails.",
-                );
-            }}
-          >
-            <option value="branded">Branded email</option>
-            <option value="text">Plain text (normal email)</option>
-          </select>
-        </label>
-        <button
-          type="button"
-          className="button secondary small-button"
-          disabled={working || sending || deliveries.length >= 500}
-          onClick={() => setAddMode("manual")}
-        >
-          Add contact
-        </button>
-        <button
-          type="button"
-          className="button secondary small-button"
-          disabled={working || sending || deliveries.length >= 500}
-          onClick={() => setAddMode("csv")}
-        >
-          <Upload size={15} /> Import CSV
-        </button>
-        <label className={styles.senderChoice}>
-          From
-          <select
-            aria-label="Marketing sender"
-            value={effectiveSender}
-            disabled={campaign.state === "completed" || working || sending}
-            onChange={(event) => {
-              if (event.target.value === "connect-another") {
-                window.location.assign("/api/marketing/senders/connect");
-                return;
-              }
-              void mutate(
-                {
-                  action: "setSender",
-                  campaignId: campaign.id,
-                  email: event.target.value,
-                },
-                `Sender set to ${event.target.value}.`,
-              );
-            }}
-          >
-            {!effectiveSender && <option value="">Choose Gmail sender</option>}
-            {senders.map((item) => (
-              <option value={item.email} key={item.email}>
-                {item.email}
-                {item.kind === "company" ? " · company" : ""}
-              </option>
-            ))}
-            {canConnectSender && (
-              <option value="connect-another">+ Connect another Gmail</option>
-            )}
-          </select>
-        </label>
-        {canReview && (
-          <>
-            <button
-              className="button secondary small-button"
-              onClick={() => void generate()}
-              disabled={generating || working || !queued || !aiReady}
-            >
-              <Sparkles size={15} />{" "}
-              {generating ? "Generating…" : "Generate drafts"}
-            </button>
-            <button
-              className="button secondary small-button"
-              onClick={() =>
-                void mutate(
-                  { action: "approveAll", campaignId: campaign.id },
-                  "All generated drafts approved.",
-                )
-              }
-              disabled={working || !ready}
-            >
-              <Check size={15} /> Approve all generated
-            </button>
-          </>
+      <dl className={styles.campaignProgress} aria-label="Campaign progress">
+        <div>
+          <dt>Contacts</dt>
+          <dd>{deliveries.length}</dd>
+        </div>
+        <div>
+          <dt>To generate</dt>
+          <dd>{queued}</dd>
+        </div>
+        <div>
+          <dt>To review</dt>
+          <dd>{ready}</dd>
+        </div>
+        <div>
+          <dt>Approved to send</dt>
+          <dd>{approved}</dd>
+        </div>
+        <div>
+          <dt>Sent</dt>
+          <dd>{sentCount}</dd>
+        </div>
+        {failures > 0 && (
+          <div>
+            <dt>Generation errors</dt>
+            <dd>{failures}</dd>
+          </div>
         )}
-        <button
-          className="button primary small-button"
-          onClick={() => {
-            if (pendingDeliveries[0])
-              void showPreview("send", pendingDeliveries[0]);
-          }}
-          disabled={sending || working || !sendableCount || !senderReady}
+      </dl>
+      <div className={styles.campaignSettings}>
+        <section
+          className={styles.campaignContacts}
+          aria-labelledby="campaign-contacts-heading"
         >
-          <Send size={15} />{" "}
-          {sending
-            ? "Sending…"
-            : `Send ${sendableCount} approved email${sendableCount === 1 ? "" : "s"}`}
-        </button>
+          <div>
+            <h3 id="campaign-contacts-heading">Contacts</h3>
+            <p>Add people to this campaign. Duplicate emails are ignored.</p>
+          </div>
+          <div className={styles.campaignContactActions}>
+            <button
+              type="button"
+              className="button secondary small-button"
+              disabled={working || sending || deliveries.length >= 500}
+              onClick={() => setAddMode("manual")}
+            >
+              Add contact
+            </button>
+            <button
+              type="button"
+              className="button secondary small-button"
+              disabled={working || sending || deliveries.length >= 500}
+              onClick={() => setAddMode("csv")}
+            >
+              <Upload size={15} /> Import CSV
+            </button>
+          </div>
+        </section>
+        <section
+          className={styles.campaignEmailSettings}
+          aria-labelledby="campaign-email-heading"
+        >
+          <h3 id="campaign-email-heading">Email settings</h3>
+          <div className={styles.campaignEmailFields}>
+            <label className={styles.campaignSelect}>
+              Email format
+              <select
+                aria-label="Email format"
+                value={displayedFormat}
+                disabled={working || sending || !canReview}
+                onChange={(event) => {
+                  const emailFormat = event.target
+                    .value as MarketingEmailFormat;
+                  if (demo) setDemoFormat(emailFormat);
+                  else
+                    void mutate(
+                      {
+                        action: "setEmailFormat",
+                        campaignId: campaign.id,
+                        emailFormat,
+                      },
+                      "Email format saved for unsent emails.",
+                    );
+                }}
+              >
+                <option value="branded">Branded email</option>
+                <option value="text">Plain text (normal email)</option>
+              </select>
+            </label>
+            <label className={styles.campaignSelect}>
+              From
+              <select
+                aria-label="Marketing sender"
+                value={effectiveSender}
+                disabled={campaign.state === "completed" || working || sending}
+                onChange={(event) => {
+                  if (event.target.value === "connect-another") {
+                    window.location.assign("/api/marketing/senders/connect");
+                    return;
+                  }
+                  void mutate(
+                    {
+                      action: "setSender",
+                      campaignId: campaign.id,
+                      email: event.target.value,
+                    },
+                    `Sender set to ${event.target.value}.`,
+                  );
+                }}
+              >
+                {!effectiveSender && (
+                  <option value="">Choose Gmail sender</option>
+                )}
+                {senders.map((item) => (
+                  <option value={item.email} key={item.email}>
+                    {item.email}
+                    {item.kind === "company" ? " · company" : ""}
+                  </option>
+                ))}
+                {canConnectSender && (
+                  <option value="connect-another">
+                    + Connect another Gmail
+                  </option>
+                )}
+              </select>
+            </label>
+          </div>
+          <p>
+            Changes apply to unsent emails. Sent messages keep their original
+            sender and format.
+          </p>
+          {!senderReady && (
+            <p className={styles.caution}>
+              Select a connected Gmail sender before sending.
+            </p>
+          )}
+        </section>
       </div>
-      {campaign.state === "sending" && (
-        <p className={styles.senderHelp}>
-          Changing From applies to emails sent from now on. Previously sent
-          emails keep their original sender.
-        </p>
-      )}
-      {incomplete && (
-        <p className={styles.privacyNote}>
-          Only approved drafts will send. You can continue reviewing the other
-          rows afterward; generated text is never sent automatically.
-        </p>
-      )}
-      {!senderReady && (
-        <p className={styles.privacyNote}>
-          Select a connected Gmail sender before sending.
-        </p>
-      )}
+      <div className={styles.campaignReviewHeader}>
+        <div>
+          <h3>Review messages</h3>
+          <p>
+            {incomplete
+              ? "Review and approve drafts, then preview your emails before sending."
+              : "View your campaign messages and delivery history."}
+          </p>
+        </div>
+        <div className={styles.campaignReviewActions}>
+          {canReview && (
+            <>
+              <button
+                className="button secondary small-button"
+                onClick={() => void generate()}
+                disabled={generating || working || !queued || !aiReady}
+              >
+                <Sparkles size={15} />{" "}
+                {generating ? "Generating…" : "Generate drafts"}
+              </button>
+              <button
+                className="button secondary small-button"
+                onClick={() =>
+                  void mutate(
+                    { action: "approveAll", campaignId: campaign.id },
+                    "All generated drafts approved.",
+                  )
+                }
+                disabled={working || !ready}
+              >
+                <Check size={15} /> Approve all generated
+              </button>
+            </>
+          )}
+          <button
+            className="button primary small-button"
+            onClick={() => {
+              if (pendingDeliveries[0])
+                void showPreview("send", pendingDeliveries[0]);
+            }}
+            disabled={sending || working || !sendableCount || !senderReady}
+          >
+            <Send size={15} />{" "}
+            {sending
+              ? "Sending…"
+              : sendableCount
+                ? `Send ${sendableCount} approved email${sendableCount === 1 ? "" : "s"}`
+                : "Send approved emails"}
+          </button>
+        </div>
+      </div>
       <div className={styles.reviewLayout}>
         <div className={styles.reviewList}>
           {deliveries.map((delivery) => (
