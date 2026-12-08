@@ -129,7 +129,7 @@ cloudTest(
     await expect(jobNotes.getByRole("article")).toContainText(
       "Client prefers warm white grout.",
     );
-    await page.getByRole("tab", { name: /^Upcoming/ }).click();
+    await page.getByRole("tab", { name: /^Calendar/ }).click();
     await page.getByRole("button", { name: "List", exact: true }).click();
     await page
       .getByRole("button", { name: "Add item", exact: true })
@@ -479,7 +479,7 @@ test("sample workspace filters, persists edits, and fits mobile screens", async 
       )
       .toBe(true);
     for (const name of [
-      /^Upcoming/,
+      /^Calendar/,
       /^Scope & costs/,
       /^Contracts/,
       /^Photos & files/,

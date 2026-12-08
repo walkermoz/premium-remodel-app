@@ -44,6 +44,13 @@ export const workspaceObjects = {
   item: defineWorkspaceObject("item", "items"),
 } as const;
 
+/** Display labels can change without changing saved permissions or old URLs. */
+export function workspacePageLabel(page: string) {
+  if (page === "Upcoming") return "Calendar";
+  if (page === "Contractors") return workspaceObjects.tradeContact.pluralTitle;
+  return page;
+}
+
 export const workspaceActionLabels = {
   websiteLead: {
     contact: workspaceObjects.contact.singularTitle,

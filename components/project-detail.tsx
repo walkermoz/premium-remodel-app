@@ -39,6 +39,7 @@ import ProjectPayments from "./project-payments";
 import ProjectNotes from "./project-notes";
 import type { Editor } from "./entity-form";
 import UpcomingPanel from "./upcoming-panel";
+import { workspacePageLabel } from "@/lib/workspace-objects";
 import { timeLabel, workType, type UpcomingView } from "@/lib/work";
 import { contractClock } from "@/lib/project-timing";
 import ClientLinkDialog from "./client-link-dialog";
@@ -503,12 +504,16 @@ export default function ProjectDetail({
             onClick={() => setTab(t.name as ProjectTab)}
           >
             <t.icon size={16} />
-            {t.name}
+            {workspacePageLabel(t.name)}
             {t.count !== undefined && <span>{t.count}</span>}
           </button>
         ))}
       </div>
-      <div className="detail-tab-content" role="tabpanel" aria-label={tab}>
+      <div
+        className="detail-tab-content"
+        role="tabpanel"
+        aria-label={workspacePageLabel(tab)}
+      >
         <div hidden={tab !== "Notes"}>
           <ProjectNotes
             comments={comments}

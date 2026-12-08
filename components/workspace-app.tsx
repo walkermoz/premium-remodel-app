@@ -123,7 +123,7 @@ import {
 import AutomationPanel from "./automation-panel";
 import MarketingPanel from "./marketing-panel";
 import AnalyticsPanel from "./analytics-panel";
-import { workspaceObjects } from "@/lib/workspace-objects";
+import { workspaceObjects, workspacePageLabel } from "@/lib/workspace-objects";
 import { RegionalFormatProvider } from "./regional-format-context";
 import { productVisibility } from "@/lib/product-visibility";
 
@@ -1486,8 +1486,7 @@ export default function WorkspaceApp({
       </button>
     );
   }
-  const visiblePageName =
-    page === "Contractors" ? tradeContactObject.pluralTitle : page;
+  const visiblePageName = workspacePageLabel(page);
   return (
     <RegionalFormatProvider value={config.regional}>
     <div className="app-shell">
@@ -1536,9 +1535,7 @@ export default function WorkspaceApp({
             >
               <item.icon size={18} />
               <span>
-                {item.name === "Contractors"
-                  ? tradeContactObject.pluralTitle
-                  : item.name}
+                {workspacePageLabel(item.name)}
               </span>
               {!!item.count && <span className="nav-count">{item.count}</span>}
             </button>
@@ -2183,7 +2180,7 @@ export default function WorkspaceApp({
                     <div>
                       <span className="eyebrow">THE SCHEDULE</span>
                       <h1>
-                        Upcoming<span className="heading-dot">.</span>
+                        Calendar<span className="heading-dot">.</span>
                       </h1>
                       <p>
                         Items, inspections, deliveries, and visits across your

@@ -173,7 +173,7 @@ test("completed work logs once per completion and retains history when reopened"
   await expect(page.locator(".job-activity-entry")).toContainText(title);
   await page
     .getByRole("navigation", { name: "Main navigation" })
-    .getByRole("button", { name: /^Upcoming/ })
+    .getByRole("button", { name: /^Calendar/ })
     .click();
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page

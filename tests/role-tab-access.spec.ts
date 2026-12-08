@@ -20,7 +20,7 @@ test("door knocker sees field tabs but cannot open an office tab", async ({
   await expect(
     page.getByRole("heading", { name: "Door knocking." }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Upcoming" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Calendar" })).toBeVisible();
 });
 
 test("role tab editor supports ordering, removing, and adding tabs", async ({

@@ -7,7 +7,16 @@ import {
   randomBytes,
 } from "node:crypto";
 import { z } from "zod";
-import { appOrigin, HttpError, type WorkspaceUser } from "./auth";
+import {
+  appOrigin,
+  requestOrigin,
+  HttpError,
+  type WorkspaceUser,
+} from "./auth";
+import {
+  googleCalendarBrowserOrigin,
+  googleCalendarCredentials,
+} from "./google-calendar-config";
 import { getBusinessConfig } from "./business-config";
 import {
   calendarDate,
@@ -75,8 +84,7 @@ export class GoogleCalendarError extends Error {
 
 function config() {
   return {
-    clientId: process.env.GOOGLE_CALENDAR_CLIENT_ID?.trim() || "",
-    clientSecret: process.env.GOOGLE_CALENDAR_CLIENT_SECRET?.trim() || "",
+    ...googleCalendarCredentials(process.env),
     encryptionKey: process.env.GOOGLE_TOKEN_ENCRYPTION_KEY?.trim() || "",
   };
 }
@@ -146,8 +154,16 @@ function unseal(value: string, purpose: "oauth-state" | "refresh-token") {
   }
 }
 
+export function googleCalendarOrigin(request: Request) {
+  return googleCalendarBrowserOrigin(
+    requestOrigin(request),
+    appOrigin(request),
+    process.env.APP_ALLOWED_ORIGINS,
+  );
+}
+
 function redirectUri(request: Request) {
-  return `${appOrigin(request)}/api/google-calendar/callback`;
+  return `${googleCalendarOrigin(request)}/api/google-calendar/callback`;
 }
 
 const oauthStateSchema = z.object({
