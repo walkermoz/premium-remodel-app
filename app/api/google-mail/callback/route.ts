@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
-import { appOrigin, requireUser } from "@/lib/auth";
+import { appOrigin, requestOrigin, requireUser } from "@/lib/auth";
+import { googleMailCallbackRelay } from "@/lib/google-mail-origin";
 import { connectGoogleMail, googleMailCookie } from "@/lib/google-mail";
 import { requireOrganizationCapability } from "@/lib/organization-permissions";
 
@@ -7,7 +8,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 function settingsUrl(request: Request, result: string) {
-  const url = new URL(appOrigin(request));
+  const url = new URL(requestOrigin(request));
   url.search = new URLSearchParams({
     view: "Settings",
     mail: result,
@@ -16,7 +17,7 @@ function settingsUrl(request: Request, result: string) {
 }
 
 function marketingUrl(request: Request, result: string) {
-  const url = new URL(appOrigin(request));
+  const url = new URL(requestOrigin(request));
   url.search = new URLSearchParams({
     view: "Marketing",
     mail: result,
@@ -25,6 +26,13 @@ function marketingUrl(request: Request, result: string) {
 }
 
 export async function GET(request: Request) {
+  const relay = googleMailCallbackRelay(
+    request.url,
+    requestOrigin(request),
+    appOrigin(request),
+    process.env.APP_ALLOWED_ORIGINS,
+  );
+  if (relay) return Response.redirect(relay, 302);
   const jar = await cookies();
   const stateCookie = jar.get(googleMailCookie)?.value || "";
   jar.delete(googleMailCookie);

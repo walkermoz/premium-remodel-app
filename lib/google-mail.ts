@@ -7,7 +7,13 @@ import {
   randomBytes,
 } from "node:crypto";
 import { z } from "zod";
-import { appOrigin, HttpError, type WorkspaceUser } from "./auth";
+import {
+  appOrigin,
+  requestOrigin,
+  HttpError,
+  type WorkspaceUser,
+} from "./auth";
+import { googleMailState } from "./google-mail-origin";
 import { supabaseAdmin } from "./supabase/server";
 import { recordAuditEvent } from "./audit-server";
 import { hasOrganizationCapability } from "./organization-permissions";
@@ -116,7 +122,7 @@ function redirectUri(request: Request) {
 }
 
 const stateSchema = z.object({
-  state: z.string().regex(/^[A-Za-z0-9_-]{32,128}$/),
+  state: z.string().regex(/^[A-Za-z0-9_-]{32,128}(?:\.[A-Za-z0-9_-]{1,512})?$/),
   verifier: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/),
   profileId: z.uuid(),
   organizationId: z.uuid(),
@@ -130,7 +136,12 @@ export function googleMailAuthorization(
   purpose: "company" | "marketing" = "company",
 ) {
   const { clientId } = requiredConfig();
-  const state = randomBytes(32).toString("base64url");
+  const state = googleMailState(
+    randomBytes(32).toString("base64url"),
+    requestOrigin(request),
+    appOrigin(request),
+    process.env.APP_ALLOWED_ORIGINS,
+  );
   const verifier = randomBytes(48).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const cookie = seal(
