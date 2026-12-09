@@ -5,6 +5,7 @@ import {
   createDecipheriv,
   createHash,
   randomBytes,
+  randomUUID,
 } from "node:crypto";
 import { z } from "zod";
 import {
@@ -38,14 +39,32 @@ import type { GoogleCalendarStatus } from "./google-calendar-types";
 import { runCalendarBackupBatch } from "./google-calendar-backup";
 import { calendarAvailability } from "./calendar-availability";
 import {
+  canEditWorkspaceRecord,
+  filterWorkspaceForTabs,
+} from "./workspace-tab-access";
+import { schemas } from "./schemas";
+import {
+  canReadPersonalCalendar,
+  personalCalendarScope,
+  incomingGoogleEventSchema,
+  googleEventSchedule,
+  entrySchedule,
+  shouldImportSchedule,
+  schedulePatch,
+  pullGoogleCalendarEvents,
+  sameSchedule,
+  type IncomingGoogleEvent,
+  type ImportedCalendarEvent,
+  type LinkedCalendarState,
+} from "./google-calendar-import";
+import {
   GoogleCalendarError,
   googleCalendarRequest,
 } from "./google-calendar-api";
 export { GoogleCalendarError } from "./google-calendar-api";
 
 export const googleCalendarOAuthCookie = "premium_remodel_google_calendar";
-export const googleCalendarScope =
-  "https://www.googleapis.com/auth/calendar.app.created";
+export const googleCalendarScope = `https://www.googleapis.com/auth/calendar.app.created ${personalCalendarScope}`;
 const timeoutMs = 15_000;
 
 type Fetcher = typeof fetch;
@@ -62,6 +81,9 @@ type ConnectionRow = {
   last_synced_at: string | null;
   last_error: string | null;
   updated_at: string;
+  personal_events_enabled: boolean;
+  imported_events: ImportedCalendarEvent[];
+  schedule_state: Record<string, LinkedCalendarState>;
 };
 
 type WorkspaceRow = {
@@ -70,13 +92,7 @@ type WorkspaceRow = {
   created_by: string | null;
 };
 
-type GoogleEvent = {
-  id: string;
-  status?: string;
-  extendedProperties?: {
-    private?: Record<string, string>;
-  };
-};
+type GoogleEvent = IncomingGoogleEvent;
 
 function config() {
   return {
@@ -372,7 +388,23 @@ export async function googleCalendarStatus(
     calendarName: connection?.calendar_name || null,
     lastSyncedAt: connection?.last_synced_at || null,
     lastError: connection?.last_error || null,
+    personalEventsConnected: Boolean(connection?.personal_events_enabled),
   };
+}
+
+export async function privateGoogleCalendarEvents(
+  user: WorkspaceUser,
+): Promise<ImportedCalendarEvent[]> {
+  const { data, error } = await supabaseAdmin()
+    .from("remodel_google_calendar_connections")
+    .select("imported_events")
+    .eq("organization_id", user.organizationId)
+    .eq("profile_id", user.id)
+    .is("disconnected_at", null)
+    .not("refresh_token_ciphertext", "is", null)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.imported_events || [];
 }
 
 function nextDate(value: string) {
@@ -451,7 +483,6 @@ function deterministicEventId(profileId: string, entryId: string) {
 async function listSyncedEvents(
   accessToken: string,
   calendarId: string,
-  organizationId: string,
   fetcher: Fetcher,
 ) {
   const events: GoogleEvent[] = [];
@@ -459,8 +490,7 @@ async function listSyncedEvents(
   do {
     const params = new URLSearchParams({
       maxResults: "2500",
-      showDeleted: "false",
-      privateExtendedProperty: `premiumRemodelOrg=${organizationId}`,
+      showDeleted: "true",
     });
     if (pageToken) params.set("pageToken", pageToken);
     const result = await googleRequest(
@@ -471,19 +501,7 @@ async function listSyncedEvents(
     );
     const parsed = z
       .object({
-        items: z
-          .array(
-            z.object({
-              id: z.string().min(1),
-              status: z.string().optional(),
-              extendedProperties: z
-                .object({
-                  private: z.record(z.string(), z.string()).optional(),
-                })
-                .optional(),
-            }),
-          )
-          .default([]),
+        items: z.array(incomingGoogleEventSchema).default([]),
         nextPageToken: z.string().optional(),
       })
       .parse(result);
@@ -510,37 +528,45 @@ async function mapLimit<T>(
 }
 
 async function syncWithAccessToken(
-  connection: Pick<
-    ConnectionRow,
-    "organization_id" | "calendar_id" | "profile_id"
-  >,
+  connection: ConnectionRow,
   workspace: Workspace,
   accessToken: string,
   origin: string,
   fetcher: Fetcher,
+  existingEvents?: GoogleEvent[],
+  blocked = new Set<string>(),
 ) {
   const desired = calendarEntries(workspace, "", false, false).filter(
-    (entry) => entry.date,
+    (entry) => entry.date && !blocked.has(entry.id),
   );
   if (desired.length > 1000)
     throw new GoogleCalendarError(
       "This workspace has too many scheduled items to sync at once.",
     );
-  const existing = await listSyncedEvents(
-    accessToken,
-    connection.calendar_id,
-    connection.organization_id,
-    fetcher,
-  );
+  const existing =
+    existingEvents ||
+    (await listSyncedEvents(accessToken, connection.calendar_id, fetcher));
   const byEntry = new Map<string, GoogleEvent>();
   const remove: GoogleEvent[] = [];
   for (const event of existing) {
+    if (
+      event.status === "cancelled" ||
+      event.extendedProperties?.private?.premiumRemodelOrg !==
+        connection.organization_id
+    )
+      continue;
     const entryId =
       event.extendedProperties?.private?.premiumRemodelEntryId || "";
+    if (blocked.has(entryId)) continue;
     if (!entryId || byEntry.has(entryId)) remove.push(event);
     else byEntry.set(entryId, event);
   }
   const desiredIds = new Set(desired.map((entry) => entry.id));
+  const nextState: Record<string, LinkedCalendarState> = Object.fromEntries(
+    Object.entries(connection.schedule_state || {}).filter(([id]) =>
+      blocked.has(id),
+    ),
+  );
   for (const [entryId, event] of byEntry)
     if (!desiredIds.has(entryId)) remove.push(event);
 
@@ -552,18 +578,44 @@ async function syncWithAccessToken(
       origin,
       connection.profile_id,
     );
+    const remember = (eventId: string) => {
+      nextState[entry.id] = {
+        eventId,
+        app: entrySchedule(entry),
+        google: googleEventSchedule({ id: eventId, ...eventBody }),
+      };
+    };
     if (event) {
+      if (
+        !event.recurrence?.length &&
+        sameSchedule(
+          googleEventSchedule(event),
+          googleEventSchedule({ id: event.id, ...eventBody }),
+        ) &&
+        event.summary === eventBody.summary &&
+        (event.location || "") === (eventBody.location || "") &&
+        event.description === eventBody.description &&
+        (event.transparency || "opaque") === eventBody.transparency
+      ) {
+        remember(event.id);
+        return;
+      }
       await googleRequest(
         accessToken,
         `/calendars/${encodeURIComponent(connection.calendar_id)}/events/${encodeURIComponent(event.id)}`,
-        { method: "PUT", body: JSON.stringify(eventBody) },
+        {
+          method: "PUT",
+          body: JSON.stringify(eventBody),
+          ...(event.etag ? { headers: { "If-Match": event.etag } } : {}),
+        },
         fetcher,
       );
+      remember(event.id);
       return;
     }
     const eventId = deterministicEventId(connection.profile_id, entry.id);
     try {
-      await googleRequest(
+      const created = await googleRequest(
         accessToken,
         `/calendars/${encodeURIComponent(connection.calendar_id)}/events`,
         {
@@ -572,6 +624,7 @@ async function syncWithAccessToken(
         },
         fetcher,
       );
+      remember(created?.id || eventId);
     } catch (error) {
       if (!(error instanceof GoogleCalendarError) || error.status !== 409)
         throw error;
@@ -582,18 +635,20 @@ async function syncWithAccessToken(
           { method: "PUT", body: JSON.stringify(eventBody) },
           fetcher,
         );
+        remember(eventId);
       } catch (updateError) {
         if (
           !(updateError instanceof GoogleCalendarError) ||
           ![404, 410].includes(updateError.status || 0)
         )
           throw updateError;
-        await googleRequest(
+        const created = await googleRequest(
           accessToken,
           `/calendars/${encodeURIComponent(connection.calendar_id)}/events`,
           { method: "POST", body: JSON.stringify(eventBody) },
           fetcher,
         );
+        remember(created?.id || eventId);
       }
     }
   });
@@ -613,6 +668,7 @@ async function syncWithAccessToken(
         throw error;
     }
   });
+  connection.schedule_state = nextState;
   return desired.length;
 }
 
@@ -667,28 +723,197 @@ async function saveSyncResult(connection: ConnectionRow, error: string | null) {
   if (result.error) throw result.error;
 }
 
-async function syncConnection(
+async function importLinkedSchedules(
   connection: ConnectionRow,
   workspace: Workspace,
+  events: GoogleEvent[],
+  user: WorkspaceUser,
+) {
+  const config = await getBusinessConfig(user);
+  const byId = new Map(events.map((event) => [event.id, event]));
+  const blocked = new Set<string>();
+  const warnings: string[] = [];
+  for (const entry of calendarEntries(workspace)) {
+    const previous = connection.schedule_state?.[entry.id];
+    const event = previous ? byId.get(previous.eventId) : undefined;
+    if (!event) continue; // Never infer a deletion from an incomplete/missing response.
+    const kind = entry.task
+      ? "task"
+      : entry.scope
+        ? "scope"
+        : entry.lead
+          ? "lead"
+          : "project";
+    if (
+      user.group === "doorknocker" ||
+      !canEditWorkspaceRecord(config, user.group, kind)
+    )
+      continue;
+    const current = entry.task || entry.scope || entry.lead || entry.project!;
+    try {
+      if (event.recurrence?.length)
+        throw new Error(
+          "Recurring project work must be scheduled in Service Buddy.",
+        );
+      if (!shouldImportSchedule(entry, event, previous)) continue;
+      const patch = schedulePatch(entry, event);
+      const parsed = schemas[kind].safeParse({ ...current, ...patch });
+      if (!parsed.success) throw new Error(parsed.error.issues[0].message);
+      const now = new Date(
+        Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
+      ).toISOString();
+      const next = { ...current, ...patch, updatedAt: now };
+      const { data, error } = await supabaseAdmin()
+        .from("remodel_records")
+        .update({
+          data: next,
+          updated_at: now,
+          updated_by: connection.profile_id,
+        })
+        .eq("organization_id", connection.organization_id)
+        .eq("kind", kind)
+        .eq("id", current.id)
+        .eq("updated_at", current.updatedAt)
+        .select("id");
+      if (error) throw error;
+      if (!data?.length)
+        throw new Error(
+          "This item changed during sync. It will be retried on the next sync.",
+        );
+      Object.assign(current, next);
+    } catch (error) {
+      blocked.add(entry.id);
+      warnings.push(
+        `${entry.title}: ${error instanceof Error ? error.message : "The date change could not be imported."}`,
+      );
+    }
+  }
+  return { blocked, warnings };
+}
+
+async function syncConnection(
+  connection: ConnectionRow,
+  group: WorkspaceGroup,
   origin: string,
   fetcher: Fetcher = fetch,
 ) {
   if (!connection.refresh_token_ciphertext)
     throw new GoogleCalendarError("Reconnect Google Calendar.");
-  const refreshToken = unseal(
-    connection.refresh_token_ciphertext,
-    "refresh-token",
-  );
-  const accessToken = await accessTokenFromRefresh(refreshToken, fetcher);
-  const count = await syncWithAccessToken(
-    connection,
-    workspace,
-    accessToken,
-    origin,
-    fetcher,
-  );
-  await saveSyncResult(connection, null);
-  return count;
+  // Automatic updates, Sync now and the backup worker must not reconcile the same account concurrently.
+  const lockToken = randomUUID();
+  const now = new Date();
+  const locked = await supabaseAdmin()
+    .from("remodel_google_calendar_connections")
+    .update({
+      sync_lock_token: lockToken,
+      sync_lock_until: new Date(now.getTime() + 330000).toISOString(),
+    })
+    .eq("organization_id", connection.organization_id)
+    .eq("profile_id", connection.profile_id)
+    .is("disconnected_at", null)
+    .not("refresh_token_ciphertext", "is", null)
+    .or(`sync_lock_until.is.null,sync_lock_until.lt.${now.toISOString()}`)
+    .select("*")
+    .maybeSingle();
+  if (locked.error) throw locked.error;
+  if (!locked.data) return 0; // Another sync owns the lease; the backup worker will catch up.
+  connection = locked.data as ConnectionRow;
+  try {
+    if (!connection.refresh_token_ciphertext)
+      throw new GoogleCalendarError("Reconnect Google Calendar.");
+    const user: WorkspaceUser = {
+      id: connection.profile_id,
+      organizationId: connection.organization_id,
+      authUserId: "",
+      name: connection.google_email,
+      email: connection.google_email,
+      group,
+      role: ["owner", "admin"].includes(group) ? "admin" : "member",
+    };
+    const config = await getBusinessConfig(user);
+    const workspace = filterWorkspaceForTabs(
+      workspaceFromRows(
+        await organizationRows(connection.organization_id),
+        connection.profile_id,
+        group,
+      ),
+      config,
+      group,
+    );
+    const refreshToken = unseal(
+      connection.refresh_token_ciphertext,
+      "refresh-token",
+    );
+    const accessToken = await accessTokenFromRefresh(refreshToken, fetcher);
+    const events = await listSyncedEvents(
+      accessToken,
+      connection.calendar_id,
+      fetcher,
+    );
+    const imported = await importLinkedSchedules(
+      connection,
+      workspace,
+      events,
+      user,
+    );
+    const count = await syncWithAccessToken(
+      connection,
+      workspace,
+      accessToken,
+      origin,
+      fetcher,
+      events,
+      imported.blocked,
+    );
+    // Replace the private overlay only after every calendar/page succeeds. A provider failure keeps the previous view.
+    let overlay: ImportedCalendarEvent[] | undefined;
+    try {
+      const candidate = await pullGoogleCalendarEvents(
+        connection.calendar_id,
+        "company",
+        (path) => googleRequest(accessToken, path, {}, fetcher),
+      );
+      if (connection.personal_events_enabled)
+        candidate.push(
+          ...(await pullGoogleCalendarEvents("primary", "personal", (path) =>
+            googleRequest(accessToken, path, {}, fetcher),
+          )),
+        );
+      overlay = candidate;
+    } catch (error) {
+      imported.warnings.push(
+        error instanceof Error
+          ? error.message
+          : "Google events could not be imported.",
+      );
+    }
+    const saved = await supabaseAdmin()
+      .from("remodel_google_calendar_connections")
+      .update({
+        schedule_state: connection.schedule_state,
+        ...(overlay ? { imported_events: overlay } : {}),
+      })
+      .eq("organization_id", connection.organization_id)
+      .eq("profile_id", connection.profile_id)
+      .eq("sync_lock_token", lockToken)
+      .is("disconnected_at", null);
+    if (saved.error) throw saved.error;
+    await saveSyncResult(
+      connection,
+      imported.warnings.length
+        ? imported.warnings.join(" ").slice(0, 1000)
+        : null,
+    );
+    return count;
+  } finally {
+    const released = await supabaseAdmin()
+      .from("remodel_google_calendar_connections")
+      .update({ sync_lock_token: null, sync_lock_until: null })
+      .eq("organization_id", connection.organization_id)
+      .eq("profile_id", connection.profile_id)
+      .eq("sync_lock_token", lockToken);
+    if (released.error) throw released.error;
+  }
 }
 
 export async function connectGoogleCalendar(
@@ -762,20 +987,16 @@ export async function connectGoogleCalendar(
       disconnected_at: null,
       last_error: null,
       updated_at: now,
+      personal_events_enabled: canReadPersonalCalendar(tokens.scope),
+      ...(existing?.google_account_id === info.sub &&
+      existing.calendar_id === calendar.id
+        ? {}
+        : { imported_events: [], schedule_state: {} }),
     });
   if (result.error) throw result.error;
   const connection = (await connectionForUser(user))!;
-  const rows = await organizationRows(user.organizationId);
-  const workspace = workspaceFromRows(rows, user.id, user.group);
   try {
-    await syncWithAccessToken(
-      connection,
-      workspace,
-      tokens.access_token,
-      appOrigin(request),
-      fetcher,
-    );
-    await saveSyncResult(connection, null);
+    await syncConnection(connection, user.group, appOrigin(request), fetcher);
   } catch (error) {
     const message =
       error instanceof GoogleCalendarError
@@ -799,12 +1020,10 @@ export async function syncUserGoogleCalendar(
   const connection = await connectionForUser(user);
   if (!connection?.refresh_token_ciphertext)
     throw new HttpError(409, "Connect Google Calendar before syncing.");
-  const rows = await organizationRows(user.organizationId);
-  const workspace = workspaceFromRows(rows, user.id, user.group);
   try {
     const count = await syncConnection(
       connection,
-      workspace,
+      user.group,
       appOrigin(request),
       fetcher,
     );
@@ -840,14 +1059,13 @@ export async function syncOrganizationGoogleCalendars(
     .not("refresh_token_ciphertext", "is", null);
   if (profileIds)
     connectionsQuery = connectionsQuery.in("profile_id", profileIds);
-  const [connectionsResult, membershipsResult, rows] = await Promise.all([
+  const [connectionsResult, membershipsResult] = await Promise.all([
     connectionsQuery,
     db
       .from("remodel_memberships")
       .select("profile_id,role,active")
       .eq("organization_id", organizationId)
       .eq("active", true),
-    organizationRows(organizationId),
   ]);
   if (connectionsResult.error) throw connectionsResult.error;
   if (membershipsResult.error) throw membershipsResult.error;
@@ -878,12 +1096,7 @@ export async function syncOrganizationGoogleCalendars(
       continue;
     }
     try {
-      await syncConnection(
-        raw,
-        workspaceFromRows(rows, raw.profile_id, group),
-        origin,
-        fetcher,
-      );
+      await syncConnection(raw, group, origin, fetcher);
       result.synced++;
     } catch (error) {
       result.failed++;
@@ -933,6 +1146,9 @@ export async function disconnectGoogleCalendar(
       refresh_token_ciphertext: null,
       disconnected_at: now,
       last_error: null,
+      personal_events_enabled: false,
+      imported_events: [],
+      schedule_state: {},
       updated_at: now,
     })
     .eq("organization_id", user.organizationId)

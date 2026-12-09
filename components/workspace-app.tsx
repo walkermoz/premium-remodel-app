@@ -2189,6 +2189,7 @@ export default function WorkspaceApp({
                     </div>
                   </div>
                   <UpcomingPanel
+                    includeGoogleEvents={!demo}
                     workspace={workspace}
                     initialItemId={recordId}
                     view={upcomingView}

@@ -14,6 +14,7 @@ import {
   HardHat,
   CheckSquare,
   CalendarClock,
+  ExternalLink,
 } from "lucide-react";
 import {
   workTypes,
@@ -38,6 +39,10 @@ import {
 import CalendarPanel from "./calendar-panel";
 import { Badge } from "./ui";
 import { useRegionalFormat } from "./regional-format-context";
+import {
+  importedCalendarEntries,
+  type ImportedCalendarEvent,
+} from "@/lib/google-calendar-import";
 
 const icons = {
   Task: CheckSquare,
@@ -46,6 +51,7 @@ const icons = {
   "Contractor visit": HardHat,
   Milestone: Flag,
   Consultation: CalendarClock,
+  "Google Calendar": CalendarDays,
 };
 
 export default function UpcomingPanel({
@@ -62,6 +68,7 @@ export default function UpcomingPanel({
   onToggleTask,
   onDeleteTask,
   initialItemId = "",
+  includeGoogleEvents = false,
 }: {
   workspace: Workspace;
   projectId?: string;
@@ -76,6 +83,7 @@ export default function UpcomingPanel({
   onToggleTask: (task: Task) => void;
   onDeleteTask: (task: Task) => void;
   initialItemId?: string;
+  includeGoogleEvents?: boolean;
 }) {
   const regional = useRegionalFormat();
   const [query, setQuery] = useState("");
@@ -86,6 +94,44 @@ export default function UpcomingPanel({
     workToday(new Date(), regional.timezone),
   );
   const openedItemRef = useRef("");
+  const [googleEvents, setGoogleEvents] = useState<ImportedCalendarEvent[]>([]);
+  const [googleError, setGoogleError] = useState("");
+  useEffect(() => {
+    if (!includeGoogleEvents || projectId) return;
+    const controller = new AbortController();
+    async function refresh() {
+      if (document.visibilityState === "hidden") return;
+      try {
+        const response = await fetch("/api/google-calendar/events", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!response.ok)
+          throw new Error(data.error || "Google events could not be loaded.");
+        if (!controller.signal.aborted) {
+          setGoogleEvents(data.events);
+          setGoogleError("");
+        }
+      } catch (error) {
+        if (!controller.signal.aborted)
+          setGoogleError(
+            error instanceof Error
+              ? error.message
+              : "Google events could not be loaded.",
+          );
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 60000);
+    const visible = () => void refresh();
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [includeGoogleEvents, projectId]);
   useEffect(() => {
     if (!initialItemId || openedItemRef.current === initialItemId) return;
     const task = workspace.tasks.find(
@@ -97,8 +143,28 @@ export default function UpcomingPanel({
   }, [initialItemId, onEditTask, workspace.tasks]);
   const scopedProject = projectId || projectFilter;
   const today = workToday(new Date(), regional.timezone);
-  const entries = calendarEntries(workspace, scopedProject, true, true).filter(
-    (entry) => {
+  const entries = [
+    ...calendarEntries(workspace, scopedProject, true, true),
+    ...(!scopedProject && includeGoogleEvents
+      ? importedCalendarEntries(googleEvents)
+      : []),
+  ]
+    .sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        (
+          a.google?.startTime ||
+          a.task?.startTime ||
+          a.lead?.quoteStartTime ||
+          "99:99"
+        ).localeCompare(
+          b.google?.startTime ||
+            b.task?.startTime ||
+            b.lead?.quoteStartTime ||
+            "99:99",
+        ),
+    )
+    .filter((entry) => {
       const contractor = workspace.contractors.find(
         (c) => c.id === (entry.task || entry.scope)?.contractorId,
       );
@@ -112,8 +178,7 @@ export default function UpcomingPanel({
           .toLowerCase()
           .includes(query.trim().toLowerCase())
       );
-    },
-  );
+    });
   const groups = groupUpcoming(entries, today);
   const hasFilters =
     query ||
@@ -127,7 +192,9 @@ export default function UpcomingPanel({
     setStatusFilter("Open");
   }
   function openEntry(entry: CalendarEntry) {
-    if (entry.lead) onOpenLead?.(entry.lead.id);
+    if (entry.google)
+      window.open(entry.google.url, "_blank", "noopener,noreferrer");
+    else if (entry.lead) onOpenLead?.(entry.lead.id);
     else if (entry.scope) onEditScope?.(entry.scope);
     else if (entry.task) onEditTask(entry.task);
     else if (entry.project) onEditProject(entry.project);
@@ -210,7 +277,12 @@ export default function UpcomingPanel({
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
           >
-            {["All types", ...workTypes, "Milestone"].map((type) => (
+            {[
+              "All types",
+              ...workTypes,
+              "Milestone",
+              ...(!projectId && includeGoogleEvents ? ["Google Calendar"] : []),
+            ].map((type) => (
               <option key={type}>{type}</option>
             ))}
           </select>
@@ -236,6 +308,17 @@ export default function UpcomingPanel({
         Items, visits, and project milestones{" "}
         <span>· Times in Eastern Time</span>
       </p>
+      {googleError && (
+        <p className="alert" role="alert">
+          {googleError}
+        </p>
+      )}
+      {!scopedProject && includeGoogleEvents && googleEvents.length > 0 && (
+        <p className="generation-note">
+          Your Google events are visible only to you. Open a Google event to
+          edit it in Google Calendar.
+        </p>
+      )}
       {view === "Calendar" ? (
         <CalendarPanel
           workspace={workspace}
@@ -323,6 +406,14 @@ export default function UpcomingPanel({
                           {entry.title}
                         </button>
                         <div className="upcoming-work-meta">
+                          {entry.google && (
+                            <span>
+                              Only you ·{" "}
+                              {entry.google.calendar === "personal"
+                                ? "Personal Google calendar"
+                                : "Company Google calendar"}
+                            </span>
+                          )}
                           {!projectId &&
                             onOpenProject &&
                             (entry.project ? (
@@ -351,10 +442,14 @@ export default function UpcomingPanel({
                       <div className="upcoming-row-actions">
                         <button
                           className="icon-button"
-                          aria-label={`Edit ${entry.title}`}
+                          aria-label={`${entry.google ? "Open in Google Calendar" : "Edit"} ${entry.title}`}
                           onClick={() => openEntry(entry)}
                         >
-                          <Pencil size={14} />
+                          {entry.google ? (
+                            <ExternalLink size={14} />
+                          ) : (
+                            <Pencil size={14} />
+                          )}
                         </button>
                         {entry.task && (
                           <>

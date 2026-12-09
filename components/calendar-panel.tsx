@@ -81,7 +81,9 @@ export default function CalendarPanel({
     onSelectDay(next === currentDay.slice(0, 7) ? currentDay : `${next}-01`);
   }
   function openEntry(entry: CalendarEntry) {
-    if (entry.lead) onOpenLead?.(entry.lead.id);
+    if (entry.google)
+      window.open(entry.google.url, "_blank", "noopener,noreferrer");
+    else if (entry.lead) onOpenLead?.(entry.lead.id);
     else if (entry.scope) onEditScope?.(entry.scope);
     else if (entry.task) onEditTask(entry.task);
     else if (entry.project) onEditProject(entry.project);
@@ -144,6 +146,12 @@ export default function CalendarPanel({
             {` · ${entryTiming(entry)}`}
             {entry.completed ? " · Completed" : late ? " · Overdue" : ""}
           </span>
+          {entry.google && (
+            <span className="calendar-entry-meta">
+              Only you · Google Calendar
+              {entry.google.location ? ` · ${entry.google.location}` : ""}
+            </span>
+          )}
           {contractor && (
             <span className="calendar-entry-meta">{contractor.name}</span>
           )}
@@ -239,6 +247,12 @@ export default function CalendarPanel({
             <span>
               <i className="calendar-appointment" />
               Consultations
+            </span>
+          )}
+          {!projectId && entries.some((entry) => entry.google) && (
+            <span>
+              <i className="calendar-google" />
+              Google · Only you
             </span>
           )}
         </div>

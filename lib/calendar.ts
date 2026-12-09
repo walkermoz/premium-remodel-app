@@ -8,7 +8,8 @@ import type {
 } from "./types";
 import { isActiveScopeItem } from "./scope-archive";
 
-export type CalendarKind = "task" | "start" | "finish" | "appointment";
+export type CalendarKind =
+  "task" | "start" | "finish" | "appointment" | "google";
 export interface CalendarEntry {
   id: string;
   date: string;
@@ -20,6 +21,8 @@ export interface CalendarEntry {
   scope?: ScopeItem;
   lead?: Lead;
   contact?: Contact;
+  /** Staff-only overlay fetched separately; never part of the shared workspace. */
+  google?: import("./google-calendar-import").ImportedCalendarEvent;
   completed: boolean;
 }
 

@@ -2617,6 +2617,13 @@
 .calendar-event.calendar-appointment {
   border-left-color: #815ac7;
 }
+.calendar-entry-mark.calendar-google,
+.calendar-legend i.calendar-google {
+  background: var(--theme-link, #286294);
+}
+.calendar-event.calendar-google {
+  border-left-color: var(--theme-link, #286294);
+}
 .lead-quote-appointment {
   display: flex;
   align-items: flex-start;

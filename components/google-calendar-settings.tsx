@@ -103,7 +103,7 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
       setStatus(data);
       setNotice(
         action === "sync"
-          ? `${data.count ?? 0} scheduled items synced to Google Calendar.`
+          ? "Calendar sync finished. Google events and Service Buddy dates have been refreshed."
           : "Google Calendar disconnected. The dedicated calendar remains in your Google account.",
       );
     } catch (caught) {
@@ -230,6 +230,24 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
                     {status.lastError}
                   </div>
                 )}
+                {!status.personalEventsConnected && (
+                  <div className="calendar-connect-card">
+                    <div>
+                      <strong>Show your personal Google events too</strong>
+                      <p>
+                        Reconnect once to approve read access. Personal
+                        appointments will be visible only to you in Service
+                        Buddy.
+                      </p>
+                    </div>
+                    <a
+                      className="button primary"
+                      href="/api/google-calendar/connect"
+                    >
+                      Enable Google event import
+                    </a>
+                  </div>
+                )}
                 <div className="google-calendar-actions">
                   <button
                     type="button"
@@ -276,8 +294,15 @@ export default function GoogleCalendarSettings({ demo }: { demo: boolean }) {
           automatically after changes, with a backup sync every five minutes.
           Only timed work and consultations assigned to you mark you busy.
           Untimed items and work assigned to others stay visible without
-          blocking bookings. Make schedule changes in Service Buddy. Your other
-          Google calendars stay private.
+          blocking bookings. Date changes on the company Google calendar also
+          update the linked Service Buddy work. If both sides change before a
+          sync, Service Buddy dates take priority. Deleting a linked event
+          clears its scheduled dates without deleting the work item. Your
+          primary Google calendar and events added to the company calendar
+          appear only in your own Service Buddy calendar, never in customer
+          portals or teammates’ views. Google events cover the past 90 days and
+          the next year; recurring events, changes and cancellations refresh
+          every five minutes.
         </p>
       </div>
     </section>

@@ -5,4 +5,5 @@ export interface GoogleCalendarStatus {
   calendarName: string | null;
   lastSyncedAt: string | null;
   lastError: string | null;
+  personalEventsConnected?: boolean;
 }
