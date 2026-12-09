@@ -72,16 +72,21 @@ export function withoutMarketingGreeting(body: string) {
       )
     )
       break;
+    const inline = first.match(
+      /^(?:dear|hi|hey|hello|good (?:morning|afternoon|evening))\b[^\n,!:]*[,!:]\s*(.*)$/i,
+    );
+    const tail = inline?.[1].trim() || "";
+    const suffixOnly =
+      /^(?:(?:llc|pllc|inc|co|corp|ltd|lp|llp|pc|pa|iii|iv|jr|sr|faia|leed|ap)\.?[\s,:!./]*)+$/i.test(
+        tail,
+      );
     if (
-      /[,!:]\s*$/.test(first) ||
+      (inline && (!tail || suffixOnly)) ||
       (first.length < 100 && !/[,!:?]/.test(first) && rest[0] === "")
     ) {
       message = rest.join("\n").trimStart();
       continue;
     }
-    const inline = first.match(
-      /^(?:dear|hi|hey|hello|good (?:morning|afternoon|evening))\b[^\n,!:]*[,!:]\s*(.+)$/i,
-    );
     if (!inline) break;
     message = [inline[1], ...rest].join("\n").trimStart();
   }
@@ -89,8 +94,14 @@ export function withoutMarketingGreeting(body: string) {
 }
 
 export function withMarketingGreeting(body: string, fields: RecipientFields) {
-  const message = withoutMarketingGreeting(body);
-  return `${marketingGreeting(fields)}${message ? `\n\n${message}` : ""}`;
+  const greeting = marketingGreeting(fields);
+  const normalized = body.replace(/\r\n?/g, "\n").trim();
+  const message =
+    normalized.startsWith(greeting) &&
+    (!normalized[greeting.length] || /\s/.test(normalized[greeting.length]))
+      ? normalized.slice(greeting.length).trimStart()
+      : withoutMarketingGreeting(normalized);
+  return `${greeting}${message ? `\n\n${message}` : ""}`;
 }
 
 /** Previously attempted emails must keep the actual content that was sent. */
