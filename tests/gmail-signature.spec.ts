@@ -80,12 +80,21 @@ test("untrusted signatures cannot add scripts, forms, handlers, CSS URLs or unsa
   expect(() => sanitizeGmailSignature("x".repeat(32001))).toThrow("too large");
 });
 
-test("plain-style preview and MIME include one signature with HTML and text alternatives", () => {
+test("plain preview and MIME preserve the approved closing name before the Gmail signature", () => {
   const signature = sanitizeGmailSignature(gmailHtml);
   const rendered = renderMarketingMessage({ ...input, signature });
-  expect(rendered.html.match(/Matthew Magner/g)).toHaveLength(1);
-  expect(rendered.text.match(/Matthew Magner/g)).toHaveLength(1);
-  expect(rendered.html).toContain("Thanks,");
+  expect(rendered.html.match(/Matthew Magner/g)).toHaveLength(2);
+  expect(rendered.text.match(/Matthew Magner/g)).toHaveLength(2);
+  expect(rendered.html).toContain("Thanks,\nMatthew Magner</div>");
+  expect(rendered.text).toBe(input.body + "\n\n" + signature.text);
+  expect(renderMarketingMessage({ ...input, signature }, true)).toEqual(
+    rendered,
+  );
+  expect(renderMarketingMessage(input).text).toBe(input.body);
+  expect(
+    renderMarketingMessage({ ...input, signature: { html: "", text: "" } })
+      .text,
+  ).toBe(input.body);
   const raw = Buffer.from(
     marketingRawMessage({ ...input, signature }),
     "base64url",

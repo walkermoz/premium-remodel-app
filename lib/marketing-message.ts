@@ -21,29 +21,8 @@ export function renderMarketingMessage(
   preview = false,
 ) {
   if (input.emailFormat === "text") {
-    let body = input.body;
+    const body = input.body;
     const signature = input.signature;
-    if (signature?.html) {
-      const lines = body.trimEnd().split(/\r?\n/);
-      const last = lines.at(-1)?.trim() || "";
-      const prior =
-        lines
-          .slice(0, -1)
-          .filter((line) => line.trim())
-          .at(-1)
-          ?.trim() || "";
-      if (
-        /^(?:thanks|thank you|best|best regards|kind regards|warm regards|regards|sincerely|cheers|all the best)[,.!]?$/i.test(
-          prior,
-        ) &&
-        signature.text
-          .split("\n")
-          .some((line) => line.trim().toLowerCase() === last.toLowerCase())
-      ) {
-        lines.pop();
-        body = lines.join("\n").trimEnd();
-      }
-    }
     return {
       text: signature?.html
         ? `${body.trimEnd()}\n\n${signature.text}`.trimEnd()

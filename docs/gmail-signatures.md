@@ -13,9 +13,9 @@ logo attachment. Senders without a signature keep genuine text/plain delivery.
 
 The exact sanitized HTML and text signature are captured on the delivery when
 claimed. Historical previews use that snapshot, including an empty signature for
-legacy deliveries, rather than fetching the sender's current signature. A final
-duplicate printed name directly following a closing is removed when that same
-name appears in the Gmail signature. The closing itself stays.
+legacy deliveries, rather than fetching the sender's current signature. The
+approved message keeps its complete closing and printed name, even when that
+name also appears in the Gmail signature. Preview and delivery use the same body.
 
 Disconnecting a Marketing sender does not revoke its Google grant while a
 connected Google Calendar uses the same Google account. This avoids breaking
