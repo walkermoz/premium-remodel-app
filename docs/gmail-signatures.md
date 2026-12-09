@@ -20,3 +20,11 @@ name appears in the Gmail signature. The closing itself stays.
 Disconnecting a Marketing sender does not revoke its Google grant while a
 connected Google Calendar uses the same Google account. This avoids breaking
 calendar syncing when reconnecting email to approve the new signature scope.
+
+Google Mail keeps its registered canonical callback URI. OAuth state records the
+explicitly allowed browser origin, and the canonical callback relays the code and
+state back to that origin before reading/deleting the host-only OAuth cookie or
+requiring the workspace session. The original state/profile/organization and
+PKCE checks still happen there. Only exact configured app origins are eligible;
+the callback path is fixed and arbitrary query parameters are discarded. Success
+and error pages stay on that browser origin, avoiding a second workspace login.
