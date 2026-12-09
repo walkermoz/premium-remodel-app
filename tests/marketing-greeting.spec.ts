@@ -91,3 +91,24 @@ test("old unsent individual previews are protected and attempted emails and bulk
     original,
   );
 });
+
+test("an inline greeting never removes the following sentence, including an exclamation", () => {
+  const fields = { company_name: "ACME, Inc." };
+  for (const sentence of [
+    "I'd love to connect!",
+    "Could we connect?",
+    "I can help with kitchens, bathrooms and more.",
+  ]) {
+    expect(
+      withMarketingGreeting(
+        `Hi Krista, ${sentence}\n\nThanks,\nMatthew`,
+        fields,
+      ),
+    ).toBe(`Dear ACME, Inc.,\n\n${sentence}\n\nThanks,\nMatthew`);
+  }
+  const greeting = "Dear ACME, Inc.,\n\nCould we connect?";
+  expect(withMarketingGreeting(greeting, fields)).toBe(greeting);
+  const complex = { company_name: "Smith, Jones and Associates" };
+  const message = "Dear Smith, Jones and Associates,\n\nCould we connect?";
+  expect(withMarketingGreeting(message, complex)).toBe(message);
+});
