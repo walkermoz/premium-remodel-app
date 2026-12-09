@@ -1,0 +1,22 @@
+# Gmail signatures in plain emails
+
+New Gmail authorizations request `gmail.send` and `gmail.settings.basic`. Existing
+send-only connections remain valid for branded emails. A plain email preview or
+send with a connection lacking signature permission shows a reconnect message
+before claiming a delivery or sending anything.
+
+The selected sender's `users.settings.sendAs.get` signature is read fresh for
+each preview/send. HTML is sanitized with explicit tags, attributes, URL schemes
+and CSS properties. Plain-style messages with a signature use a text/HTML MIME
+alternative to retain the Gmail formatting, with no branded header or company
+logo attachment. Senders without a signature keep genuine text/plain delivery.
+
+The exact sanitized HTML and text signature are captured on the delivery when
+claimed. Historical previews use that snapshot, including an empty signature for
+legacy deliveries, rather than fetching the sender's current signature. A final
+duplicate printed name directly following a closing is removed when that same
+name appears in the Gmail signature. The closing itself stays.
+
+Disconnecting a Marketing sender does not revoke its Google grant while a
+connected Google Calendar uses the same Google account. This avoids breaking
+calendar syncing when reconnecting email to approve the new signature scope.

@@ -6,6 +6,9 @@ import { appOrigin, HttpError, type WorkspaceUser } from "./auth";
 import { getBusinessConfig } from "./business-config";
 import { getBusinessLogoBytes } from "./business-logo";
 import { addMarketingSenderName } from "./marketing-signoff";
+import { fetchGmailSignature, GmailSignatureError } from "./gmail-signature";
+import type { GmailSignature } from "./gmail-signature-types";
+import { marketingSignature } from "./marketing-signature";
 import {
   renderMarketingMessage,
   marketingDeliveryFormat,
@@ -158,6 +161,20 @@ async function selectedMarketingSender(
         ? gmailAccessTokenForOrganization(organizationId)
         : gmailAccessTokenForMarketingSender(organizationId, email),
   };
+}
+
+async function signatureForSender(
+  token: string,
+  email: string,
+  fetcher: typeof fetch = fetch,
+) {
+  try {
+    return await fetchGmailSignature(token, email, fetcher);
+  } catch (error) {
+    if (error instanceof GmailSignatureError)
+      throw new HttpError(error.status, error.message);
+    throw error;
+  }
 }
 
 export async function subscribeContact(
@@ -329,7 +346,7 @@ export async function previewMarketingEmail(
     admin
       .from("remodel_marketing_deliveries")
       .select(
-        "id,campaign_id,recipient_email,subject,body,sender_email,sender_name,email_format,state",
+        "id,campaign_id,recipient_email,subject,body,sender_email,sender_name,email_format,state,sender_signature_html,sender_signature_text",
       )
       .eq("organization_id", user.organizationId)
       .eq("campaign_id", campaignId)
@@ -370,6 +387,19 @@ export async function previewMarketingEmail(
             campaign.data.sender_email,
           )
         ).email;
+  const signature = await marketingSignature({
+    emailFormat,
+    state: delivery.data.state,
+    savedHtml: delivery.data.sender_signature_html,
+    savedText: delivery.data.sender_signature_text,
+    load: async () => {
+      const sender = await selectedMarketingSender(
+        user.organizationId,
+        senderEmail,
+      );
+      return signatureForSender(await sender.accessToken(), sender.email);
+    },
+  });
   const subject =
     overrides?.subject ||
     (campaign.data.mode === "individual"
@@ -399,6 +429,7 @@ export async function previewMarketingEmail(
       subject,
       body: signedBody,
       emailFormat,
+      signature,
       website: config.profile.website,
       phone: config.profile.phone,
       logo,
@@ -492,6 +523,14 @@ export async function sendNextCampaignEmail(
       !pending.data[0].body)
   )
     throw new HttpError(409, "This personalized email has not been approved.");
+  // Resolve signature/permission errors before claiming a delivery or sending.
+  // Existing send-only connections can still send branded emails.
+  let preparedToken: string | undefined;
+  let signature: GmailSignature | null = null;
+  if (campaign.data.email_format === "text") {
+    preparedToken = await sender.accessToken();
+    signature = await signatureForSender(preparedToken, sender.email, fetcher);
+  }
   const delivery = await admin
     .from("remodel_marketing_deliveries")
     .update({
@@ -500,6 +539,8 @@ export async function sendNextCampaignEmail(
       sender_name:
         campaign.data.mode === "individual" ? campaign.data.sender_name : null,
       email_format: campaign.data.email_format,
+      sender_signature_html: signature?.html ?? null,
+      sender_signature_text: signature?.text ?? null,
       attempted_at: new Date().toISOString(),
     })
     .eq("organization_id", user.organizationId)
@@ -554,6 +595,7 @@ export async function sendNextCampaignEmail(
     phone: config.profile.phone,
     unsubscribeUrl,
     emailFormat: campaign.data.email_format,
+    signature,
     logo,
     logoUrl: config.profile.logoUrl,
   });
@@ -561,7 +603,7 @@ export async function sendNextCampaignEmail(
   let errorText: string | null = null;
   let messageId: string | null = null;
   try {
-    const token = await sender.accessToken();
+    const token = preparedToken || (await sender.accessToken());
     const response = await fetcher(
       "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
       {

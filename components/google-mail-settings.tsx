@@ -110,7 +110,7 @@ export default function GoogleMailSettings({ demo }: { demo: boolean }) {
             title="Connect in three steps"
             steps={[
               "Choose the Google account that sends this business’s quote emails.",
-              "Approve send-only Gmail access. The app does not read the inbox.",
+              "Approve email sending and Gmail settings access for your signature. The app does not read the inbox.",
               "Send a test email from Get started to confirm delivery.",
             ]}
           />
@@ -176,7 +176,7 @@ export default function GoogleMailSettings({ demo }: { demo: boolean }) {
                 <ConnectionSetupGuide
                   title="What happens next"
                   steps={[
-                    "Google asks you to approve permission to send email only.",
+                    "Google asks for email sending and Gmail settings access so plain emails can include your signature.",
                     "Return here and use Get started to send a test email to yourself.",
                   ]}
                 />

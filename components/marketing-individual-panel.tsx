@@ -855,7 +855,7 @@ export function IndividualCampaignDetail({
             }}
           >
             <option value="branded">Branded email</option>
-            <option value="text">Plain text (normal email)</option>
+            <option value="text">Plain email + Gmail signature</option>
           </select>
         </label>
         <button
@@ -945,6 +945,12 @@ export function IndividualCampaignDetail({
             : `Send ${sendableCount} approved email${sendableCount === 1 ? "" : "s"}`}
         </button>
       </div>
+      {displayedFormat === "text" && (
+        <p className={styles.senderHelp}>
+          The selected sender’s Gmail signature is added automatically. Preview
+          the email to check it before sending.
+        </p>
+      )}
       {campaign.state === "sending" && (
         <p className={styles.senderHelp}>
           Changing From applies to emails sent from now on. Previously sent

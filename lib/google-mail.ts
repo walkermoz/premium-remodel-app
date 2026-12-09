@@ -11,6 +11,7 @@ import { appOrigin, HttpError, type WorkspaceUser } from "./auth";
 import { supabaseAdmin } from "./supabase/server";
 import { recordAuditEvent } from "./audit-server";
 import { hasOrganizationCapability } from "./organization-permissions";
+import { googleMailSignatureScope } from "./gmail-signature";
 
 // Retain the original cookie name and encryption AAD so existing connected
 // company mailboxes do not need to reauthorize during the ServiceBuddy rename.
@@ -148,7 +149,7 @@ export function googleMailAuthorization(
     client_id: clientId,
     redirect_uri: redirectUri(request),
     response_type: "code",
-    scope: `openid email ${googleMailScope}`,
+    scope: `openid email ${googleMailScope} ${googleMailSignatureScope}`,
     access_type: "offline",
     prompt: "consent select_account",
     state,
@@ -277,6 +278,11 @@ export async function connectGoogleMail(
     );
   if (!tokens.data.scope?.split(" ").includes(googleMailScope))
     throw new GoogleMailError("Gmail send permission was not granted.", 403);
+  if (!tokens.data.scope.split(" ").includes(googleMailSignatureScope))
+    throw new GoogleMailError(
+      "Gmail signature permission was not granted. Reconnect and approve Gmail settings access.",
+      403,
+    );
   const infoResponse = await fetcher(
     "https://openidconnect.googleapis.com/v1/userinfo",
     {
@@ -354,7 +360,17 @@ export async function disconnectMarketingMailSender(
   const sender = await marketingConnection(user.organizationId, email);
   if (!sender) throw new HttpError(404, "Marketing sender not found.");
   const primary = await connection(user.organizationId);
-  if (primary?.google_account_id !== sender.google_account_id) {
+  const calendars = await supabaseAdmin()
+    .from("remodel_google_calendar_connections")
+    .select("profile_id")
+    .eq("google_account_id", sender.google_account_id)
+    .not("refresh_token_ciphertext", "is", null)
+    .limit(1);
+  if (calendars.error) throw calendars.error;
+  if (
+    primary?.google_account_id !== sender.google_account_id &&
+    !calendars.data.length
+  ) {
     const response = await fetcher("https://oauth2.googleapis.com/revoke", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
