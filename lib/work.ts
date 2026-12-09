@@ -27,6 +27,12 @@ export function workTime(task: Task) {
     : "";
 }
 export function entryTiming(entry: CalendarEntry) {
+  if (entry.google) {
+    const event = entry.google;
+    return event.startTime
+      ? `${timeLabel(event.startTime)}–${timeLabel(event.endTime)}${event.endDate !== event.date ? ` · through ${event.endDate}` : ""}`
+      : "All day";
+  }
   if (entry.scope)
     return entry.endDate && entry.endDate !== entry.date
       ? `${entry.date} to ${entry.endDate}`
@@ -50,6 +56,7 @@ export function entryTiming(entry: CalendarEntry) {
   );
 }
 export function entryType(entry: CalendarEntry) {
+  if (entry.google) return "Google Calendar";
   return entry.scope
     ? "Task"
     : entry.lead
@@ -72,6 +79,8 @@ export function groupUpcoming(entries: CalendarEntry[], today: string) {
   ];
   const grouped = new Map(groups.map((name) => [name, [] as CalendarEntry[]]));
   for (const entry of entries) {
+    // Past Google appointments are history, never overdue company tasks.
+    if (entry.google && (entry.endDate || entry.date) < today) continue;
     // A past project start is history, not unfinished work.
     if (entry.kind === "start" && entry.date < today && !entry.completed)
       continue;

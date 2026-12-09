@@ -54,6 +54,7 @@ cloudTest(
       calendarName: null,
       lastSyncedAt: null,
       lastError: null,
+      personalEventsConnected: false,
     });
     const sync = await api.post("/api/google-calendar", {
       headers: origin,

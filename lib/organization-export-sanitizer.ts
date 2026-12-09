@@ -10,6 +10,11 @@ const secretFieldNames = new Set([
   "access_token",
   "refresh_token",
   "password",
+  // Google appointments belong to the connected person, not the company export.
+  "imported_events",
+  "schedule_state",
+  "sync_lock_token",
+  "sync_lock_until",
 ]);
 
 function isSecretField(name: string) {
@@ -21,7 +26,7 @@ function isSecretField(name: string) {
     normalized.endsWith("_secret_hash")
   );
 }
-/** Tenant owners receive useful configuration and history, never credentials. */
+/** Tenant owners receive useful configuration and history, never credentials or private calendar caches. */
 export function sanitizeOrganizationExportValue(value: unknown): unknown {
   if (Array.isArray(value))
     return value.map((item) => sanitizeOrganizationExportValue(item));
