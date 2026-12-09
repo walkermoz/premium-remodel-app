@@ -17,9 +17,6 @@ import { entryTiming, groupUpcoming } from "../lib/work";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import path from "node:path";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import CalendarPanel from "../components/calendar-panel";
 import { readFile } from "node:fs/promises";
 import { sanitizeOrganizationExportValue } from "../lib/organization-export-sanitizer";
 
@@ -255,19 +252,19 @@ test("server sync preserves private ownership and reconciles linked edits and ca
 test("imported Google events fit the mobile calendar and have no company task completion control", async ({
   page,
 }) => {
-  const events = importedCalendarEntries([
-    importedGoogleEvent(timed(), "personal")!,
-  ]);
-  const html = renderToStaticMarkup(
-    createElement(CalendarPanel, {
-      workspace: demoWorkspace(),
-      entries: events,
-      selectedDay: "2026-12-10",
-      onSelectDay: () => {},
-      onEditTask: () => {},
-      onEditProject: () => {},
-      onToggleTask: () => {},
-    }),
+  // Render outside Playwright's JSX transform, which replaces elements with test descriptors in CI.
+  const { stdout: html } = await promisify(execFile)(
+    process.execPath,
+    ["--import=tsx", path.resolve("tests/fixtures/calendar-render.ts")],
+    {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        TSX_TSCONFIG_PATH: path.resolve(
+          "tests/fixtures/calendar-render-tsconfig.json",
+        ),
+      },
+    },
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.setContent(
