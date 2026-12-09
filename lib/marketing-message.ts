@@ -1,5 +1,6 @@
 import { escapeEmailHtml, renderBusinessEmail } from "./email-template";
 import type { MarketingEmailFormat } from "./marketing-types";
+import type { GmailSignature } from "./gmail-signature-types";
 
 export type MarketingMessageContent = {
   sender: string;
@@ -12,17 +13,44 @@ export type MarketingMessageContent = {
   logo?: Uint8Array | null;
   logoUrl?: string;
   emailFormat?: MarketingEmailFormat;
+  signature?: GmailSignature | null;
 };
 
 export function renderMarketingMessage(
   input: MarketingMessageContent,
   preview = false,
 ) {
-  if (input.emailFormat === "text")
+  if (input.emailFormat === "text") {
+    let body = input.body;
+    const signature = input.signature;
+    if (signature?.html) {
+      const lines = body.trimEnd().split(/\r?\n/);
+      const last = lines.at(-1)?.trim() || "";
+      const prior =
+        lines
+          .slice(0, -1)
+          .filter((line) => line.trim())
+          .at(-1)
+          ?.trim() || "";
+      if (
+        /^(?:thanks|thank you|best|best regards|kind regards|warm regards|regards|sincerely|cheers|all the best)[,.!]?$/i.test(
+          prior,
+        ) &&
+        signature.text
+          .split("\n")
+          .some((line) => line.trim().toLowerCase() === last.toLowerCase())
+      ) {
+        lines.pop();
+        body = lines.join("\n").trimEnd();
+      }
+    }
     return {
-      text: input.body,
-      html: `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:24px;background:#fff;color:#111;font:15px/1.6 Arial,sans-serif"><div style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeEmailHtml(input.body)}</div></body></html>`,
+      text: signature?.html
+        ? `${body.trimEnd()}\n\n${signature.text}`.trimEnd()
+        : input.body,
+      html: `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:24px;background:#fff;color:#111;font:15px/1.6 Arial,sans-serif"><div style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeEmailHtml(body)}</div>${signature?.html ? `<div style="margin-top:20px;font:13px/1.4 Arial,sans-serif">${signature.html}</div>` : ""}</body></html>`,
     };
+  }
   const logoSrc = input.logo
     ? preview
       ? `data:image/png;base64,${btoa(Array.from(input.logo, (byte) => String.fromCharCode(byte)).join(""))}`

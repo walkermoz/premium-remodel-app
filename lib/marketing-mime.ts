@@ -27,7 +27,7 @@ export type MarketingMessageInput = MarketingMessageContent & {
 };
 
 export function marketingRawMessage(input: MarketingMessageInput) {
-  if (input.emailFormat === "text")
+  if (input.emailFormat === "text" && !input.signature?.html)
     return Buffer.from(
       [
         `From: ${encodedSubject(input.businessName)} <${cleanHeader(input.sender)}>`,
@@ -44,10 +44,13 @@ export function marketingRawMessage(input: MarketingMessageInput) {
       ].join("\r\n"),
       "utf8",
     ).toString("base64url");
+  // Plain-style emails with a rich Gmail signature need an HTML alternative,
+  // without the branded layout or an unrelated company-logo attachment.
+  const logo = input.emailFormat === "text" ? null : input.logo;
   const rendered = renderMarketingMessage(input);
   const boundary = `servicebuddy-marketing-${randomBytes(12).toString("hex")}`;
   const alternativeBoundary = `servicebuddy-marketing-alternative-${randomBytes(12).toString("hex")}`;
-  const contentBoundary = input.logo ? alternativeBoundary : boundary;
+  const contentBoundary = logo ? alternativeBoundary : boundary;
   return Buffer.from(
     [
       `From: ${encodedSubject(input.businessName)} <${cleanHeader(input.sender)}>`,
@@ -56,11 +59,11 @@ export function marketingRawMessage(input: MarketingMessageInput) {
       `List-Unsubscribe: <${cleanHeader(input.unsubscribeUrl)}>`,
       "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
       "MIME-Version: 1.0",
-      input.logo
+      logo
         ? `Content-Type: multipart/related; boundary="${boundary}"`
         : `Content-Type: multipart/alternative; boundary="${boundary}"`,
       "",
-      ...(input.logo
+      ...(logo
         ? [
             `--${boundary}`,
             `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`,
@@ -77,7 +80,7 @@ export function marketingRawMessage(input: MarketingMessageInput) {
       "Content-Transfer-Encoding: base64",
       "",
       mimeBody(rendered.html),
-      ...(input.logo
+      ...(logo
         ? [
             `--${alternativeBoundary}--`,
             `--${boundary}`,
@@ -86,7 +89,7 @@ export function marketingRawMessage(input: MarketingMessageInput) {
             "Content-ID: <servicebuddy-business-logo>",
             'Content-Disposition: inline; filename="business-logo.png"',
             "",
-            Buffer.from(input.logo)
+            Buffer.from(logo)
               .toString("base64")
               .match(/.{1,76}/g)
               ?.join("\r\n") || "",
