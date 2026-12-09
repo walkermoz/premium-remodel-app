@@ -1,4 +1,8 @@
 import "server-only";
+import {
+  marketingDeliveryGreeting,
+  withMarketingGreeting,
+} from "./marketing-greeting";
 
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -346,7 +350,7 @@ export async function previewMarketingEmail(
     admin
       .from("remodel_marketing_deliveries")
       .select(
-        "id,campaign_id,recipient_email,subject,body,sender_email,sender_name,email_format,state,sender_signature_html,sender_signature_text",
+        "id,campaign_id,recipient_email,fields,subject,body,sender_email,sender_name,email_format,state,sender_signature_html,sender_signature_text",
       )
       .eq("organization_id", user.organizationId)
       .eq("campaign_id", campaignId)
@@ -415,7 +419,12 @@ export async function previewMarketingEmail(
   const signedBody =
     campaign.data.mode === "individual"
       ? addMarketingSenderName(
-          body,
+          marketingDeliveryGreeting(
+            body,
+            delivery.data.fields,
+            campaign.data.mode,
+            delivery.data.state,
+          ),
           ["sending", "sent", "failed", "unknown"].includes(delivery.data.state)
             ? delivery.data.sender_name
             : campaign.data.sender_name,
@@ -472,7 +481,7 @@ export async function sendNextCampaignEmail(
   ]);
   const pending = await admin
     .from("remodel_marketing_deliveries")
-    .select("id,recipient_email,subject,body,approved_at")
+    .select("id,recipient_email,fields,subject,body,approved_at")
     .eq("organization_id", user.organizationId)
     .eq("campaign_id", campaignId)
     .eq("state", "pending")
@@ -541,6 +550,14 @@ export async function sendNextCampaignEmail(
       email_format: campaign.data.email_format,
       sender_signature_html: signature?.html ?? null,
       sender_signature_text: signature?.text ?? null,
+      ...(campaign.data.mode === "individual" && pending.data[0].body
+        ? {
+            body: withMarketingGreeting(
+              pending.data[0].body,
+              pending.data[0].fields,
+            ),
+          }
+        : {}),
       attempted_at: new Date().toISOString(),
     })
     .eq("organization_id", user.organizationId)
