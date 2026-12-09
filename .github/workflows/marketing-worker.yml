@@ -1,0 +1,42 @@
+name: Marketing email worker
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketing-email-worker
+  cancel-in-progress: false
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Send queued marketing emails
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          for attempt in 1 2 3 4; do
+            response=$(curl --fail --silent --show-error \
+              --retry 2 \
+              --retry-all-errors \
+              --max-time 65 \
+              --request POST \
+              --header "Authorization: Bearer ${CRON_SECRET}" \
+              https://servicebuddy-ui.vercel.app/api/marketing/worker)
+            echo "$response" | node -e '
+              let input = "";
+              process.stdin.on("data", chunk => input += chunk);
+              process.stdin.on("end", () => {
+                const result = JSON.parse(input);
+                console.log(`Marketing: ${result.sent} sent, ${result.skipped} skipped, ${result.paused} paused.`);
+              });
+            '
+            if [ "$response" = "" ]; then exit 1; fi
+            sleep 2
+          done

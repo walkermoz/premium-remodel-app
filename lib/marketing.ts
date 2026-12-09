@@ -7,7 +7,10 @@ import {
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { appOrigin, HttpError, type WorkspaceUser } from "./auth";
-import { getBusinessConfig } from "./business-config";
+import {
+  getBusinessConfig,
+  getBusinessConfigForOrganization,
+} from "./business-config";
 import { getBusinessLogoBytes } from "./business-logo";
 import { addMarketingSenderName } from "./marketing-signoff";
 import { fetchGmailSignature, GmailSignatureError } from "./gmail-signature";
@@ -455,7 +458,7 @@ export async function previewMarketingEmail(
 }
 
 export async function sendNextCampaignEmail(
-  user: WorkspaceUser,
+  user: Pick<WorkspaceUser, "organizationId">,
   campaignId: string,
   request: Request,
   fetcher: typeof fetch = fetch,
@@ -471,9 +474,9 @@ export async function sendNextCampaignEmail(
     .maybeSingle();
   if (campaign.error) throw campaign.error;
   if (!campaign.data) throw new HttpError(404, "Campaign not found.");
-  if (campaign.data.state === "completed") return { outcome: "complete" };
+  if (campaign.data.state !== "sending") return { outcome: "paused" };
   const [config, logo, sender] = await Promise.all([
-    getBusinessConfig(user),
+    getBusinessConfigForOrganization(user.organizationId),
     campaign.data.email_format === "text"
       ? Promise.resolve(null)
       : getBusinessLogoBytes(user.organizationId),
@@ -567,11 +570,6 @@ export async function sendNextCampaignEmail(
     .maybeSingle();
   if (delivery.error) throw delivery.error;
   if (!delivery.data) return { outcome: "busy" };
-  await admin
-    .from("remodel_marketing_campaigns")
-    .update({ state: "sending", updated_at: new Date().toISOString() })
-    .eq("organization_id", user.organizationId)
-    .eq("id", campaignId);
   const subscriber = await admin
     .from("remodel_marketing_subscribers")
     .select("status,unsubscribe_token")
@@ -657,4 +655,54 @@ export async function sendNextCampaignEmail(
     .eq("id", delivery.data.id);
   if (error) throw error;
   return { outcome, recipient: delivery.data.recipient_email };
+}
+
+export async function startMarketingCampaign(
+  user: WorkspaceUser,
+  campaignId: string,
+) {
+  const admin = supabaseAdmin();
+  const campaign = await admin
+    .from("remodel_marketing_campaigns")
+    .select("id,state,sender_email,mode")
+    .eq("organization_id", user.organizationId)
+    .eq("id", campaignId)
+    .maybeSingle();
+  if (campaign.error) throw campaign.error;
+  if (!campaign.data) throw new HttpError(404, "Campaign not found.");
+  if (campaign.data.state === "sending") return { state: "sending" };
+  if (campaign.data.state === "completed")
+    throw new HttpError(409, "This campaign is complete.");
+  await selectedMarketingSender(
+    user.organizationId,
+    campaign.data.sender_email,
+  );
+  const pending = await admin
+    .from("remodel_marketing_deliveries")
+    .select("id,subject,body,approved_at")
+    .eq("organization_id", user.organizationId)
+    .eq("campaign_id", campaignId)
+    .eq("state", "pending")
+    .limit(500);
+  if (pending.error) throw pending.error;
+  if (!pending.data.length)
+    throw new HttpError(409, "There are no approved emails left to send.");
+  if (
+    campaign.data.mode === "individual" &&
+    pending.data.some(
+      (item) => !item.approved_at || !item.subject || !item.body,
+    )
+  )
+    throw new HttpError(409, "Review and approve the drafts before sending.");
+  const started = await admin
+    .from("remodel_marketing_campaigns")
+    .update({ state: "sending", updated_at: new Date().toISOString() })
+    .eq("organization_id", user.organizationId)
+    .eq("id", campaignId)
+    .eq("state", "draft")
+    .select("id");
+  if (started.error) throw started.error;
+  if (!started.data.length)
+    throw new HttpError(409, "Campaign state changed. Refresh and try again.");
+  return { state: "sending" };
 }
