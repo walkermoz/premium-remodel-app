@@ -18,6 +18,12 @@ async function setup() {
       "utf8",
     ),
   );
+  await db.exec(
+    await readFile(
+      "supabase/migrations/202612150001_marketing_large_campaigns.sql",
+      "utf8",
+    ),
+  );
   return db;
 }
 test("append is atomic, suppresses opted-out aliases and preserves existing emails", async () => {
@@ -96,7 +102,7 @@ test("campaign cap rolls back the entire append without orphan subscribers", asy
   const db = await setup();
   try {
     await db.exec(
-      `insert into remodel_marketing_deliveries(organization_id,campaign_id,recipient_email,state) select '${org}','${campaign}','person'||n||'@example.com','sent' from generate_series(1,498)n`,
+      `insert into remodel_marketing_deliveries(organization_id,campaign_id,recipient_email,state) select '${org}','${campaign}','person'||n||'@example.com','sent' from generate_series(1,1498)n`,
     );
     const rows = ["first@example.com", "second@example.com"].map((email) => ({
       email,
@@ -108,14 +114,14 @@ test("campaign cap rolls back the entire append without orphan subscribers", asy
         campaign,
         JSON.stringify(rows),
       ]),
-    ).rejects.toThrow("500 contacts");
+    ).rejects.toThrow("1500 contacts");
     expect(
       (
         await db.query<{ count: number }>(
           "select count(*)::int count from remodel_marketing_deliveries",
         )
       ).rows[0].count,
-    ).toBe(499);
+    ).toBe(1499);
     expect(
       (
         await db.query<{ count: number }>(

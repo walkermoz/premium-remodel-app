@@ -37,6 +37,7 @@ import type {
   MarketingEmailFormat,
 } from "@/lib/marketing-types";
 import styles from "./marketing-panel.module.css";
+import { INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT } from "@/lib/marketing-limits";
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -87,7 +88,9 @@ export function IndividualComposer({
     if (!file) return;
     setError("");
     if (file.size > 1_000_000) {
-      setError("Choose a CSV under 1 MB with up to 500 companies.");
+      setError(
+        `Choose a CSV under 1 MB with up to ${INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT} companies.`,
+      );
       return;
     }
     try {
@@ -546,7 +549,11 @@ export function IndividualCampaignDetail({
     setError("");
     setNotice("");
     try {
-      for (let index = 0; index <= 500 && generationRef.current; index++) {
+      for (
+        let index = 0;
+        index <= INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT && generationRef.current;
+        index++
+      ) {
         const result = (await action({
           action: "generateNext",
           campaignId: campaign.id,
@@ -607,8 +614,13 @@ export function IndividualCampaignDetail({
           rows,
           deliveries.map((row) => row.recipient_email),
         );
-        if (deliveries.length + unique.rows.length > 500)
-          throw new Error("Campaigns support up to 500 contacts.");
+        if (
+          deliveries.length + unique.rows.length >
+          INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT
+        )
+          throw new Error(
+            `Campaigns support up to ${INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT} contacts.`,
+          );
         setDemoAdded((previous) => [
           ...previous,
           ...unique.rows.map((row) => ({
@@ -861,7 +873,11 @@ export function IndividualCampaignDetail({
         <button
           type="button"
           className="button secondary small-button"
-          disabled={working || sending || deliveries.length >= 500}
+          disabled={
+            working ||
+            sending ||
+            deliveries.length >= INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT
+          }
           onClick={() => setAddMode("manual")}
         >
           Add contact
@@ -869,7 +885,11 @@ export function IndividualCampaignDetail({
         <button
           type="button"
           className="button secondary small-button"
-          disabled={working || sending || deliveries.length >= 500}
+          disabled={
+            working ||
+            sending ||
+            deliveries.length >= INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT
+          }
           onClick={() => setAddMode("csv")}
         >
           <Upload size={15} /> Import CSV

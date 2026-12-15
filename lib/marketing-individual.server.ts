@@ -12,6 +12,7 @@ import {
   withoutMarketingGreeting,
 } from "./marketing-greeting";
 import { uniqueMarketingRecipients } from "./marketing-recipients";
+import { INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT } from "./marketing-limits";
 
 const fieldsSchema = z
   .record(z.string().trim().min(1).max(80), z.string().max(500))
@@ -35,7 +36,10 @@ export const individualInputSchema = z.object({
   name: z.string().trim().min(1).max(120),
   brief: z.string().trim().min(20).max(2_000),
   senderName: marketingSenderNameSchema.optional(),
-  rows: z.array(marketingRowSchema).min(1).max(500),
+  rows: z
+    .array(marketingRowSchema)
+    .min(1)
+    .max(INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT),
 });
 
 const generatedSchema = z.object({
@@ -162,7 +166,11 @@ export async function addIndividualRecipients(
   campaignId: string,
   rows: Array<z.infer<typeof marketingRowSchema>>,
 ) {
-  const parsed = z.array(marketingRowSchema).min(1).max(500).parse(rows);
+  const parsed = z
+    .array(marketingRowSchema)
+    .min(1)
+    .max(INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT)
+    .parse(rows);
   const result = await supabaseAdmin().rpc(
     "remodel_append_marketing_recipients",
     {

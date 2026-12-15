@@ -13,6 +13,7 @@ import {
   type MarketingRecipientRow,
 } from "@/lib/marketing-recipients";
 import styles from "./marketing-panel.module.css";
+import { INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT } from "@/lib/marketing-limits";
 
 export default function MarketingCampaignRecipients({
   mode,
@@ -57,7 +58,7 @@ export default function MarketingCampaignRecipients({
     (row) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email),
   );
   const unique = uniqueMarketingRecipients(rows, existingEmails);
-  const remaining = 500 - existingEmails.length;
+  const remaining = INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT - existingEmails.length;
   async function load(file?: File) {
     if (!file) return;
     setError("");

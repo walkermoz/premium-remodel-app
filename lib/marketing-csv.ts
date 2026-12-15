@@ -1,3 +1,5 @@
+import { INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT } from "./marketing-limits";
+
 export type MarketingCsvRow = {
   rowNumber: number;
   fields: Record<string, string>;
@@ -55,8 +57,10 @@ export function parseMarketingCsv(source: string): MarketingCsv {
     headers.length
   )
     throw new Error("CSV column names must be unique.");
-  if (records.length > 501)
-    throw new Error("Import up to 500 companies at a time.");
+  if (records.length > INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT + 1)
+    throw new Error(
+      `Import up to ${INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT} companies at a time.`,
+    );
   return {
     headers,
     rows: records.slice(1).map((values, index) => {
