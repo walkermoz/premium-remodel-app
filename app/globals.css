@@ -5298,6 +5298,19 @@ small {
   display: flex;
   align-items: stretch;
 }
+.scope-summary-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 12px;
+}
+.scope-work-archived .scope-summary-button {
+  opacity: 0.55;
+  cursor: default;
+}
+.scope-work-archived .scope-summary-title-line > strong {
+  text-decoration: line-through;
+}
 .scope-reorder-status {
   padding: 7px 12px;
   color: var(--theme-text-secondary, #698094);

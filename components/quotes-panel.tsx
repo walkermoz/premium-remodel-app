@@ -34,6 +34,7 @@ import { orderedScopeItems } from "@/lib/scope-order";
 import { Empty } from "./ui";
 import type { Editor } from "./entity-form";
 import ScopeTable from "./scope-table";
+import { isActiveScopeItem } from "@/lib/scope-archive";
 import FilesPanel from "./files-panel";
 import QuotePhotosPanel from "./quote-photos-panel";
 import QuoteImportDialog from "./quote-import-dialog";
@@ -541,6 +542,7 @@ export function QuoteDetail({
   const items = orderedScopeItems(
     workspace.scope.filter((item) => item.projectId === quote.id),
   );
+  const activeItems = items.filter(isActiveScopeItem);
   const files = workspace.attachments.filter(
     (file) => file.projectId === quote.id,
   );
@@ -625,7 +627,7 @@ export function QuoteDetail({
   } | null>(null);
   const [overrideReason, setOverrideReason] = useState("");
   const quoteDetailsReady = Boolean(
-    quote.client.trim() && quote.clientEmail?.trim() && items.length,
+    quote.client.trim() && quote.clientEmail?.trim() && activeItems.length,
   );
   const agreementDetailsReady = Boolean(
     quote.msaPaymentSchedule?.length &&
@@ -643,9 +645,9 @@ export function QuoteDetail({
     const quoteData = quote as unknown as Record<string, unknown>;
     if (condition.field === "quote.total") return finances.total;
     if (condition.field === "quote.item_ids")
-      return items.map((item) => item.id);
+      return activeItems.map((item) => item.id);
     if (condition.field === "quote.categories")
-      return items.map((item) => item.sectionName || quote.category);
+      return activeItems.map((item) => item.sectionName || quote.category);
     if (condition.field === "project.type") return quote.category;
     if (condition.field === "staff.role") return user.group;
     if (condition.field === "payment.status")
@@ -719,8 +721,8 @@ export function QuoteDetail({
   );
   const bindingCompletion: Record<string, boolean> = {
     "quote.contact": contactReady,
-    "quote.items": items.length > 0,
-    "quote.scope": items.length > 0,
+    "quote.items": activeItems.length > 0,
+    "quote.scope": activeItems.length > 0,
     "quote.notes": true,
     "quote.attachments": true,
     "agreement.premium_msa": Boolean(quote.msaAgreement),
@@ -746,7 +748,7 @@ export function QuoteDetail({
   const workflowState = buildQuoteWorkflowState({
     contactReady,
     deliveryReady: Boolean(quote.clientEmail?.trim()),
-    quoteReady: contactReady && items.length > 0,
+    quoteReady: contactReady && activeItems.length > 0,
     packet: signingPacket,
     requiresAgreement,
     agreementDetailsReady: !requiresAgreement || agreementDetailsReady,
@@ -1491,7 +1493,7 @@ export function QuoteDetail({
     await onSent();
   };
   const agreementDetailsPanel =
-    items.length && config.features.agreements ? (
+    activeItems.length && config.features.agreements ? (
       <MsaDraftPanel
         key={`${quote.id}:${JSON.stringify(quote.msaPaymentSchedule)}:${quote.msaPermitResponsibility || ""}:${JSON.stringify(quote.msaContractTerms)}`}
         project={quote}
@@ -1504,7 +1506,7 @@ export function QuoteDetail({
         onPrepared={onSent}
         onSaveTerms={saveAgreementTerms}
       />
-    ) : items.length && config.modules.agreements ? (
+    ) : activeItems.length && config.modules.agreements ? (
       <AgreementPacketPanel
         quote={quote}
         user={user}
@@ -1513,7 +1515,7 @@ export function QuoteDetail({
       />
     ) : null;
   const companyApprovalPanel =
-    items.length && config.features.agreements ? (
+    activeItems.length && config.features.agreements ? (
       <MsaDraftPanel
         key={`${quote.id}:company:${JSON.stringify(quote.msaPaymentSchedule)}:${quote.msaPermitResponsibility || ""}:${JSON.stringify(quote.msaContractTerms)}`}
         project={quote}
@@ -1619,7 +1621,7 @@ export function QuoteDetail({
             <button
               type="button"
               className="button secondary"
-              disabled={busy || demo || !items.length || !quote.clientEmail}
+              disabled={busy || demo || !activeItems.length || !quote.clientEmail}
               title={
                 !quote.clientEmail
                   ? "Add a customer email to send the quote"
@@ -1634,7 +1636,7 @@ export function QuoteDetail({
           <button
             type="button"
             className="button primary"
-            disabled={busy || (!quote.linkedProjectId && items.length === 0)}
+            disabled={busy || (!quote.linkedProjectId && activeItems.length === 0)}
             onClick={() =>
               quote.linkedProjectId
                 ? onProjectReady(quote.linkedProjectId)
@@ -1830,7 +1832,7 @@ export function QuoteDetail({
             <div className="quote-overview-metric quote-price">
               <span>Scope total · quote price</span>
               <strong>{regional.money(finances.total)}</strong>
-              <small>{items.length} items</small>
+              <small>{activeItems.length} items</small>
             </div>
             {config.quotePreferences.showInternalCosts && (
               <div className="quote-overview-metric">
@@ -1883,7 +1885,7 @@ export function QuoteDetail({
       {handoffDemo && quote.quoteSentAt && (
         <QuoteProjectHandoffDemo
           quote={quote}
-          itemCount={items.length}
+          itemCount={activeItems.length}
           fileCount={files.length}
           agreementDetails={agreementPanel}
         />
@@ -2166,10 +2168,10 @@ export function QuoteDetail({
                     </div>
                   );
                 if (block.type === "quote_items")
-                  return signedScope ? (
+                  return scopeLocked ? (
                     <table
                       className="scope-table"
-                      aria-label="Signed quote scope"
+                      aria-label={signedScope ? "Signed quote scope" : "Accepted quote scope"}
                     >
                       <thead>
                         <tr>
@@ -2178,7 +2180,7 @@ export function QuoteDetail({
                         </tr>
                       </thead>
                       <tbody>
-                        {items.map((item) => (
+                        {activeItems.map((item) => (
                           <tr key={item.id}>
                             <td>
                               <strong>{item.title}</strong>
@@ -2575,7 +2577,7 @@ export function QuoteDetail({
                 </tr>
               </thead>
               <tbody>
-                {items.map((item) => (
+                {activeItems.map((item) => (
                   <tr key={item.id}>
                     <td>
                       <strong>{item.title}</strong>
@@ -3010,11 +3012,11 @@ export function QuoteDetail({
               <strong>
                 {regional.money(quote.contractPrice || finances.total)}
               </strong>
-              <small>{items.length} items ready for Planning</small>
+              <small>{activeItems.length} items ready for Planning</small>
             </div>
           </div>
           <ul className="workflow-project-items" aria-label="Project items">
-            {items.map((item, index) => (
+            {activeItems.map((item, index) => (
               <li key={item.id}>
                 <span>{index + 1}</span>
                 <div>

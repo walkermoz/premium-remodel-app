@@ -32,6 +32,7 @@ import {
 import { Badge, Empty } from "./ui";
 import PricebookPicker from "./pricebook-picker";
 import ScopeWorkRow from "./scope-work-row";
+import ScopeArchiveButton from "./scope-archive-button";
 import { isActiveScopeItem } from "@/lib/scope-archive";
 import PricebookAssemblyPicker from "./pricebook-assembly-picker";
 import type { PricebookAssembly } from "@/lib/pricebook-assemblies";
@@ -332,7 +333,8 @@ export default function ScopeTable({
       }))
     : orderedItems;
   const estimated = scopeTotal(visibleItems);
-  const selectedItems = orderedItems.filter((item) => selectedIds.has(item.id));
+  const activeItems = orderedItems.filter(isActiveScopeItem);
+  const selectedItems = activeItems.filter((item) => selectedIds.has(item.id));
   const multipliersValid =
     validMultiplier(Number(subMultiplier)) &&
     validMultiplier(Number(materialMultiplier)) &&
@@ -548,6 +550,45 @@ export default function ScopeTable({
     }
   }
 
+  async function toggleArchive(item: ScopeItem) {
+    if (!onSave || saving.size || reorderBusy || sectionSaving || pricingBusy)
+      return;
+    setError("");
+    try {
+      // Save open edits together with the archive flag, so leaving an editor cannot race the archive action.
+      const values = {
+        ...item,
+        ...draftValues(drafts[item.id] || draftFrom(item)),
+        archived: !item.archived,
+      };
+      setSaving((current) => new Set(current).add(item.id));
+      await onSave(values, item);
+      setDrafts((current) => ({ ...current, [item.id]: draftFrom(values) }));
+      setSelectedIds((current) => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
+      setExpandedItemIds((current) => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not update this item's archive status.",
+      );
+    } finally {
+      setSaving((current) => {
+        const next = new Set(current);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  }
+
   function rowBlur(
     event: React.FocusEvent<HTMLTableRowElement>,
     item?: ScopeItem,
@@ -560,7 +601,7 @@ export default function ScopeTable({
     if (
       event.relatedTarget instanceof Element &&
       event.relatedTarget
-        .closest("tr[data-scope-editor-id]")
+        .closest("[data-scope-editor-id]")
         ?.getAttribute("data-scope-editor-id") ===
         event.currentTarget.getAttribute("data-scope-editor-id")
     )
@@ -708,12 +749,15 @@ export default function ScopeTable({
             <input
               type="checkbox"
               aria-label="Select all quote items"
-              checked={selectedItems.length === orderedItems.length}
-              disabled={pricingBusy}
+              checked={
+                activeItems.length > 0 &&
+                selectedItems.length === activeItems.length
+              }
+              disabled={pricingBusy || !activeItems.length}
               onChange={(event) =>
                 setSelectedIds(
                   event.target.checked
-                    ? new Set(orderedItems.map((item) => item.id))
+                    ? new Set(activeItems.map((item) => item.id))
                     : new Set(),
                 )
               }
@@ -721,7 +765,9 @@ export default function ScopeTable({
             <span>
               {selectedItems.length
                 ? `${selectedItems.length} selected`
-                : `Select all ${orderedItems.length} items`}
+                : activeItems.length
+                  ? `Select all ${activeItems.length} items`
+                  : "No active items"}
             </span>
           </label>
           {selectedItems.length > 0 && showInternalCosts && onBulkPrice && (
@@ -850,7 +896,8 @@ export default function ScopeTable({
                   {inline && compactQuoteRows ? (
                     <>
                       <tr
-                        className={`scope-summary-row${index % 2 === 1 ? " scope-item-alternate" : ""}${projectAccentClasses.get(sectionKey) ? ` ${projectAccentClasses.get(sectionKey)}` : ""}${dragSourceId === item.id ? " is-dragging" : ""}${dropTarget?.id === item.id ? ` drop-${dropTarget.placement}` : ""}${selectedIds.has(item.id) ? " is-selected" : ""}`}
+                        className={`scope-summary-row${item.archived ? " scope-work-archived" : ""}${index % 2 === 1 ? " scope-item-alternate" : ""}${projectAccentClasses.get(sectionKey) ? ` ${projectAccentClasses.get(sectionKey)}` : ""}${dragSourceId === item.id ? " is-dragging" : ""}${dropTarget?.id === item.id ? ` drop-${dropTarget.placement}` : ""}${!item.archived && selectedIds.has(item.id) ? " is-selected" : ""}`}
+                        aria-busy={saving.has(item.id)}
                         onDragOver={(event) => {
                           if (
                             !dragSourceId ||
@@ -895,8 +942,14 @@ export default function ScopeTable({
                               <input
                                 type="checkbox"
                                 aria-label={`Select ${draft.title}`}
-                                checked={selectedIds.has(item.id)}
-                                disabled={pricingBusy}
+                                checked={
+                                  !item.archived && selectedIds.has(item.id)
+                                }
+                                disabled={
+                                  pricingBusy ||
+                                  Boolean(item.archived) ||
+                                  saving.has(item.id)
+                                }
                                 onChange={(event) =>
                                   setSelectedIds((current) => {
                                     const next = new Set(current);
@@ -1007,6 +1060,9 @@ export default function ScopeTable({
                               className="scope-summary-button"
                               aria-label={`Edit ${draft.title}`}
                               aria-expanded={expandedItemIds.has(item.id)}
+                              disabled={
+                                Boolean(item.archived) || saving.has(item.id)
+                              }
                               onClick={() =>
                                 setExpandedItemIds((current) => {
                                   const next = new Set(current);
@@ -1020,6 +1076,11 @@ export default function ScopeTable({
                                 <small>Item</small>
                                 <span className="scope-summary-title-line">
                                   <strong>{draft.title}</strong>
+                                  {item.archived && (
+                                    <span className="scope-archived-label">
+                                      Archived
+                                    </span>
+                                  )}
                                   {item.customerVisible === false && (
                                     <span className="scope-internal-price-badge">
                                       Internal only
@@ -1068,10 +1129,27 @@ export default function ScopeTable({
                                 </strong>
                               </span>
                             </button>
+                            {onSave && (
+                              <div
+                                className="scope-summary-actions"
+                                data-scope-editor-id={item.id}
+                              >
+                                <ScopeArchiveButton
+                                  item={{ ...item, title: draft.title }}
+                                  disabled={
+                                    Boolean(saving.size) ||
+                                    reorderBusy ||
+                                    sectionSaving ||
+                                    pricingBusy
+                                  }
+                                  onClick={() => void toggleArchive(item)}
+                                />
+                              </div>
+                            )}
                           </div>
                         </td>
                       </tr>
-                      {expandedItemIds.has(item.id) && (
+                      {!item.archived && expandedItemIds.has(item.id) && (
                         <CompactQuoteEditor
                           draft={draft}
                           workspace={workspace}
