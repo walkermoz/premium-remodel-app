@@ -27,6 +27,7 @@ import {
 import { disconnectMarketingMailSender } from "@/lib/google-mail";
 import { requireOrganizationCapability } from "@/lib/organization-permissions";
 import { requireWorkspaceTabs } from "@/lib/workspace-tab-access-server";
+import { INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT } from "@/lib/marketing-limits";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -40,7 +41,10 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("addIndividualRecipients"),
     campaignId: z.uuid(),
-    rows: z.array(marketingRowSchema).min(1).max(500),
+    rows: z
+      .array(marketingRowSchema)
+      .min(1)
+      .max(INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT),
   }),
   z.object({
     action: z.literal("subscribe"),
@@ -181,13 +185,19 @@ export async function POST(request: Request) {
       );
     }
     if (input.action === "generateNext") {
-      await limitAttempts(`marketing-generate:${user.organizationId}`, 500);
+      await limitAttempts(
+        `marketing-generate:${user.organizationId}`,
+        INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT + 100,
+      );
       return Response.json(
         await generateNextIndividual(user, input.campaignId),
       );
     }
     if (input.action === "regenerateIndividual") {
-      await limitAttempts(`marketing-generate:${user.organizationId}`, 500);
+      await limitAttempts(
+        `marketing-generate:${user.organizationId}`,
+        INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT + 100,
+      );
       return Response.json(
         await regenerateIndividualDelivery(
           user,

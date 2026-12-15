@@ -22,3 +22,17 @@ test("CSV import rejects duplicate column names and unmatched quotes", () => {
     "unfinished",
   );
 });
+
+test("CSV import accepts one 1,346-company campaign and rejects rows beyond the cap", () => {
+  const lines = Array.from(
+    { length: 1346 },
+    (_, index) => `person${index}@example.com,Company ${index}`,
+  );
+  const csv = `email,company_name\n${lines.join("\n")}\n`;
+  expect(parseMarketingCsv(csv).rows).toHaveLength(1346);
+  expect(() =>
+    parseMarketingCsv(
+      `email,company_name\n${Array.from({ length: 1501 }, (_, index) => `person${index}@example.com,Company ${index}`).join("\n")}\n`,
+    ),
+  ).toThrow("1500 companies");
+});
