@@ -4,12 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Contractor, ScopeItem } from "@/lib/types";
 import { validCalendarDate, calendarDate } from "@/lib/calendar";
 import { createPortal } from "react-dom";
-import {
-  Archive,
-  ArchiveRestore,
-  CalendarDays,
-  ChevronDown,
-} from "lucide-react";
+import { CalendarDays, ChevronDown } from "lucide-react";
+import ScopeArchiveButton from "./scope-archive-button";
 import { Badge, Modal } from "./ui";
 import { useRegionalFormat } from "./regional-format-context";
 
@@ -135,24 +131,11 @@ export default function ScopeWorkRow({
   return children({
     busy,
     archive: onSave ? (
-      <button
-        type="button"
-        className="icon-button"
+      <ScopeArchiveButton
+        item={item}
         disabled={locked}
-        aria-label={`${item.archived ? "Restore" : "Archive"} ${item.title}`}
-        title={
-          item.archived
-            ? "Restore item to scope and totals"
-            : "Archive item and exclude from totals"
-        }
         onClick={() => void save({ archived: !item.archived })}
-      >
-        {item.archived ? (
-          <ArchiveRestore size={14} aria-hidden="true" />
-        ) : (
-          <Archive size={14} aria-hidden="true" />
-        )}
-      </button>
+      />
     ) : null,
     contractor:
       onSave && !item.archived ? (
