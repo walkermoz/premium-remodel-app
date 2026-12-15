@@ -601,7 +601,7 @@ export default function ScopeTable({
     if (
       event.relatedTarget instanceof Element &&
       event.relatedTarget
-        .closest("tr[data-scope-editor-id]")
+        .closest("[data-scope-editor-id]")
         ?.getAttribute("data-scope-editor-id") ===
         event.currentTarget.getAttribute("data-scope-editor-id")
     )
@@ -897,7 +897,6 @@ export default function ScopeTable({
                     <>
                       <tr
                         className={`scope-summary-row${item.archived ? " scope-work-archived" : ""}${index % 2 === 1 ? " scope-item-alternate" : ""}${projectAccentClasses.get(sectionKey) ? ` ${projectAccentClasses.get(sectionKey)}` : ""}${dragSourceId === item.id ? " is-dragging" : ""}${dropTarget?.id === item.id ? ` drop-${dropTarget.placement}` : ""}${!item.archived && selectedIds.has(item.id) ? " is-selected" : ""}`}
-                        data-scope-editor-id={item.id}
                         aria-busy={saving.has(item.id)}
                         onDragOver={(event) => {
                           if (
@@ -1131,7 +1130,10 @@ export default function ScopeTable({
                               </span>
                             </button>
                             {onSave && (
-                              <div className="scope-summary-actions">
+                              <div
+                                className="scope-summary-actions"
+                                data-scope-editor-id={item.id}
+                              >
                                 <ScopeArchiveButton
                                   item={{ ...item, title: draft.title }}
                                   disabled={
