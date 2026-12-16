@@ -202,6 +202,20 @@
   border: 1px solid var(--border, #dce4e8);
   background: #f5f7f8;
 }
+.paperwork-preview-state {
+  min-height: 30dvh;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  border: 1px solid var(--border, #dce4e8);
+  text-align: center;
+}
+.paperwork-preview-state p {
+  margin: 0;
+}
 .paperwork-checkbox {
   display: flex !important;
   align-items: center;

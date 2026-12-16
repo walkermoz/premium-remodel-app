@@ -19,6 +19,7 @@ import {
 import PaperworkActionBar from "./paperwork-action-bar";
 import PaperworkDocumentCard from "./paperwork-document-card";
 import MsaPermitSelect from "./msa-permit-select";
+import DocumentPdfPreview from "./document-pdf-preview";
 
 type Template = {
   id: string;
@@ -881,10 +882,10 @@ export default function QuotePaperworkPanel({
           dismissOnBackdrop
           downloadHref={`/api/paperwork/${preview.id}/document?download=1`}
         >
-          <iframe
+          <DocumentPdfPreview
             title={`${preview.title} preview`}
             src={`/api/paperwork/${preview.id}/document`}
-            className="paperwork-preview"
+            revision={preview.revision}
           />
         </PaperworkDialog>
       )}

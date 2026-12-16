@@ -8,7 +8,7 @@ const inlinePdfHeaders = [
   {
     key: "Content-Security-Policy-Report-Only",
     value:
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src 'self' https://js.stripe.com https://hooks.stripe.com; base-uri 'self'; object-src 'none'; frame-ancestors 'self'",
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src 'self' blob: https://js.stripe.com https://hooks.stripe.com; base-uri 'self'; object-src 'none'; frame-ancestors 'self'",
   },
   { key: "X-Frame-Options", value: "SAMEORIGIN" },
 ];
@@ -30,7 +30,7 @@ const config: NextConfig = {
           {
             key: "Content-Security-Policy-Report-Only",
             value:
-              "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src 'self' https://js.stripe.com https://hooks.stripe.com; base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
+              "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; frame-src 'self' blob: https://js.stripe.com https://hooks.stripe.com; base-uri 'self'; object-src 'none'; frame-ancestors 'none'",
           },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-Frame-Options", value: "DENY" },

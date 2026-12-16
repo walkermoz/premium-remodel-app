@@ -41,6 +41,7 @@ const date = (value?: string) =>
 
 export async function buildMsaPdf(agreement: MsaAgreement) {
   const pdf = await PDFDocument.create();
+  pdf.setTitle("Premium Remodel - Master Services Agreement");
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   let page: PDFPage = pdf.addPage([W, H]);
