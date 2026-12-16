@@ -21,6 +21,7 @@ import {
 } from "@/lib/marketing-message";
 import {
   marketingCsvRecipients,
+  marketingRecipientEmailSchema,
   uniqueMarketingRecipients,
   type MarketingRecipientRow,
 } from "@/lib/marketing-recipients";
@@ -38,8 +39,6 @@ import type {
 } from "@/lib/marketing-types";
 import styles from "./marketing-panel.module.css";
 import { INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT } from "@/lib/marketing-limits";
-
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function fieldValue(fields: Record<string, string>, names: string[]) {
   const entry = Object.entries(fields).find(([key]) =>
@@ -81,7 +80,9 @@ export function IndividualComposer({
       email: (row.fields[emailColumn] || "").trim().toLowerCase(),
     }));
   }, [csv, emailColumn]);
-  const invalid = rows.filter((row) => !emailPattern.test(row.email));
+  const invalid = rows.filter(
+    (row) => !marketingRecipientEmailSchema.safeParse(row.email).success,
+  );
   const duplicateCount = uniqueMarketingRecipients(rows).duplicates;
 
   async function loadFile(file: File | undefined) {
@@ -240,6 +241,20 @@ export function IndividualComposer({
                 {csv.rows.length} rows · {csv.headers.length} columns ·{" "}
                 {invalid.length} invalid emails · {duplicateCount} duplicates
               </span>
+              {invalid.length > 0 && (
+                <p className={styles.caution}>
+                  Invalid email in{" "}
+                  {invalid
+                    .slice(0, 3)
+                    .map(
+                      (row) =>
+                        `row ${row.rowNumber} (${row.email || "missing"})`,
+                    )
+                    .join(", ")}
+                  {invalid.length > 3 ? ` and ${invalid.length - 3} more` : ""}.
+                  Correct or remove these rows in the CSV, then upload it again.
+                </p>
+              )}
               <div className={styles.csvColumns}>
                 {csv.headers.map((header) => (
                   <span key={header}>{header}</span>

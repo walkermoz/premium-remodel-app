@@ -11,7 +11,10 @@ import {
   withMarketingGreeting,
   withoutMarketingGreeting,
 } from "./marketing-greeting";
-import { uniqueMarketingRecipients } from "./marketing-recipients";
+import {
+  marketingRecipientEmailSchema,
+  uniqueMarketingRecipients,
+} from "./marketing-recipients";
 import { INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT } from "./marketing-limits";
 
 const fieldsSchema = z
@@ -21,7 +24,7 @@ const fieldsSchema = z
     "Use up to 40 contact fields.",
   );
 export const marketingRowSchema = z.object({
-  email: z.email().max(320),
+  email: marketingRecipientEmailSchema,
   fields: fieldsSchema,
 });
 export const marketingSenderNameSchema = z

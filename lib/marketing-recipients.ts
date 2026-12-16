@@ -1,4 +1,7 @@
 import type { MarketingCsv } from "./marketing-csv";
+import { z } from "zod";
+
+export const marketingRecipientEmailSchema = z.email().max(320);
 
 export type MarketingRecipientRow = {
   email: string;
