@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { parseMarketingCsv, suggestedEmailColumn } from "@/lib/marketing-csv";
+import { marketingRecipientEmailSchema } from "@/lib/marketing-recipients";
 
 test("CSV import keeps quoted commas and line breaks inside one company row", () => {
   const csv = parseMarketingCsv(
@@ -35,4 +36,18 @@ test("CSV import accepts one 1,346-company campaign and rejects rows beyond the 
       `email,company_name\n${Array.from({ length: 1501 }, (_, index) => `person${index}@example.com,Company ${index}`).join("\n")}\n`,
     ),
   ).toThrow("1500 companies");
+});
+
+test("the CSV preview uses the same email validation as campaign creation", () => {
+  expect(
+    marketingRecipientEmailSchema.safeParse("valid@example.com").success,
+  ).toBe(true);
+  for (const email of [
+    "%20servicecalls.drainexp@gmail.com",
+    "r********@lmht.com",
+    "%20fullcirclegrinding@gmail.com",
+    "%20%20jrpaving@yahoo.com",
+  ]) {
+    expect(marketingRecipientEmailSchema.safeParse(email).success).toBe(false);
+  }
 });

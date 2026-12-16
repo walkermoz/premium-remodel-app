@@ -9,6 +9,7 @@ import {
 } from "@/lib/marketing-csv";
 import {
   marketingCsvRecipients,
+  marketingRecipientEmailSchema,
   uniqueMarketingRecipients,
   type MarketingRecipientRow,
 } from "@/lib/marketing-recipients";
@@ -54,9 +55,14 @@ export default function MarketingCampaignRecipients({
           : [],
     [mode, csv, emailColumn, email, name, company, notes],
   );
-  const invalid = rows.filter(
-    (row) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email),
-  );
+  const invalid = rows
+    .map((row, index) => ({
+      ...row,
+      rowNumber: mode === "csv" ? csv?.rows[index]?.rowNumber : undefined,
+    }))
+    .filter(
+      (row) => !marketingRecipientEmailSchema.safeParse(row.email).success,
+    );
   const unique = uniqueMarketingRecipients(rows, existingEmails);
   const remaining = INDIVIDUAL_CAMPAIGN_RECIPIENT_LIMIT - existingEmails.length;
   async function load(file?: File) {
@@ -173,6 +179,20 @@ export default function MarketingCampaignRecipients({
             ignored.
             {invalid.length > 0 &&
               ` ${invalid.length} invalid emails; fix these before importing.`}
+          </p>
+        )}
+        {invalid.length > 0 && (
+          <p className={styles.caution}>
+            Check{" "}
+            {invalid
+              .slice(0, 3)
+              .map((row) =>
+                row.rowNumber
+                  ? `row ${row.rowNumber}`
+                  : row.email || "the email",
+              )
+              .join(", ")}
+            {invalid.length > 3 ? ` and ${invalid.length - 3} more` : ""}.
           </p>
         )}
         {unique.rows.length > remaining && (
