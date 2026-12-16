@@ -67,3 +67,40 @@ test("generated drafts include the sender name and delivery does not duplicate i
     addMarketingSenderName(`${body}\n\nThanks,\nJordan`, "Matthew Magner"),
   ).toBe(`${body}\n\nThanks,\nJordan`);
 });
+
+test("a copied business footer and second closing are removed from unsent drafts", () => {
+  const message =
+    "Dear Brown Brothers Plumbing & Heating,\n\nWould you be open to a quick call next week? Let me know what works for you.";
+  const draft = `${message}\n\nThanks,\n\nMatthew Magner\nPremium Remodel\n(919) 454-4012\nhttps://premiumremodel.com\n\nThanks,\nMatthew Magner`;
+  const expected = `${message}\n\nThanks,\nMatthew Magner`;
+  expect(
+    generatedMarketingClosing(draft, "Matthew Magner", "Premium Remodel"),
+  ).toBe(expected);
+  expect(
+    addMarketingSenderName(draft, "Matthew Magner", "Premium Remodel"),
+  ).toBe(expected);
+  expect(
+    addMarketingSenderName(expected, "Matthew Magner", "Premium Remodel"),
+  ).toBe(expected);
+  expect(
+    generatedMarketingClosing(
+      "Hi there.\n\nThanks,\nSam\nPlumbing Doctor\n919-555-1000\nhttps://plumbingdoctor.com",
+      "Sam",
+      "Plumbing Doctor",
+    ),
+  ).toBe("Hi there.\n\nThanks,\nSam");
+  expect(
+    addMarketingSenderName(
+      `${message}\n\nThanks,\nMatt Magner\n\nPremium Remodel\n(919) 454-4012\nhttps://premiumremodel.com\n\nThanks,\nMatthew Magner`,
+      "Matthew Magner",
+      "Premium Remodel",
+    ),
+  ).toBe(expected);
+  expect(
+    generatedMarketingClosing(
+      `${message}\n\nPremium Remodel\n(919) 454-4012\nhttps://premiumremodel.com`,
+      "Matthew Magner",
+      "Premium Remodel",
+    ),
+  ).toBe(expected);
+});

@@ -472,6 +472,9 @@ export function IndividualCampaignDetail({
               ["sending", "sent", "failed", "unknown"].includes(delivery.state)
                 ? delivery.sender_name
                 : displayedSenderName,
+              ["sending", "sent", "failed", "unknown"].includes(delivery.state)
+                ? undefined
+                : businessName,
             )
           : ""),
     );
@@ -507,6 +510,11 @@ export function IndividualCampaignDetail({
                   )
                     ? delivery.sender_name
                     : displayedSenderName,
+                  ["sending", "sent", "failed", "unknown"].includes(
+                    delivery.state,
+                  )
+                    ? undefined
+                    : businessName,
                 ),
                 emailFormat: marketingDeliveryFormat(
                   delivery.state,

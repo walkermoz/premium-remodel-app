@@ -428,6 +428,9 @@ export async function previewMarketingEmail(
           ["sending", "sent", "failed", "unknown"].includes(delivery.data.state)
             ? delivery.data.sender_name
             : campaign.data.sender_name,
+          ["sending", "sent", "failed", "unknown"].includes(delivery.data.state)
+            ? undefined
+            : config.profile.name,
         )
       : body;
   const html = renderMarketingMessage(
@@ -552,9 +555,13 @@ export async function sendNextCampaignEmail(
       sender_signature_text: signature?.text ?? null,
       ...(campaign.data.mode === "individual" && pending.data[0].body
         ? {
-            body: withMarketingGreeting(
-              pending.data[0].body,
-              pending.data[0].fields,
+            body: addMarketingSenderName(
+              withMarketingGreeting(
+                pending.data[0].body,
+                pending.data[0].fields,
+              ),
+              campaign.data.sender_name,
+              config.profile.name,
             ),
           }
         : {}),
@@ -606,7 +613,11 @@ export async function sendNextCampaignEmail(
         : campaign.data.subject,
     body:
       campaign.data.mode === "individual"
-        ? addMarketingSenderName(delivery.data.body!, campaign.data.sender_name)
+        ? addMarketingSenderName(
+            delivery.data.body!,
+            campaign.data.sender_name,
+            config.profile.name,
+          )
         : campaign.data.body,
     website: config.profile.website,
     phone: config.profile.phone,
