@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
+import { resolve } from "node:path";
+import { execFileSync } from "node:child_process";
 import {
   cancellationDeadline,
   easternDate,
@@ -9,6 +11,7 @@ import {
   staffMsaInput,
 } from "@/lib/msa-contract";
 import { buildMsaPdf } from "@/lib/msa-pdf";
+import { msaTermLayout } from "@/lib/msa-term-layout";
 import {
   acceptedScopeSnapshot,
   defaultMsaContractTerms,
@@ -250,4 +253,168 @@ test("signed MSA PDF contains all exhibits and two cancellation notices", async 
   });
   const parsed = await PDFDocument.load(pdf);
   expect(parsed.getPageCount()).toBeGreaterThan(4);
+});
+
+test("MSA clause layout restores the reference numbering without changing frozen terms", () => {
+  const frozen = JSON.parse(JSON.stringify(msaGeneralTerms));
+  const blocks = msaTermLayout(frozen);
+  expect(blocks.map(({ style, text }) => ({ style, text }))).toEqual(frozen);
+  expect(blocks.filter((b) => b.kind === "article")).toHaveLength(24);
+  expect(blocks.find((b) => b.text.startsWith("Survival."))?.label).toBe(
+    "24.6",
+  );
+  expect(blocks.find((b) => b.text.startsWith("Payment Terms."))).toMatchObject(
+    {
+      kind: "clause",
+      label: "4.3",
+    },
+  );
+  expect(
+    blocks.find((b) => b.text.startsWith("THE OWNER IS RESPONSIBLE"))?.label,
+  ).toBeUndefined();
+  expect(blocks.find((b) => b.text.startsWith("Taxes."))?.label).toBe("3.3");
+  expect(
+    blocks.find((b) => b.text.startsWith("Each Party shall indemnify"))?.label,
+  ).toBeUndefined();
+  expect(
+    blocks.find((b) => b.text.startsWith("changes in the Work requested")),
+  ).toMatchObject({
+    kind: "list",
+    label: "(a)",
+  });
+  expect(frozen).toEqual(msaGeneralTerms);
+});
+
+test("MSA PDF retains edited multiline terms and wraps long values inside the page", async () => {
+  const prepared = prepareMsa(
+    base,
+    [],
+    {
+      owner: "Taylor Customer",
+      ownerEmail: "taylor@example.com",
+      signerTitle: "Project manager",
+      signatureStrokes: strokes,
+    },
+    { id: "22222222-2222-4222-8222-222222222222", name: "Alex Staff" },
+    at,
+  );
+  const longReference = `https://example.com/specifications/${"abcdef0123456789".repeat(24)}`;
+  prepared.terms = {
+    exclusions:
+      "Excluded work: roofing.\nSecond exclusion: electrical panel replacement.",
+    allowances:
+      "Tile allowance: $1,234.56.\nSelection deadline: before demolition.",
+    retainage: "Retainage: $250 until final walkthrough.",
+    buildersRisk: "Owner maintains the agreed insurance coverage.",
+    siteAccess: "Access after 8:30 AM.\nKeep the side gate closed.",
+    plans: longReference,
+  };
+  const values = {
+    ...Object.fromEntries(
+      Object.entries(prepared.terms).map(([key, value]) => [
+        `msa_${key.toLowerCase()}`,
+        value,
+      ]),
+    ),
+    msa_permits: "Premium Remodel obtains and pays",
+    msa_payment_schedule:
+      "33.33% — Deposit upon signing\n66.67% — After final walkthrough",
+  };
+  const revised = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "--conditions=react-server",
+        "--import=tsx",
+        resolve("tests/fixtures/msa-revise.ts"),
+      ],
+      {
+        input: JSON.stringify({
+          document: { kind: "premium_msa", agreement: prepared },
+          values,
+          recipients: [
+            {
+              roleId: "staff",
+              partyType: "staff",
+              name: "Alex Staff",
+              email: "alex@example.com",
+            },
+            {
+              roleId: "customer",
+              partyType: "customer",
+              name: "Taylor Customer",
+              email: "taylor@example.com",
+            },
+          ],
+        }),
+        encoding: "utf8",
+        timeout: 60_000,
+      },
+    ),
+  );
+  expect(revised.agreement.terms).toEqual(prepared.terms);
+  expect(revised.agreement.permitResponsibility).toBe(values.msa_permits);
+  expect(
+    revised.agreement.paymentSchedule.map(
+      (step: { percent: number }) => step.percent,
+    ),
+  ).toEqual([33.33, 66.67]);
+  expect(
+    msaPaymentRows(revised.agreement).reduce((sum, row) => sum + row.amount, 0),
+  ).toBe(base.contractPrice);
+  expect(revised.agreement.generalTerms).toEqual(msaGeneralTerms);
+  Object.assign(prepared, revised.agreement);
+  // Add signature evidence only to the local PDF fixture; no signing request is submitted.
+  prepared.staffSignature = {
+    ...prepared.staffSignature,
+    name: "Alexandria Longname ".repeat(10).trim(),
+    signatureMethod: "typed",
+  };
+  const frozen = JSON.parse(JSON.stringify(prepared));
+  const bytes = await buildMsaPdf(frozen);
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = getDocument({
+    data: new Uint8Array(bytes),
+    standardFontDataUrl:
+      resolve("node_modules/pdfjs-dist/standard_fonts").replaceAll("\\", "/") +
+      "/",
+  });
+  const pdf = await task.promise;
+  let text = "";
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const content = await page.getTextContent();
+    const items = content.items.filter((item) => "str" in item);
+    text += items.map((item) => item.str).join(" ") + "\n";
+    for (const item of items) {
+      if (!item.str.trim()) continue;
+      expect(
+        item.transform[4],
+        `left margin on page ${i}`,
+      ).toBeGreaterThanOrEqual(47.5);
+      expect(
+        item.transform[4] + item.width,
+        `right margin: ${item.str}`,
+      ).toBeLessThanOrEqual(564.5);
+      if (/^\d+\.\d+ - /.test(item.str))
+        expect(item.height).toBeLessThanOrEqual(10.1);
+    }
+    // Article headings must have at least two body lines on the same page.
+    const articles = items.filter((item) => /^ARTICLE \d+ -/.test(item.str));
+    for (const heading of articles)
+      expect(
+        items.filter(
+          (item) =>
+            item.transform[5] < heading.transform[5] && item.transform[5] > 56,
+        ).length,
+      ).toBeGreaterThanOrEqual(2);
+  }
+  const compact = text.replace(/\s+/g, "");
+  for (const value of Object.values(prepared.terms))
+    expect(compact).toContain(value.replace(/\s+/g, ""));
+  expect(text).toContain("ARTICLE 24 - GENERAL PROVISIONS");
+  expect(text).toContain("24.8 - Independent Counsel.");
+  expect(text.match(/EXHIBIT G - NOTICE OF CANCELLATION/g)).toHaveLength(2);
+  expect(frozen).toEqual(prepared);
+  await task.destroy();
 });

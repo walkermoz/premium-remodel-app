@@ -11,6 +11,7 @@ import {
   msaPaymentRows,
 } from "./msa-contract";
 import type { MsaAgreement, MsaSignature } from "./types";
+import { msaTermLayout } from "./msa-term-layout";
 
 const W = 612,
   H = 792,
@@ -51,7 +52,19 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
   const requireSpace = (height: number) => {
     if (y - height < BOTTOM) newPage();
   };
-  const wrapped = (value: string, font: PDFFont, size: number) => {
+  // drawText uses unkerned glyph advances for these standard fonts. Measuring
+  // a whole string can include kerning and underestimate its actual drawn width.
+  const textWidth = (value: string, font: PDFFont, size: number) =>
+    Array.from(value).reduce(
+      (sum, char) => sum + font.widthOfTextAtSize(char, size),
+      0,
+    );
+  const wrapped = (
+    value: string,
+    font: PDFFont,
+    size: number,
+    width = R - L,
+  ) => {
     const lines: string[] = [];
     for (const para of clean(value).split(/\r?\n/)) {
       if (!para.trim()) {
@@ -60,12 +73,25 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
       }
       let line = "";
       for (const word of para.trim().split(/\s+/)) {
-        const candidate = line ? `${line} ${word}` : word;
-        if (!line || font.widthOfTextAtSize(candidate, size) <= R - L)
-          line = candidate;
-        else {
-          lines.push(line);
-          line = word;
+        // Long URLs and unbroken editable values must stay inside the margins.
+        const parts: string[] = [];
+        let part = "";
+        for (const char of word) {
+          if (part && textWidth(part + char, font, size) > width) {
+            parts.push(part);
+            part = "";
+          }
+          part += char;
+        }
+        if (part) parts.push(part);
+        for (const part of parts) {
+          const candidate = line ? `${line} ${part}` : part;
+          if (!line || textWidth(candidate, font, size) <= width)
+            line = candidate;
+          else {
+            lines.push(line);
+            line = part;
+          }
         }
       }
       if (line) lines.push(line);
@@ -74,17 +100,38 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
   };
   const write = (
     value: string,
-    opts: { heading?: boolean; small?: boolean; gap?: number } = {},
+    opts: {
+      heading?: boolean;
+      emphasis?: boolean;
+      small?: boolean;
+      gap?: number;
+      indent?: number;
+      keepWithNext?: boolean;
+    } = {},
   ) => {
-    const size = opts.heading ? 14 : opts.small ? 9 : 10;
-    const font = opts.heading ? bold : regular;
-    const leading = opts.heading ? 18 : 14;
-    y -= opts.gap ?? (opts.heading ? 14 : 8);
-    for (const line of wrapped(value, font, size)) {
+    const size = opts.heading ? 12 : opts.small ? 9 : 10;
+    const font = opts.heading || opts.emphasis ? bold : regular;
+    const leading = opts.heading ? 16 : 14;
+    const gap = opts.gap ?? (opts.heading ? 14 : 8);
+    const indent = opts.indent || 0;
+    const lines = wrapped(value, font, size, R - L - indent);
+    requireSpace(
+      gap +
+        (opts.heading ? lines.length : Math.min(lines.length, 2)) * leading +
+        (opts.keepWithNext || opts.heading ? 28 : 0),
+    );
+    y -= gap;
+    for (let i = 0; i < lines.length; i++) {
+      // Avoid a lone final line on the following page.
+      if (lines.length - i === 2)
+        requireSpace(
+          leading * 2 + (opts.keepWithNext || opts.heading ? 28 : 0),
+        );
       requireSpace(leading);
+      const line = lines[i];
       if (line)
         page.drawText(line, {
-          x: L,
+          x: L + indent,
           y,
           font,
           size,
@@ -98,18 +145,30 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
     write(value, { heading: true, gap: 20 });
   };
   const signature = (entry: MsaSignature, label: string) => {
-    requireSpace(96);
+    requireSpace(wrapped(label, regular, 10).length * 14 + 80);
     write(label, { gap: 8 });
     const top = y - 3;
-    if (entry.signatureMethod === "typed")
-      page.drawText(clean(entry.name), {
-        x: L + 4,
-        y: top - 35,
-        font: regular,
-        size: 20,
-        color: black,
-      });
-    else
+    if (entry.signatureMethod === "typed") {
+      let size = 20;
+      while (
+        size > 8 &&
+        wrapped(entry.name, regular, size, 240).length * size * 1.2 > 56
+      )
+        size--;
+      for (const [index, line] of wrapped(
+        entry.name,
+        regular,
+        size,
+        240,
+      ).entries())
+        page.drawText(line, {
+          x: L + 4,
+          y: top - size - index * size * 1.2,
+          font: regular,
+          size,
+          color: black,
+        });
+    } else
       for (const stroke of entry.signatureStrokes)
         for (let i = 1; i < stroke.length; i++) {
           const [x1, y1] = stroke[i - 1],
@@ -158,13 +217,14 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
     );
   else write("Owner signature: Pending electronic signature");
   newPage();
-  for (const block of agreement.generalTerms) {
+  for (const block of msaTermLayout(agreement.generalTerms)) {
     if (!block.text.trim()) continue;
-    write(block.text, {
-      heading:
-        block.style.toLowerCase().includes("heading") ||
-        block.text === "EXHIBIT A",
-      small: true,
+    write(`${block.label ? `${block.label} - ` : ""}${block.text}`, {
+      heading: block.kind === "title" || block.kind === "article",
+      emphasis: block.kind === "notice",
+      indent: block.kind === "list" ? 16 : 0,
+      gap: block.kind === "list" ? 3 : undefined,
+      keepWithNext: block.text.trim().endsWith(":"),
     });
   }
   newPage();
@@ -186,6 +246,7 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
   write(
     `Owner approval: ${agreement.customerSignature ? `${agreement.customerSignature.name}, signed ${date(agreement.transactionDate)}` : "Pending signature"}`,
   );
+  newPage();
   title("EXHIBIT C - CONTRACT PRICE AND PAYMENT SCHEDULE");
   write(`Fixed contract price: ${money(agreement.price)}`);
   for (const row of msaPaymentRows(agreement))
@@ -198,13 +259,16 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
   write(
     `Owner approval: ${agreement.customerSignature ? `${agreement.customerSignature.name}, signed ${date(agreement.transactionDate)}` : "Pending signature"}`,
   );
+  newPage();
   title("EXHIBIT D - SELECTIONS AND ALLOWANCES");
   write(agreement.terms.allowances);
   write(
     `Owner approval: ${agreement.customerSignature ? `${agreement.customerSignature.name}, signed ${date(agreement.transactionDate)}` : "Pending signature"}`,
   );
+  newPage();
   title("EXHIBIT E - PLANS AND SPECIFICATIONS");
   write(agreement.terms.plans);
+  newPage();
   title("EXHIBIT F - CHANGE ORDER FORM");
   write(
     "Use this form to authorize a change to the Work. A Change Order is effective when signed or electronically approved by both Parties.",

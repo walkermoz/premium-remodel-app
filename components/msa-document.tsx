@@ -4,6 +4,7 @@ import {
   msaPaymentRows,
 } from "@/lib/msa-contract";
 import type { MsaAgreement } from "@/lib/types";
+import { msaTermLayout } from "@/lib/msa-term-layout";
 import { MsaSignatureImage } from "./msa-signature-pad";
 import styles from "./msa-document.module.css";
 
@@ -213,11 +214,26 @@ export default function MsaDocument({
         </div>
       </section>
       <section className={styles.exhibit}>
-        {agreement.generalTerms.map((block, index) =>
-          block.style.toLowerCase().includes("heading") || index < 2 ? (
-            <h2 key={index}>{block.text}</h2>
+        {msaTermLayout(agreement.generalTerms).map((block, index) =>
+          block.kind === "title" || block.kind === "article" ? (
+            <h2 key={index}>
+              {block.label ? `${block.label} - ` : ""}
+              {block.text}
+            </h2>
           ) : block.text.trim() ? (
-            <p key={index}>{block.text}</p>
+            <p
+              key={index}
+              className={
+                block.kind === "list"
+                  ? styles.termList
+                  : block.kind === "notice"
+                    ? styles.notice
+                    : undefined
+              }
+            >
+              {block.label && <strong>{block.label} </strong>}
+              {block.text}
+            </p>
           ) : null,
         )}
       </section>
