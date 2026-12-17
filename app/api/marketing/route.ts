@@ -19,7 +19,7 @@ import {
   createCampaign,
   marketingOverview,
   previewMarketingEmail,
-  sendNextCampaignEmail,
+  startMarketingCampaign,
   setMarketingCampaignSender,
   subscribeContact,
   suppressContact,
@@ -102,7 +102,7 @@ const actionSchema = z.discriminatedUnion("action", [
     campaignId: z.uuid(),
     deliveryId: z.uuid(),
   }),
-  z.object({ action: z.literal("sendNext"), campaignId: z.uuid() }),
+  z.object({ action: z.literal("startSend"), campaignId: z.uuid() }),
 ]);
 
 export async function GET() {
@@ -227,10 +227,9 @@ export async function POST(request: Request) {
       await skipIndividualDelivery(user, input.campaignId, input.deliveryId);
       return Response.json({ ok: true });
     }
-    return Response.json(
-      await sendNextCampaignEmail(user, input.campaignId, request),
-      { headers: { "Cache-Control": "private, no-store" } },
-    );
+    return Response.json(await startMarketingCampaign(user, input.campaignId), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
   } catch (error) {
     return apiError(error);
   }
