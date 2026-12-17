@@ -890,7 +890,7 @@ export function IndividualCampaignDetail({
             }}
           >
             <option value="branded">Branded email</option>
-            <option value="text">Plain email + Gmail signature</option>
+            <option value="text">Plain email</option>
           </select>
         </label>
         <button
@@ -990,8 +990,8 @@ export function IndividualCampaignDetail({
       </div>
       {displayedFormat === "text" && (
         <p className={styles.senderHelp}>
-          The selected sender’s Gmail signature is added automatically. Preview
-          the email to check it before sending.
+          Your approved sign-off appears at the end of each email. Preview the
+          email to check it before sending.
         </p>
       )}
       {campaign.state === "sending" && (

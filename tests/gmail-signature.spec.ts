@@ -53,6 +53,37 @@ test("only unsent plain emails fetch a live Gmail signature; historical previews
   expect(calls).toBe(1);
 });
 
+test("individual plain emails keep only their approved sign-off while sent previews keep saved signatures", async () => {
+  let calls = 0;
+  const load = async () => {
+    calls++;
+    return { html: gmailHtml, text: "Matthew Magner" };
+  };
+  expect(
+    await marketingSignature({
+      emailFormat: "text",
+      mode: "individual",
+      state: "ready",
+      load,
+    }),
+  ).toBeNull();
+  expect(calls).toBe(0);
+  expect(
+    await marketingSignature({
+      emailFormat: "text",
+      mode: "individual",
+      state: "sent",
+      savedHtml: gmailHtml,
+      savedText: "Matthew Magner",
+      load,
+    }),
+  ).toEqual({ html: gmailHtml, text: "Matthew Magner" });
+  expect(calls).toBe(0);
+  expect(
+    renderMarketingMessage({ ...input, signature: null }).text,
+  ).toBe(input.body);
+});
+
 test("Gmail signature preserves the approved layout and produces readable text with booking URLs", () => {
   const signature = sanitizeGmailSignature(gmailHtml);
   expect(signature.html).toContain("border-left:2px solid #82b8e6");

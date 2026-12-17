@@ -15,8 +15,10 @@ function contactFooterLine(line: string, businessName?: string) {
         value.toLowerCase().endsWith(business)))
   )
     return true;
-  if (/^(?:https?:\/\/|www\.)\S+$/i.test(value)) return true;
-  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(value)) return true;
+  const website = value.replace(/^(?:website|site|url)\s*:\s*/i, "");
+  if (/^(?:https?:\/\/|www\.)\S+$/i.test(website)) return true;
+  const email = value.replace(/^email\s*:\s*/i, "");
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(email)) return true;
   const phone = value.replace(
     /^(?:phone|office|mobile|cell|direct)\s*:?\s*/i,
     "",

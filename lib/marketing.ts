@@ -393,6 +393,7 @@ export async function previewMarketingEmail(
         ).email;
   const signature = await marketingSignature({
     emailFormat,
+    mode: campaign.data.mode,
     state: delivery.data.state,
     savedHtml: delivery.data.sender_signature_html,
     savedText: delivery.data.sender_signature_text,
@@ -539,7 +540,10 @@ export async function sendNextCampaignEmail(
   // Existing send-only connections can still send branded emails.
   let preparedToken: string | undefined;
   let signature: GmailSignature | null = null;
-  if (campaign.data.email_format === "text") {
+  if (
+    campaign.data.email_format === "text" &&
+    campaign.data.mode !== "individual"
+  ) {
     preparedToken = await sender.accessToken();
     signature = await signatureForSender(preparedToken, sender.email, fetcher);
   }

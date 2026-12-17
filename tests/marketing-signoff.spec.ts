@@ -103,4 +103,11 @@ test("a copied business footer and second closing are removed from unsent drafts
       "Premium Remodel",
     ),
   ).toBe(expected);
+  expect(
+    generatedMarketingClosing(
+      `${message}\n\nThanks,\nMatt Magner\n\nPremium Remodel\nPhone: (919) 454-4012\nWebsite: https://premiumremodel.com\n\nThanks,\nMatthew Magner`,
+      "Matthew Magner",
+      "Premium Remodel",
+    ),
+  ).toBe(expected);
 });
