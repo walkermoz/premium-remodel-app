@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFDict, PDFName } from "pdf-lib";
 import { resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import {
@@ -253,6 +253,81 @@ test("signed MSA PDF contains all exhibits and two cancellation notices", async 
   });
   const parsed = await PDFDocument.load(pdf);
   expect(parsed.getPageCount()).toBeGreaterThan(4);
+  const fonts = parsed.context
+    .enumerateIndirectObjects()
+    .flatMap(([, object]) =>
+      object instanceof PDFDict && object.get(PDFName.of("BaseFont"))
+        ? [String(object.get(PDFName.of("BaseFont")))]
+        : [],
+    );
+  expect(fonts).toEqual(
+    expect.arrayContaining(["/Times-Roman", "/Times-Bold", "/Times-Italic"]),
+  );
+});
+
+test("long editable payment rows paginate without losing terms or splitting the signature columns", async () => {
+  const agreement = prepareMsa(
+    base,
+    [],
+    {
+      owner: "Taylor Customer",
+      ownerEmail: "taylor@example.com",
+      signatureMethod: "typed",
+      signatureStrokes: [],
+    },
+    { id: "22222222-2222-4222-8222-222222222222", name: "Alex Staff" },
+    at,
+  );
+  const milestone = `PAYMENT_START ${Array.from({ length: 350 }, (_, i) => `detail${i}`).join(" ")} PAYMENT_END`;
+  agreement.paymentSchedule = [
+    { id: "deposit", percent: 50, milestone },
+    { id: "final", percent: 50, milestone: "Final walkthrough" },
+  ];
+  agreement.owner = "Taylor Customer ".repeat(9).trim();
+  agreement.staffSignature.title =
+    "Project manager and customer services coordinator ".repeat(2).trim();
+  agreement.staffSignature.signedAt = "2026-10-24T02:00:00Z";
+  agreement.transactionDate = "2026-10-23";
+  agreement.customerSignature = {
+    name: "Taylor Customer",
+    signedAt: "2026-10-24T02:00:00Z",
+    signatureMethod: "typed",
+    signatureStrokes: [],
+  };
+  const frozen = JSON.stringify(agreement);
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = getDocument({
+    data: new Uint8Array(await buildMsaPdf(agreement)),
+    standardFontDataUrl:
+      resolve("node_modules/pdfjs-dist/standard_fonts").replaceAll("\\", "/") +
+      "/",
+  });
+  const pdf = await task.promise;
+  let text = "",
+    contractorPage = 0,
+    ownerPage = 0;
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const items = (await (await pdf.getPage(i)).getTextContent()).items.filter(
+      (item) => "str" in item,
+    );
+    text += items.map((item) => item.str).join(" ");
+    for (const item of items) {
+      if (!item.str.trim()) continue;
+      expect(item.transform[4]).toBeGreaterThanOrEqual(53.5);
+      expect(item.transform[4] + item.width).toBeLessThanOrEqual(558.5);
+      if (item.str === "CONTRACTOR") contractorPage = i;
+      if (item.str === "OWNER") ownerPage = i;
+    }
+  }
+  const compact = text.replace(/\s+/g, "");
+  expect(compact.match(/PAYMENT_START/g)).toHaveLength(2);
+  expect(compact.match(/PAYMENT_END/g)).toHaveLength(2);
+  expect(compact).toContain(milestone.replace(/\s+/g, ""));
+  expect(contractorPage).toBeGreaterThan(0);
+  expect(ownerPage).toBe(contractorPage);
+  expect(text).not.toContain("October 24, 2026");
+  expect(JSON.stringify(agreement)).toBe(frozen);
+  await task.destroy();
 });
 
 test("MSA clause layout restores the reference numbering without changing frozen terms", () => {
@@ -396,11 +471,13 @@ test("MSA PDF retains edited multiline terms and wraps long values inside the pa
         item.transform[4] + item.width,
         `right margin: ${item.str}`,
       ).toBeLessThanOrEqual(564.5);
-      if (/^\d+\.\d+ - /.test(item.str))
-        expect(item.height).toBeLessThanOrEqual(10.1);
+      if (/^\d+\.\d+$/.test(item.str)) {
+        expect(item.height).toBeLessThanOrEqual(10.6);
+        expect(item.transform[4]).toBeCloseTo(54, 1);
+      }
     }
     // Article headings must have at least two body lines on the same page.
-    const articles = items.filter((item) => /^ARTICLE \d+ -/.test(item.str));
+    const articles = items.filter((item) => /^ARTICLE \d+$/.test(item.str));
     for (const heading of articles)
       expect(
         items.filter(
@@ -412,9 +489,13 @@ test("MSA PDF retains edited multiline terms and wraps long values inside the pa
   const compact = text.replace(/\s+/g, "");
   for (const value of Object.values(prepared.terms))
     expect(compact).toContain(value.replace(/\s+/g, ""));
-  expect(text).toContain("ARTICLE 24 - GENERAL PROVISIONS");
-  expect(text).toContain("24.8 - Independent Counsel.");
-  expect(text.match(/EXHIBIT G - NOTICE OF CANCELLATION/g)).toHaveLength(2);
+  expect(compact).toContain("ARTICLE24GENERALPROVISIONS");
+  expect(compact).toContain("24.8IndependentCounsel.");
+  expect(compact.match(/EXHIBITGNOTICEOFCANCELLATION/g)).toHaveLength(2);
+  expect(text).toContain("PARTIES");
+  expect(text).toContain("COMMERCIAL TERMS");
+  expect(text).toContain("Total Scheduled Payments");
+  expect(text).not.toContain("Pending electronic signature");
   expect(frozen).toEqual(prepared);
   await task.destroy();
 });
