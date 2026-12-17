@@ -433,6 +433,8 @@ export interface Lead extends Base {
   draftReply?: string;
   approvalState?: LeadApprovalState;
   dispositionHistory?: LeadDispositionEvent[];
+  /** Website intake spam screen result; present only when it quarantined. */
+  spamQuarantine?: import("./website-lead-spam").LeadSpamQuarantine;
   source: string;
   submittedAt: string;
   quoteDate?: string;

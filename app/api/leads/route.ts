@@ -20,10 +20,12 @@ import { processWorkflowEvent } from "@/lib/workflows/engine";
 import { requestsBackgroundLeadDelivery } from "@/lib/website-lead-delivery";
 import { processWebsiteLeadDeliveries } from "@/lib/website-lead-delivery-store";
 import {
+  captureQuarantinedWebsiteLead,
   captureWebsiteLead,
   parseCapturedWebsiteLead,
   runCapturedLeadFollowups,
 } from "@/lib/website-lead-intake";
+import { quarantineRecord, screenWebsiteLead } from "@/lib/website-lead-spam";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -354,6 +356,86 @@ export async function POST(request: Request) {
           sms_marketing_opt_in: data.sms_marketing_opt_in,
         }
       : undefined;
+    // Spam screen. Client-portal submissions come from known customers and
+    // are never screened. A quarantined lead is saved with disposition Spam and
+    // its reasons, but no workflow (team alerts, Discord, customer email/SMS)
+    // and no GoHighLevel copy runs. The submitter sees the normal success
+    // response so bots learn nothing.
+    const screen = portalSource
+      ? null
+      : screenWebsiteLead({
+          firstName: data.first_name,
+          lastName: data.last_name,
+          email,
+          phone,
+          zip: data.zip,
+          address: data.address,
+          description: data.project_description,
+          raw: rawInput,
+          receivedAt: Date.parse(now),
+        });
+    if (screen?.quarantine) {
+      const skipped = {
+        status: "skipped" as const,
+        attemptedAt: now,
+        detail: "Quarantined as spam",
+      };
+      const quarantinedLead: Lead = {
+        ...lead,
+        disposition: "Spam",
+        spamQuarantine: quarantineRecord(screen, now),
+        emailAcknowledgement: skipped,
+        smsAcknowledgement: skipped,
+      };
+      const quarantined = await captureQuarantinedWebsiteLead(
+        {
+          p_organization_id: organizationId,
+          p_contact: contact,
+          p_lead: quarantinedLead,
+          p_match_existing: automation.matchExistingContacts,
+        },
+        async (name, args) => admin.rpc(name, args).single(),
+      );
+      if (quarantined.available) {
+        if (quarantined.error) {
+          if (
+            data.submission_id &&
+            quarantined.error.code === "23505" &&
+            (await existingSubmission(
+              organizationId,
+              data.submission_id,
+              duplicateInput,
+            ))
+          )
+            return cors(
+              Response.json({ received: true, duplicate: true }),
+              origin,
+            );
+          throw quarantined.error;
+        }
+        console.warn(
+          `Website lead ${lead.id} quarantined as spam: ${screen.signals
+            .map((signal) => signal.code)
+            .join(", ")}`,
+        );
+        // Same body a normal capture returns, so the website (and a bot)
+        // cannot tell the difference.
+        return cors(
+          Response.json(
+            {
+              received: true,
+              ...(backgroundDelivery ? { goHighLevelDelivery: "queued" } : {}),
+            },
+            { status: 201 },
+          ),
+          origin,
+        );
+      }
+      // Fail open until the quarantine migration is applied.
+      console.error(
+        "Spam quarantine is not installed; processing the lead normally.",
+      );
+    }
     const { data: capture, error: captureError } = await captureWebsiteLead(
       {
         p_organization_id: organizationId,

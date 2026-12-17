@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { leadAttributionSchema } from "./lead-attribution";
+import { SPAM_CONTROL_FIELDS } from "./website-lead-spam";
 
 function optionalField<T extends z.ZodType>(schema: T) {
   return z.preprocess(
@@ -78,6 +79,9 @@ export function parseWebsiteLead(input: unknown) {
       if (savedFields >= 30) break;
       if (
         knownFields.has(key) ||
+        // Honeypot, timing and captcha fields are read by the spam screen and
+        // are never customer answers.
+        SPAM_CONTROL_FIELDS.includes(key) ||
         !/^[a-zA-Z][a-zA-Z0-9_ -]{0,79}$/.test(key) ||
         key === "constructor" ||
         key === "prototype" ||

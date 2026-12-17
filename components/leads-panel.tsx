@@ -12,6 +12,7 @@ import {
   Phone,
   Plus,
   RotateCcw,
+  ShieldAlert,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -33,7 +34,7 @@ import { useRegionalFormat } from "./regional-format-context";
 
 const contactObject = workspaceObjects.contact;
 
-type LeadFilter = "Active" | "Future" | "Archive" | "Junk";
+type LeadFilter = "Active" | "Future" | "Archive" | "Junk" | "Spam";
 type LeadTouch = NonNullable<Lead["leadAttribution"]>["lastTouch"];
 
 function leadSourceName(touch: LeadTouch) {
@@ -90,6 +91,7 @@ export default function LeadsPanel({
   onSaveLead,
   onCreateLead,
   onQuote,
+  onNotSpam,
   canQuote = true,
   initialLeadId = "",
 }: {
@@ -101,6 +103,8 @@ export default function LeadsPanel({
   onSaveLead: (data: Record<string, unknown>, lead: Lead) => Promise<unknown>;
   onCreateLead: (data: ManualLeadInput) => Promise<Lead>;
   onQuote: (lead: Lead, contact: Contact | null, quote?: Quote) => void;
+  /** Restore an intake-quarantined lead and run the normal workflow once. */
+  onNotSpam?: (lead: Lead) => Promise<unknown>;
   canQuote?: boolean;
   initialLeadId?: string;
 }) {
@@ -158,6 +162,23 @@ export default function LeadsPanel({
   const activeCount = leads.filter(
     (lead) => leadDisposition(lead) === "Active",
   ).length;
+
+  async function markNotSpam(lead: Lead) {
+    if (!onNotSpam) return;
+    setSaving(true);
+    setActionError("");
+    try {
+      await onNotSpam(lead);
+      setFilter("Active");
+      setSelectedId(lead.id);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "Could not restore this lead.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function patchLead(lead: Lead, patch: Record<string, unknown>) {
     setSaving(true);
@@ -220,7 +241,7 @@ export default function LeadsPanel({
       </div>
       {demo && <span className="sample-data-label">SAMPLE DATA</span>}
       <div className="filter-tabs lead-filters" aria-label="Filter leads">
-        {(["Active", "Future", "Archive", "Junk"] as LeadFilter[]).map(
+        {(["Active", "Future", "Archive", "Junk", "Spam"] as LeadFilter[]).map(
           (item) => (
             <button
               key={item}
@@ -250,7 +271,9 @@ export default function LeadsPanel({
               ? "Try another name, project, email, phone number, or address."
               : filter === "Active"
                 ? "Active funnel leads appear here. Use Future, Archive, or Junk to find other leads."
-                : "No leads match this disposition filter."}
+                : filter === "Spam"
+                  ? "Website submissions the spam screen held back appear here. Nobody was notified about them."
+                  : "No leads match this disposition filter."}
           </p>
         </div>
       ) : (
@@ -263,6 +286,7 @@ export default function LeadsPanel({
             {visible.map((lead) => {
               const disposition = leadDisposition(lead);
               const isJunk = disposition === "Junk";
+              const isSpam = disposition === "Spam";
               return (
                 <div
                   key={lead.id}
@@ -293,29 +317,46 @@ export default function LeadsPanel({
                     </span>
                   </button>
                   <span className="lead-row-side">
-                    <span className="lead-status">{lead.status}</span>
-                    <button
-                      type="button"
-                      className={`row-junk-action ${isJunk ? "restore" : ""}`}
-                      aria-label={
-                        isJunk
-                          ? `Restore ${lead.name} to active leads`
-                          : `Move ${lead.name} to junk`
-                      }
-                      title={isJunk ? "Restore to Active" : "Move to Junk"}
-                      disabled={saving}
-                      onClick={() =>
-                        void patchLead(lead, {
-                          disposition: isJunk ? "Active" : "Junk",
-                        })
-                      }
-                    >
-                      {isJunk ? (
-                        <RotateCcw size={16} aria-hidden="true" />
-                      ) : (
-                        <Trash2 size={16} aria-hidden="true" />
-                      )}
-                    </button>
+                    <span className="lead-status">
+                      {isSpam ? "Spam" : lead.status}
+                    </span>
+                    {isSpam ? (
+                      onNotSpam && (
+                        <button
+                          type="button"
+                          className="row-junk-action restore"
+                          aria-label={`Mark ${lead.name} as not spam`}
+                          title="Not spam: restore to New and run the lead workflow"
+                          disabled={saving}
+                          onClick={() => void markNotSpam(lead)}
+                        >
+                          <RotateCcw size={16} aria-hidden="true" />
+                        </button>
+                      )
+                    ) : (
+                      <button
+                        type="button"
+                        className={`row-junk-action ${isJunk ? "restore" : ""}`}
+                        aria-label={
+                          isJunk
+                            ? `Restore ${lead.name} to active leads`
+                            : `Move ${lead.name} to junk`
+                        }
+                        title={isJunk ? "Restore to Active" : "Move to Junk"}
+                        disabled={saving}
+                        onClick={() =>
+                          void patchLead(lead, {
+                            disposition: isJunk ? "Active" : "Junk",
+                          })
+                        }
+                      >
+                        {isJunk ? (
+                          <RotateCcw size={16} aria-hidden="true" />
+                        ) : (
+                          <Trash2 size={16} aria-hidden="true" />
+                        )}
+                      </button>
+                    )}
                   </span>
                 </div>
               );
@@ -345,18 +386,30 @@ export default function LeadsPanel({
                         Mark {item}
                       </button>
                     ))}
-                    {leadDisposition(selected) !== "Active" && (
+                    {leadDisposition(selected) === "Spam" && onNotSpam && (
                       <button
                         type="button"
                         className="button primary small-button"
                         disabled={saving}
-                        onClick={() =>
-                          void patchLead(selected, { disposition: "Active" })
-                        }
+                        title="Restore to New and run the normal lead workflow once"
+                        onClick={() => void markNotSpam(selected)}
                       >
-                        Restore Active
+                        Not spam
                       </button>
                     )}
+                    {leadDisposition(selected) !== "Active" &&
+                      leadDisposition(selected) !== "Spam" && (
+                        <button
+                          type="button"
+                          className="button primary small-button"
+                          disabled={saving}
+                          onClick={() =>
+                            void patchLead(selected, { disposition: "Active" })
+                          }
+                        >
+                          Restore Active
+                        </button>
+                      )}
                   </div>
                 </div>
                 <div className="lead-detail-actions">
@@ -387,6 +440,25 @@ export default function LeadsPanel({
                   </button>
                 </div>
               </header>
+              {leadDisposition(selected) === "Spam" &&
+                selected.spamQuarantine && (
+                  <div
+                    className="lead-spam-reasons"
+                    aria-label="Why this lead was held as spam"
+                  >
+                    <ShieldAlert size={15} aria-hidden="true" />
+                    <span>Held as spam. Nobody was notified.</span>
+                    {selected.spamQuarantine.signals.map((signal) => (
+                      <span
+                        key={signal.code}
+                        className="lead-spam-chip"
+                        title={signal.hard ? "Blocks on its own" : "Heuristic"}
+                      >
+                        {signal.label}
+                      </span>
+                    ))}
+                  </div>
+                )}
               <section className="lead-ops-card" aria-label="Lead lifecycle">
                 <label>
                   Stage
