@@ -611,9 +611,8 @@ cloud(
     expect(unsigned).toContain("EXHIBIT G");
     expect(unsigned).toContain("Roof work is excluded.");
     expect(unsigned).not.toContain("Internal scheduling instruction");
-    expect(unsigned).toContain(
-      "Contractor signature: Pending electronic signature",
-    );
+    expect(unsigned).toContain("CONTRACTOR");
+    expect(unsigned).toContain("Print name:");
     // The API edits above changed the document revision; load it before editing in the UI.
     await page.reload();
     for (const [label, value] of [

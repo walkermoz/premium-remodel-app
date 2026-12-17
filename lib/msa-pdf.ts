@@ -2,25 +2,27 @@ import {
   PDFDocument,
   StandardFonts,
   rgb,
-  type PDFPage,
   type PDFFont,
+  type PDFPage,
 } from "pdf-lib";
 import {
   msaCompanyAddress,
   msaCompanyName,
   msaPaymentRows,
+  easternDate,
 } from "./msa-contract";
-import type { MsaAgreement, MsaSignature } from "./types";
 import { msaTermLayout } from "./msa-term-layout";
+import type { MsaAgreement, MsaSignature } from "./types";
 
 const W = 612,
   H = 792,
-  L = 48,
-  R = 564,
-  TOP = 48,
-  BOTTOM = 56;
+  L = 54,
+  R = 558,
+  TOP = 66,
+  BOTTOM = 50;
 const black = rgb(0, 0, 0),
-  gray = rgb(0.36, 0.43, 0.48);
+  rule = rgb(0.72, 0.72, 0.72),
+  shade = rgb(0.85, 0.85, 0.85);
 const money = (value: number) =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(
     value,
@@ -37,48 +39,57 @@ const date = (value?: string) =>
         dateStyle: "long",
         timeZone: "UTC",
       }).format(new Date(`${value.slice(0, 10)}T12:00:00Z`))
-    : "To be completed when the owner signs";
+    : "____________________";
+type Run = { text: string; font: PDFFont };
+type Line = { runs: Run[]; width: number };
+type Cell = { text: string; bold?: boolean; align?: "right"; span?: number };
+type Row = { cells: Cell[]; shaded?: boolean };
 
+/** Reference-contract typography and tables, populated from the frozen agreement. */
 export async function buildMsaPdf(agreement: MsaAgreement) {
   const pdf = await PDFDocument.create();
   pdf.setTitle("Premium Remodel - Master Services Agreement");
-  const regular = await pdf.embedFont(StandardFonts.Helvetica);
-  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  let page: PDFPage = pdf.addPage([W, H]);
-  let y = H - TOP;
+  const regular = await pdf.embedFont(StandardFonts.TimesRoman);
+  const bold = await pdf.embedFont(StandardFonts.TimesRomanBold);
+  const italic = await pdf.embedFont(StandardFonts.TimesRomanItalic);
+  let page: PDFPage = pdf.addPage([W, H]),
+    y = H - TOP;
   const newPage = () => {
     page = pdf.addPage([W, H]);
     y = H - TOP;
   };
-  const requireSpace = (height: number) => {
+  const space = (height: number) => {
     if (y - height < BOTTOM) newPage();
   };
-  // drawText uses unkerned glyph advances for these standard fonts. Measuring
-  // a whole string can include kerning and underestimate its actual drawn width.
-  const textWidth = (value: string, font: PDFFont, size: number) =>
-    Array.from(value).reduce(
+  // Standard-font drawText does not kern pairs: measure actual glyph advances.
+  const width = (text: string, font: PDFFont, size: number) =>
+    Array.from(text).reduce(
       (sum, char) => sum + font.widthOfTextAtSize(char, size),
       0,
     );
-  const wrapped = (
-    value: string,
-    font: PDFFont,
-    size: number,
-    width = R - L,
-  ) => {
-    const lines: string[] = [];
-    for (const para of clean(value).split(/\r?\n/)) {
-      if (!para.trim()) {
-        lines.push("");
-        continue;
-      }
-      let line = "";
-      for (const word of para.trim().split(/\s+/)) {
-        // Long URLs and unbroken editable values must stay inside the margins.
+  function lines(runs: Run[], size: number, maxWidth: number): Line[] {
+    const result: Line[] = [];
+    let line: Line = { runs: [], width: 0 },
+      pendingSpace = false;
+    const flush = () => {
+      result.push(line);
+      line = { runs: [], width: 0 };
+    };
+    for (const run of runs)
+      for (const token of clean(run.text).split(/(\s+)/)) {
+        if (!token) continue;
+        if (/^\s+$/.test(token)) {
+          const breaks = token.match(/\n/g)?.length || 0;
+          if (breaks) {
+            for (let i = 0; i < breaks; i++) flush();
+            pendingSpace = false;
+          } else pendingSpace = true;
+          continue;
+        }
         const parts: string[] = [];
         let part = "";
-        for (const char of word) {
-          if (part && textWidth(part + char, font, size) > width) {
+        for (const char of token) {
+          if (part && width(part + char, run.font, size) > maxWidth) {
             parts.push(part);
             part = "";
           }
@@ -86,209 +97,640 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
         }
         if (part) parts.push(part);
         for (const part of parts) {
-          const candidate = line ? `${line} ${part}` : part;
-          if (!line || textWidth(candidate, font, size) <= width)
-            line = candidate;
-          else {
-            lines.push(line);
-            line = part;
+          let prefix = line.runs.length && pendingSpace ? " " : "";
+          if (
+            line.runs.length &&
+            line.width + width(prefix + part, run.font, size) > maxWidth
+          ) {
+            flush();
+            prefix = "";
           }
+          const text = prefix + part;
+          line.runs.push({ text, font: run.font });
+          line.width += width(text, run.font, size);
+          pendingSpace = false;
         }
       }
-      if (line) lines.push(line);
+    if (line.runs.length || !result.length) result.push(line);
+    return result;
+  }
+  function paint(line: Line, x: number, baseline: number, size: number) {
+    for (const run of line.runs) {
+      page.drawText(run.text, {
+        x,
+        y: baseline,
+        size,
+        font: run.font,
+        color: black,
+      });
+      x += width(run.text, run.font, size);
     }
-    return lines;
-  };
-  const write = (
-    value: string,
-    opts: {
-      heading?: boolean;
-      emphasis?: boolean;
-      small?: boolean;
-      gap?: number;
-      indent?: number;
-      keepWithNext?: boolean;
+  }
+  function write(
+    value: string | Run[],
+    options: {
+      bold?: boolean;
+      italic?: boolean;
+      size?: number;
+      x?: number;
+      maxWidth?: number;
+      align?: "center";
+      before?: number;
+      after?: number;
+      keep?: boolean;
+      label?: string;
+      labelX?: number;
     } = {},
-  ) => {
-    const size = opts.heading ? 12 : opts.small ? 9 : 10;
-    const font = opts.heading || opts.emphasis ? bold : regular;
-    const leading = opts.heading ? 16 : 14;
-    const gap = opts.gap ?? (opts.heading ? 14 : 8);
-    const indent = opts.indent || 0;
-    const lines = wrapped(value, font, size, R - L - indent);
-    requireSpace(
-      gap +
-        (opts.heading ? lines.length : Math.min(lines.length, 2)) * leading +
-        (opts.keepWithNext || opts.heading ? 28 : 0),
+  ) {
+    const size = options.size || 10.5,
+      leading = size * 1.18;
+    const x = options.x ?? L,
+      maxWidth = options.maxWidth ?? R - x;
+    const text =
+      typeof value === "string"
+        ? [
+            {
+              text: value,
+              font: options.bold ? bold : options.italic ? italic : regular,
+            },
+          ]
+        : value;
+    const wrapped = lines(text, size, maxWidth),
+      before = options.before || 0;
+    space(
+      before + Math.min(wrapped.length, 3) * leading + (options.keep ? 46 : 0),
     );
-    y -= gap;
-    for (let i = 0; i < lines.length; i++) {
-      // Avoid a lone final line on the following page.
-      if (lines.length - i === 2)
-        requireSpace(
-          leading * 2 + (opts.keepWithNext || opts.heading ? 28 : 0),
-        );
-      requireSpace(leading);
-      const line = lines[i];
-      if (line)
-        page.drawText(line, {
-          x: L + indent,
-          y,
-          font,
-          size,
-          color: black,
-        });
+    y -= before;
+    if (options.label)
+      page.drawText(clean(options.label), {
+        x: options.labelX ?? L,
+        y,
+        font: bold,
+        size,
+        color: black,
+      });
+    for (let i = 0; i < wrapped.length; i++) {
+      if (wrapped.length - i === 2)
+        space(leading * 2 + (options.keep ? 46 : 0));
+      space(leading);
+      paint(
+        wrapped[i],
+        options.align === "center" ? L + (R - L - wrapped[i].width) / 2 : x,
+        y,
+        size,
+      );
       y -= leading;
     }
+    y -= options.after ?? 8;
+  }
+  const heading = (text: string) =>
+    write(text, { bold: true, before: 6, after: 7, keep: true });
+  const exhibit = (letter: string, title: string) => {
+    newPage();
+    write(`EXHIBIT ${letter}`, {
+      bold: true,
+      size: 12,
+      align: "center",
+      after: 13,
+      keep: true,
+    });
+    write(title, { bold: true, align: "center", after: 12, keep: true });
   };
-  const title = (value: string) => {
-    requireSpace(55);
-    write(value, { heading: true, gap: 20 });
+  const clauseRuns = (text: string): Run[] => {
+    const end = text.indexOf(". ");
+    return end > 0 && end < 95
+      ? [
+          { text: text.slice(0, end + 1), font: bold },
+          { text: text.slice(end + 1), font: regular },
+        ]
+      : [{ text, font: regular }];
   };
-  const signature = (entry: MsaSignature, label: string) => {
-    requireSpace(wrapped(label, regular, 10).length * 14 + 80);
-    write(label, { gap: 8 });
-    const top = y - 3;
-    if (entry.signatureMethod === "typed") {
-      let size = 20;
-      while (
-        size > 8 &&
-        wrapped(entry.name, regular, size, 240).length * size * 1.2 > 56
-      )
-        size--;
-      for (const [index, line] of wrapped(
-        entry.name,
-        regular,
-        size,
-        240,
-      ).entries())
-        page.drawText(line, {
-          x: L + 4,
-          y: top - size - index * size * 1.2,
-          font: regular,
-          size,
-          color: black,
-        });
-    } else
-      for (const stroke of entry.signatureStrokes)
-        for (let i = 1; i < stroke.length; i++) {
-          const [x1, y1] = stroke[i - 1],
-            [x2, y2] = stroke[i];
-          page.drawLine({
-            start: { x: L + x1 * 240, y: top - y1 * 56 },
-            end: { x: L + x2 * 240, y: top - y2 * 56 },
-            thickness: 1.5,
-            color: black,
-          });
+  function table(columns: number[], rows: Row[], header?: Row, size = 10.5) {
+    const leading = size * 1.18,
+      padding = 6;
+    const rowHeight = (row: Row) => {
+      let column = 0;
+      return (
+        Math.max(
+          ...row.cells.map((cell) => {
+            const cellWidth = columns
+              .slice(column, column + (cell.span || 1))
+              .reduce((sum, n) => sum + n, 0);
+            column += cell.span || 1;
+            return lines(
+              [{ text: cell.text, font: cell.bold ? bold : regular }],
+              size,
+              cellWidth - padding * 2,
+            ).length;
+          }),
+        ) *
+          leading +
+        padding * 2
+      );
+    };
+    const draw = (row: Row, repeatHeader: boolean) => {
+      let column = 0;
+      const cells = row.cells.map((cell) => {
+        const cellWidth = columns
+          .slice(column, column + (cell.span || 1))
+          .reduce((sum, n) => sum + n, 0);
+        column += cell.span || 1;
+        return {
+          ...cell,
+          cellWidth,
+          lines: lines(
+            [{ text: cell.text, font: cell.bold ? bold : regular }],
+            size,
+            cellWidth - 2 * padding,
+          ),
+        };
+      });
+      const count = Math.max(...cells.map((cell) => cell.lines.length)),
+        height = count * leading + 2 * padding;
+      if (height < H - TOP - BOTTOM && y - height < BOTTOM) {
+        newPage();
+        if (repeatHeader && header) draw(header, false);
+      }
+      let offset = 0;
+      while (offset < count) {
+        const available = Math.floor((y + 5 - BOTTOM - 2 * padding) / leading);
+        if (available < Math.min(2, count - offset)) {
+          newPage();
+          if (repeatHeader && header) draw(header, false);
+          continue;
         }
-    y -= 64;
-  };
-  write("PREMIUM REMODEL", { heading: true, gap: 0 });
-  title("MASTER SERVICES AGREEMENT");
-  write(`Effective date: ${date(agreement.transactionDate)}`);
+        const chunk = Math.min(count - offset, available),
+          chunkHeight = chunk * leading + 2 * padding,
+          top = y + 5;
+        let x = L;
+        for (const cell of cells) {
+          page.drawRectangle({
+            x,
+            y: top - chunkHeight,
+            width: cell.cellWidth,
+            height: chunkHeight,
+            color: row.shaded ? shade : rgb(1, 1, 1),
+            borderColor: rule,
+            borderWidth: 0.4,
+          });
+          const cellLines = cell.lines.slice(offset, offset + chunk);
+          const center =
+            offset === 0 && count <= chunk
+              ? ((chunk - cellLines.length) * leading) / 2
+              : 0;
+          cellLines.forEach((line, index) =>
+            paint(
+              line,
+              cell.align === "right"
+                ? x + cell.cellWidth - padding - line.width
+                : x + padding,
+              top - padding - size - center - index * leading,
+              size,
+            ),
+          );
+          x += cell.cellWidth;
+        }
+        offset += chunk;
+        y = top - chunkHeight - 5;
+        if (offset < count) {
+          newPage();
+          if (repeatHeader && header) draw(header, false);
+        }
+      }
+    };
+    if (header) {
+      space(
+        rowHeight(header) + (rows[0] ? Math.min(rowHeight(rows[0]), 60) : 0),
+      );
+      draw(header, false);
+    }
+    rows.forEach((row, index) => {
+      if (row.shaded && rows[index + 1])
+        space(rowHeight(row) + Math.min(rowHeight(rows[index + 1]), 60));
+      draw(row, true);
+    });
+    y -= 13;
+  }
+
+  const paymentRows = msaPaymentRows(agreement),
+    deposit = paymentRows[0];
+  write("MASTER SERVICES AGREEMENT", {
+    bold: true,
+    size: 13,
+    align: "center",
+    after: 13,
+    keep: true,
+  });
   write(
     `This Master Services Agreement (this Agreement) is made as of ${date(agreement.transactionDate)} (the Effective Date) between ${msaCompanyName}, a North Carolina limited liability company located at ${msaCompanyAddress} (the Contractor), and ${agreement.owner} (the Owner) (each a Party and collectively the Parties). This Agreement consists of this cover agreement and the attached Exhibits, including the General Terms and Conditions attached as Exhibit A, which together govern the work to be performed for the Owner's project (the Work). By signing, the Parties agree to this Agreement, including all attached Contract Documents.`,
+    { after: 12 },
   );
   write(
-    `Contractor: ${msaCompanyName} | NC General Contractor License No. 109080`,
+    "The table below is a summary of the principal terms. The full, governing terms are stated in the Exhibits.",
+    { keep: true },
+  );
+  const summary = (label: string, value: string, valueBold = false): Row => ({
+    cells: [
+      { text: label, bold: true },
+      { text: value, bold: valueBold },
+    ],
+  });
+  const band = (text: string): Row => ({
+    shaded: true,
+    cells: [{ text, bold: true }, { text: "" }],
+  });
+  table(
+    [110, 334],
+    [
+      band("PARTIES"),
+      summary(
+        "Contractor",
+        `${msaCompanyName}\nNC General Contractor License No. 109080`,
+      ),
+      summary(
+        "Owner",
+        [
+          agreement.owner,
+          agreement.address,
+          agreement.ownerPhone,
+          agreement.ownerEmail,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      ),
+      band("PROJECT"),
+      summary(
+        "Project / description",
+        `${agreement.projectName}${agreement.quoteNumber ? `\nQuote #${agreement.quoteNumber}.` : ""} See Exhibit B for full detail.`,
+      ),
+      summary("Premises (address)", agreement.address),
+      band("COMMERCIAL TERMS"),
+      summary(
+        "Pricing method",
+        "Fixed price, unless a separate Cost-Plus or Time-and-Materials Rider is executed.",
+      ),
+      summary("Contract Price", money(agreement.price), true),
+      summary(
+        "Deposit",
+        `${money(deposit.amount)} (${deposit.percent}%)\n${deposit.milestone}`,
+      ),
+      summary("Payment schedule", "See Exhibit C"),
+      summary("Allowances & Selections", "See Exhibit D"),
+      summary(
+        "Project Start Date",
+        agreement.estimatedStart
+          ? date(agreement.estimatedStart)
+          : "____________________",
+      ),
+      summary(
+        "Estimated Completion Date",
+        agreement.estimatedCompletion
+          ? date(agreement.estimatedCompletion)
+          : "____________________",
+      ),
+    ],
   );
   write(
-    `Owner contact: ${agreement.ownerPhone || "Phone not supplied"} | ${agreement.ownerEmail}`,
+    "YOU, THE BUYER, MAY CANCEL THIS TRANSACTION AT ANY TIME PRIOR TO MIDNIGHT OF THE THIRD BUSINESS DAY AFTER THE DATE OF THIS TRANSACTION. SEE THE ATTACHED NOTICE OF CANCELLATION FORM FOR AN EXPLANATION OF THIS RIGHT.",
+    { bold: true, after: 12 },
   );
-  write(`Project: ${agreement.projectName} | Premises: ${agreement.address}`);
-  write(
-    `Accepted quote: ${agreement.quoteNumber ? `#${agreement.quoteNumber}` : "attached accepted scope"} | Contract price: ${money(agreement.price)}`,
-  );
-  write(
-    `Pricing method: Fixed price, unless a separate Cost-Plus or Time-and-Materials Rider is executed. Deposit: ${money(msaPaymentRows(agreement)[0].amount)} (${agreement.paymentSchedule[0].percent}%).`,
-  );
-  write(
-    `Estimated start: ${agreement.estimatedStart || "To be scheduled"} | Estimated completion: ${agreement.estimatedCompletion || "To be scheduled"}`,
-  );
-  if (agreement.staffSignature.signedAt)
-    signature(
-      agreement.staffSignature,
-      `Contractor: ${agreement.staffSignature.name}${agreement.staffSignature.title ? `, ${agreement.staffSignature.title}` : ""} | ${date(agreement.staffSignature.signedAt)}`,
-    );
-  else write("Contractor signature: Pending electronic signature");
-  if (agreement.customerSignature)
-    signature(
-      agreement.customerSignature,
-      `Owner: ${agreement.customerSignature.name} | ${date(agreement.transactionDate)}`,
-    );
-  else write("Owner signature: Pending electronic signature");
-  newPage();
-  for (const block of msaTermLayout(agreement.generalTerms)) {
-    if (!block.text.trim()) continue;
-    write(`${block.label ? `${block.label} - ` : ""}${block.text}`, {
-      heading: block.kind === "title" || block.kind === "article",
-      emphasis: block.kind === "notice",
-      indent: block.kind === "list" ? 16 : 0,
-      gap: block.kind === "list" ? 3 : undefined,
-      keepWithNext: block.text.trim().endsWith(":"),
-    });
+  const colWidth = 212,
+    ownerX = L + 222;
+  function signatureHeight(entry: MsaSignature | undefined) {
+    return entry?.signatureMethod === "typed"
+      ? Math.max(
+          38,
+          lines([{ text: entry.name, font: regular }], 8, colWidth - 50)
+            .length * 10,
+        )
+      : 38;
   }
-  newPage();
-  title("EXHIBIT B - SCOPE OF WORK");
+  const staff = agreement.staffSignature,
+    customer = agreement.customerSignature;
+  const signatureDate = (entry: MsaSignature | undefined, isStaff: boolean) =>
+    entry?.signedAt
+      ? !isStaff && agreement.transactionDate
+        ? agreement.transactionDate
+        : easternDate(entry.signedAt)
+      : undefined;
+  const blockHeight = (
+    identity: string,
+    entry: MsaSignature | undefined,
+    name: string,
+    isStaff: boolean,
+  ) => {
+    const leading = 10.5 * 1.18;
+    const measured = (text: string) =>
+      lines([{ text, font: regular }], 10.5, colWidth).length * leading;
+    return (
+      leading +
+      9 +
+      measured(identity) +
+      4 +
+      signatureHeight(entry) +
+      9 +
+      measured(`Print name: ${name}`) +
+      7 +
+      (isStaff
+        ? measured(`Title: ${entry?.title || "____________________"}`) + 7
+        : 0) +
+      measured(`Date: ${date(signatureDate(entry, isStaff))}`) +
+      8
+    );
+  };
+  space(
+    28 +
+      Math.max(
+        blockHeight(msaCompanyName, staff, staff.name, true),
+        blockHeight(
+          agreement.owner,
+          customer,
+          customer?.name || agreement.owner,
+          false,
+        ),
+      ),
+  );
+  write(
+    "The Parties have executed this Agreement as of the date first written above.",
+    { after: 12 },
+  );
+  const signatureTop = y;
+  function signatureColumn(
+    x: number,
+    isStaff: boolean,
+    entry: MsaSignature | undefined,
+  ) {
+    y = signatureTop;
+    write(isStaff ? "CONTRACTOR" : "OWNER", {
+      x,
+      maxWidth: colWidth,
+      bold: true,
+      after: 9,
+    });
+    write(isStaff ? msaCompanyName : agreement.owner, {
+      x,
+      maxWidth: colWidth,
+      after: 4,
+    });
+    const area = signatureHeight(entry),
+      signatureX = x + 48,
+      signatureWidth = colWidth - 50;
+    page.drawText(isStaff ? "By:" : "Signature:", {
+      x,
+      y: y - area + 7,
+      font: regular,
+      size: 10.5,
+      color: black,
+    });
+    page.drawLine({
+      start: { x: signatureX, y: y - area + 5 },
+      end: { x: x + colWidth, y: y - area + 5 },
+      color: rule,
+      thickness: 0.5,
+    });
+    if (entry?.signedAt) {
+      if (entry.signatureMethod === "typed") {
+        let size = 16;
+        while (
+          size > 8 &&
+          lines([{ text: entry.name, font: regular }], size, signatureWidth)
+            .length *
+            size *
+            1.15 >
+            area - 6
+        )
+          size--;
+        lines(
+          [{ text: entry.name, font: regular }],
+          size,
+          signatureWidth,
+        ).forEach((line, i) =>
+          paint(line, signatureX + 2, y - size - i * size * 1.15, size),
+        );
+      } else
+        for (const stroke of entry.signatureStrokes)
+          for (let i = 1; i < stroke.length; i++)
+            page.drawLine({
+              start: {
+                x: signatureX + stroke[i - 1][0] * signatureWidth,
+                y: y - stroke[i - 1][1] * (area - 8),
+              },
+              end: {
+                x: signatureX + stroke[i][0] * signatureWidth,
+                y: y - stroke[i][1] * (area - 8),
+              },
+              color: black,
+              thickness: 1.2,
+            });
+    }
+    y -= area + 9;
+    write(
+      `Print name: ${entry?.name || (isStaff ? staff.name : agreement.owner)}`,
+      { x, maxWidth: colWidth, after: 7 },
+    );
+    if (isStaff)
+      write(`Title: ${entry?.title || "____________________"}`, {
+        x,
+        maxWidth: colWidth,
+        after: 7,
+      });
+    write(`Date: ${date(signatureDate(entry, isStaff))}`, {
+      x,
+      maxWidth: colWidth,
+    });
+    return y;
+  }
+  const staffEnd = signatureColumn(L, true, staff),
+    ownerEnd = signatureColumn(ownerX, false, customer);
+  y = Math.min(staffEnd, ownerEnd);
+
+  exhibit("A", "GENERAL TERMS AND CONDITIONS");
+  for (const block of msaTermLayout(agreement.generalTerms)) {
+    if (!block.text.trim() || block.kind === "title") continue;
+    if (block.kind === "article")
+      write(block.text, {
+        x: L + 72,
+        maxWidth: R - L - 72,
+        label: block.label,
+        bold: true,
+        before: 6,
+        after: 7,
+        keep: true,
+      });
+    else if (block.kind === "clause")
+      write(clauseRuns(block.text), {
+        x: L + 36,
+        label: block.label,
+        keep: block.text.trim().endsWith(":"),
+        after: 7,
+      });
+    else if (block.kind === "list")
+      write(block.text, {
+        x: L + 50,
+        label: block.label,
+        labelX: L + 36,
+        after: 3,
+      });
+    else
+      write(block.text, {
+        bold: block.kind === "notice",
+        italic: block.text.startsWith("These General Terms and Conditions"),
+        after: 8,
+      });
+  }
+  const approval = () => {
+    y -= 8;
+    write(
+      customer
+        ? `Owner approval: ${customer.name}, signed ${date(agreement.transactionDate)}`
+        : "Owner initials: ____________    Date: ____________",
+    );
+  };
+  exhibit("B", "SCOPE OF WORK");
   write(
     "The Contractor is responsible only for the Work specifically included below and in the Contract Documents. Work not included is excluded unless added by a written Change Order.",
   );
   write(`Project: ${agreement.projectName}`);
-  write("Work included:", { heading: true });
-  for (const item of agreement.scope)
+  heading("Work Included:");
+  agreement.scope.forEach((item, index) =>
     write(
-      `${item.section} - ${item.title}${item.details ? `: ${item.details}` : ""} (${money(item.amount)})`,
-    );
-  write(`Work excluded: ${agreement.terms.exclusions}`);
-  write(`Permits: ${agreement.permitResponsibility}`);
-  write(`Site/access: ${agreement.terms.siteAccess}`);
-  write("Named subcontractors/consultants: None named in the accepted quote.");
-  write(`Plans/specifications: ${agreement.terms.plans}`);
-  write(
-    `Owner approval: ${agreement.customerSignature ? `${agreement.customerSignature.name}, signed ${date(agreement.transactionDate)}` : "Pending signature"}`,
+      [
+        { text: `${item.section} - ${item.title}. `, font: bold },
+        {
+          text: `${item.details || ""} (${money(item.amount)})`,
+          font: regular,
+        },
+      ],
+      { x: L + 22, label: `${index + 1}.`, after: 7 },
+    ),
   );
-  newPage();
-  title("EXHIBIT C - CONTRACT PRICE AND PAYMENT SCHEDULE");
-  write(`Fixed contract price: ${money(agreement.price)}`);
-  for (const row of msaPaymentRows(agreement))
-    write(`${row.percent}% - ${money(row.amount)} - ${row.milestone}`);
+  heading("Work Excluded:");
+  write(agreement.terms.exclusions);
+  write(`Permits: ${agreement.permitResponsibility}`);
+  heading("Special site requirements / access limits / salvage items:");
+  write(agreement.terms.siteAccess);
+  heading("Named subcontractors / consultants (if any):");
+  write("None named in the accepted quote.");
+  heading("Referenced plans, proposals, and specifications:");
+  write(agreement.terms.plans);
+  approval();
+
+  exhibit("C", "CONTRACT PRICE AND PAYMENT SCHEDULE");
+  write(`Fixed contract price: ${money(agreement.price)}`, { bold: true });
+  heading("Payment schedule:");
+  const paymentHeader: Row = {
+    shaded: true,
+    cells: [
+      { text: "Payment", bold: true },
+      { text: "Milestone / trigger", bold: true },
+      { text: "Amount", bold: true, align: "right" },
+    ],
+  };
+  table(
+    [143, 203, 98],
+    [
+      ...paymentRows.map((row, index): Row => ({
+        cells: [
+          {
+            text: `${index === 0 ? "Deposit" : index === paymentRows.length - 1 ? "Final payment" : `Progress payment ${index}`} (${row.percent}%)`,
+          },
+          { text: row.milestone },
+          { text: money(row.amount), align: "right" },
+        ],
+      })),
+      {
+        cells: [
+          {
+            text: "Total Scheduled Payments",
+            bold: true,
+            span: 2,
+            align: "right",
+          },
+          { text: money(agreement.price), bold: true, align: "right" },
+        ],
+      },
+    ],
+    paymentHeader,
+  );
   write(
     "An adjustment authorized by a Change Order is paid when stated in that order, or with the next payment otherwise due. Late payments are governed by Section 4.3 of Exhibit A.",
+    { italic: true },
   );
   write(`Retainage: ${agreement.terms.retainage}`);
+  heading("BUILDER'S RISK INSURANCE");
   write(`Builder's risk insurance: ${agreement.terms.buildersRisk}`);
-  write(
-    `Owner approval: ${agreement.customerSignature ? `${agreement.customerSignature.name}, signed ${date(agreement.transactionDate)}` : "Pending signature"}`,
-  );
-  newPage();
-  title("EXHIBIT D - SELECTIONS AND ALLOWANCES");
+  heading("OWNER ACKNOWLEDGMENT");
+  approval();
+  exhibit("D", "SELECTIONS AND ALLOWANCES");
   write(agreement.terms.allowances);
-  write(
-    `Owner approval: ${agreement.customerSignature ? `${agreement.customerSignature.name}, signed ${date(agreement.transactionDate)}` : "Pending signature"}`,
-  );
-  newPage();
-  title("EXHIBIT E - PLANS AND SPECIFICATIONS");
+  approval();
+  exhibit("E", "PLANS AND SPECIFICATIONS (WHEN APPLICABLE)");
   write(agreement.terms.plans);
-  newPage();
-  title("EXHIBIT F - CHANGE ORDER FORM");
+  exhibit("F", "CHANGE ORDER FORM");
   write(
     "Use this form to authorize a change to the Work. A Change Order is effective when signed or electronically approved by both Parties.",
   );
-  write(
-    "Description of change: ______________________________________________",
+  table(
+    [148, 148, 148],
+    [
+      {
+        cells: [
+          { text: `Project:\n${agreement.projectName}\n${agreement.address}` },
+          {
+            text: `Contract information:\nContract for: ${agreement.projectName}\nDate: __________`,
+          },
+          {
+            text: "Change Order information:\nChange Order Number: ______\nDate: __________",
+          },
+        ],
+      },
+      {
+        cells: [
+          { text: `Owner:\n${agreement.owner}\n${agreement.address}` },
+          { text: "Architect (name and address):\n____________________" },
+          { text: `Contractor:\n${msaCompanyName}\n${msaCompanyAddress}` },
+        ],
+      },
+    ],
+    undefined,
+    9.5,
   );
+  heading("THE CONTRACT IS CHANGED AS FOLLOWS:");
   write(
-    "Price adjustment: ______________  Schedule adjustment: ______________",
+    "Description of change: __________________________________________________________\n____________________________________________________________________________\n____________________________________________________________________________",
+    { after: 15 },
   );
-  write("Contractor approval: ______________  Owner approval: ______________");
+  table(
+    [346, 98],
+    [
+      {
+        cells: [
+          { text: "The original Contract Sum was" },
+          { text: money(agreement.price), align: "right" },
+        ],
+      },
+      ...[
+        "The net change by previously authorized Change Orders",
+        "The Contract Sum prior to this Change Order",
+        "The Contract Sum will be increased / decreased / unchanged by this Change Order",
+        "The new Contract Sum including this Change Order",
+        "The Contract Time will be increased / decreased / unchanged by (days)",
+        "The date of Substantial Completion will be",
+      ].map((text): Row => ({
+        cells: [{ text }, { text: "____________", align: "right" }],
+      })),
+    ],
+    undefined,
+    9.5,
+  );
+  write("Contractor approval: ____________________    Date: ____________");
+  write("Owner approval: ________________________    Date: ____________");
   for (let copy = 0; copy < 2; copy++) {
-    newPage();
-    title(
-      `EXHIBIT G - NOTICE OF CANCELLATION${copy ? " (DUPLICATE COPY)" : ""}`,
-    );
+    exhibit("G", `NOTICE OF CANCELLATION${copy ? " (DUPLICATE COPY)" : ""}`);
     write(`Transaction Date: ${date(agreement.transactionDate)}`);
     write(
       "YOU MAY CANCEL THIS TRANSACTION, WITHOUT ANY PENALTY OR OBLIGATION, WITHIN THREE BUSINESS DAYS FROM THE ABOVE DATE.",
+      { bold: true },
     );
     write(
       "If you cancel, any property traded in, payments made by you under the contract or sale, and any negotiable instrument executed by you will be returned within ten (10) business days following receipt by the seller of your cancellation notice, and any security interest arising out of the transaction will be canceled.",
@@ -300,27 +742,24 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
       "If you make the goods available to the seller and the seller does not pick them up within twenty (20) days after the date of your notice of cancellation, you may retain or dispose of the goods without any further obligation. If you fail to make the goods available to the seller, or if you agree to return the goods to the seller and fail to do so, you remain liable for performance of all obligations under the contract.",
     );
     write(
-      `To cancel this transaction, mail or deliver a signed and dated copy of this Notice of Cancellation or any other written notice, or send a telegram, to: ${msaCompanyName}, ${msaCompanyAddress}.`,
+      `To cancel this transaction, mail or deliver a signed and dated copy of this Notice of Cancellation or any other written notice, or send a telegram, to:\n${msaCompanyName}\n${msaCompanyAddress}.`,
     );
     write(
       `NOT LATER THAN MIDNIGHT OF ${date(agreement.cancellationDeadline)}.`,
     );
-    write("I HEREBY CANCEL THIS TRANSACTION.");
-    write(
-      "Date: __________________  Owner's signature: __________________________",
-    );
+    write("I HEREBY CANCEL THIS TRANSACTION.", { bold: true });
+    write("Date: ____________________");
+    write("Owner's signature: ______________________________");
   }
   pdf.getPages().forEach((sheet, index) => {
-    sheet.drawLine({
-      start: { x: L, y: 42 },
-      end: { x: R, y: 42 },
-      thickness: 0.5,
-      color: gray,
+    const text = `Page ${index + 1} of ${pdf.getPageCount()}`;
+    sheet.drawText(text, {
+      x: (W - width(text, regular, 8)) / 2,
+      y: 26,
+      font: regular,
+      size: 8,
+      color: black,
     });
-    sheet.drawText(
-      `Premium Remodel  |  Master Services Agreement  |  Page ${index + 1} of ${pdf.getPageCount()}`,
-      { x: L, y: 28, font: regular, size: 8, color: black },
-    );
   });
   return pdf.save();
 }
