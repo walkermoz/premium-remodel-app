@@ -1,3 +1,5 @@
+import { normalizeCustomFieldValues } from "@/lib/custom-fields";
+import { validateProjectType } from "@/lib/project-types";
 import {
   apiError,
   appOrigin,
@@ -21,6 +23,7 @@ import type {
   EntityKind,
   Contractor,
   Project,
+  Contact,
   Quote,
   ScopeItem,
   Task,
@@ -231,6 +234,37 @@ async function save(request: Request, editing: boolean) {
     if (!parsed.success)
       throw new HttpError(400, parsed.error.issues[0].message);
     let data = parsed.data as Record<string, unknown>;
+    if (kind === "contact" || kind === "project" || kind === "quote") {
+      try {
+        data.customFieldValues = normalizeCustomFieldValues(
+          data.customFieldValues,
+          businessConfig.customFields,
+          kind,
+          (current as Project | Contact | null)?.customFieldValues,
+        );
+      } catch (error) {
+        throw new HttpError(
+          400,
+          error instanceof Error ? error.message : "Check custom field values.",
+        );
+      }
+    }
+    if (kind === "project" || kind === "quote") {
+      try {
+        data.category = validateProjectType(
+          String(data.category || ""),
+          businessConfig.projectTypes,
+          (current as Project | null)?.category,
+        );
+      } catch (error) {
+        throw new HttpError(
+          400,
+          error instanceof Error
+            ? error.message
+            : "Choose a configured project type.",
+        );
+      }
+    }
     if (
       (kind === "task" || kind === "lead") &&
       data.assignedUserId &&

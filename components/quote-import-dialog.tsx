@@ -8,7 +8,8 @@ import {
   suggestedCombinedName,
   type ImportedQuote,
 } from "@/lib/quote-import";
-import { projectCategories } from "@/lib/types";
+import { defaultProjectTypes } from "@/lib/project-types";
+import { useBusinessConfig } from "./business-context";
 import { readQuotePdf } from "@/lib/quote-pdf-text";
 import { Modal } from "./ui";
 
@@ -22,6 +23,7 @@ export default function QuoteImportDialog({
     options: { combine: boolean; combinedName: string },
   ) => Promise<void>;
 }) {
+  const types = useBusinessConfig()?.projectTypes || defaultProjectTypes;
   const input = useRef<HTMLInputElement>(null);
   const [drafts, setDrafts] = useState<ImportedQuote[]>([]);
   const [busy, setBusy] = useState(false);
@@ -257,7 +259,7 @@ export default function QuoteImportDialog({
                     })
                   }
                 >
-                  {projectCategories.map((category) => (
+                  {types.options.map((category) => (
                     <option key={category}>{category}</option>
                   ))}
                 </select>

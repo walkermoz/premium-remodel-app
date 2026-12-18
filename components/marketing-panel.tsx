@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useBusinessConfig } from "./business-context";
 import {
   ArrowRight,
   Check,
@@ -43,6 +44,7 @@ export default function MarketingPanel({
   businessWebsite: string;
   businessPhone: string;
 }) {
+  const communications = useBusinessConfig()?.communications;
   const [data, setData] = useState<MarketingOverview | null>(
     demo
       ? {
@@ -108,7 +110,7 @@ export default function MarketingPanel({
                 notes: "Local plumbing company",
               },
               subject: "A quick introduction for Sample Plumbing",
-              body: "Hi Jordan,\n\nI wanted to introduce Premium Remodel. We work with local businesses on renovation projects and thought there might be opportunities to collaborate with Sample Plumbing in Cary. If that sounds useful, I would be glad to learn more about your team and see where we could help.\n\nWould you be open to a quick conversation?",
+              body: `Hi Jordan,\n\nI wanted to introduce ${businessName}. We work with local businesses on renovation projects and thought there might be opportunities to collaborate with Sample Plumbing in Cary. If that sounds useful, I would be glad to learn more about your team and see where we could help.\n\nWould you be open to a quick conversation?`,
               sender_email: null,
               sender_name: null,
               approved_at: null,
@@ -126,7 +128,7 @@ export default function MarketingPanel({
                 contact_name: "Casey",
               },
               subject: "A quick introduction for Sample Electric",
-              body: "Hi Casey, I wanted to introduce Premium Remodel and see whether our teams might collaborate on a future renovation project.",
+              body: `Hi Casey, I wanted to introduce ${businessName} and see whether our teams might collaborate on a future renovation project.`,
               sender_email: null,
               sender_name: null,
               approved_at: "2026-12-01T13:30:00Z",
@@ -224,6 +226,8 @@ export default function MarketingPanel({
   const composerHtml = useMemo(
     () =>
       renderBusinessEmail({
+        emailFormat: communications?.defaultEmailFormat,
+        plainSignature: communications?.plainSignature,
         preheader: subject || "Your subject",
         title: subject || "Your subject",
         message: body || "Your message will appear here.",
@@ -239,6 +243,7 @@ export default function MarketingPanel({
     [
       subject,
       body,
+      communications,
       businessLogoUrl,
       businessName,
       businessWebsite,
@@ -266,15 +271,14 @@ export default function MarketingPanel({
               title: active.subject,
               message: active.body,
               showTitle: false,
-              logoSrc: new URL(
-                "/images/logo.png",
-                window.location.origin,
-              ).toString(),
+              logoSrc:businessLogoUrl,
+              emailFormat:active.email_format || communications?.defaultEmailFormat,
+              plainSignature: communications?.plainSignature,
               business: {
                 name: businessName,
-                website: "https://premiumremodel.com",
+                website:businessWebsite,
                 email: activeSender,
-                phone: "(919) 454-4012",
+                phone:businessPhone,
               },
             }).html,
           }

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { getBusinessConfig } from "@/lib/business-config";
+import { isOriginalOrganization } from "@/lib/original-organization";
 import {
   apiError,
   checkOrigin,
@@ -36,6 +38,8 @@ export async function POST(
     const { id } = await context.params;
     const runId = z.uuid().parse(id);
     const { step } = retryInput.parse(await request.json());
+    if (step === "team" && !isOriginalOrganization(user.organizationId))
+      throw new HttpError(403,"Use your workspace’s own notification workflow.");
     const admin = supabaseAdmin();
     const { data: run, error: runError } = await admin
       .from("remodel_automation_runs")
@@ -143,7 +147,7 @@ export async function POST(
           zip: contact.zip,
           project: lead.project,
           project_description: lead.projectDescription,
-        });
+        },(await getBusinessConfig(user)).profile.name);
     } catch {
       result = {
         status: "unknown",

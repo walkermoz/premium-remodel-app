@@ -31,6 +31,9 @@ export function workflowRecordChanges(
   for (const key of [
     ...new Set([...Object.keys(before), ...Object.keys(after)]),
   ]) {
+    // Optional staff-only values must not enter customer-facing automation
+    // templates or webhook change payloads.
+    if (key === "customFieldValues") continue;
     if (Object.keys(changes).length >= 100) break;
     const from = before[key];
     const to = after[key];

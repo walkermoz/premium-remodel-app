@@ -1,3 +1,4 @@
+import { workTimeZone } from "../work";
 import {
   workflowDefinitionSchema,
   type WorkflowCondition,
@@ -29,15 +30,15 @@ const comparison = (
 
 const discordLeadRequestBody = JSON.stringify(
   {
-    username: "Premium Remodel Bot",
+    username: "{{organization.name}} Bot",
     allowed_mentions: { parse: [] },
     embeds: [
       {
-        title: "🔔 New Lead - Premium Living Home Improvement",
+        title: "🔔 New Lead - {{organization.name}}",
         description:
           "🔥 New inbound lead ready for follow-up\n\n**Name**\n{{event.payload.name}}\n\n**Email**\n{{event.payload.email}}\n\n**Phone**\n{{event.payload.phone}}\n\n**Address**\n{{event.payload.address}}, {{event.payload.zip}}\n\n**Project**\n{{event.payload.project}}\n\n**Project description**\n{{event.payload.description}}",
         color: 3066993,
-        footer: { text: "Premium Remodel Lead Intake" },
+        footer: { text: "{{organization.name}} Lead Intake" },
         timestamp: "{{event.occurredAt}}",
       },
     ],
@@ -68,6 +69,7 @@ const genericLeadRequestBody = JSON.stringify(
 );
 
 export type WebsiteLeadSeedOptions = {
+  timezone?: string;
   communications?: CommunicationsSettings;
   name?: string;
   sourceLabel?: string;
@@ -428,7 +430,7 @@ export function websiteLeadWorkflowSeed(
       allowReentry: true,
       concurrencyScope: "event",
       duplicateEventPolicy: "ignore",
-      timezone: "America/New_York",
+      timezone: options.timezone || workTimeZone,
       failureBehavior: "continue",
       tags: ["Lead intake"],
       folder: "Lead management",
@@ -457,7 +459,9 @@ export function websiteLeadWorkflowSeed(
   });
 }
 
-export function smsComplianceWorkflowSeed(): WorkflowDefinition {
+export function smsComplianceWorkflowSeed(
+  timezone = workTimeZone,
+): WorkflowDefinition {
   return workflowDefinitionSchema.parse({
     graph: {
       schemaVersion: 1,
@@ -573,7 +577,7 @@ export function smsComplianceWorkflowSeed(): WorkflowDefinition {
       allowReentry: true,
       concurrencyScope: "event",
       duplicateEventPolicy: "ignore",
-      timezone: "America/New_York",
+      timezone,
       failureBehavior: "needs_attention",
       tags: ["Required compliance"],
       folder: "Communication",

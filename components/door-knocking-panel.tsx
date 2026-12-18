@@ -20,6 +20,9 @@ import AddressInput from "./address-input";
 import { Modal } from "./ui";
 import { useRegionalFormat } from "./regional-format-context";
 
+import { useBusinessConfig } from "./business-context";
+import { defaultProjectTypes } from "@/lib/project-types";
+
 const DoorMap = dynamic(() => import("./door-knocking-map"), {
   ssr: false,
   loading: () => (
@@ -68,6 +71,7 @@ export default function DoorKnockingPanel({
   workspace: Workspace;
   onSave: (data: DoorVisitDraft) => Promise<void>;
 }) {
+  const business = useBusinessConfig();
   const regional = useRegionalFormat();
   const [marking, setMarking] = useState(false);
   const [position, setPosition] = useState<{
@@ -417,17 +421,9 @@ export default function DoorKnockingPanel({
                         <option value="" disabled>
                           Select work type
                         </option>
-                        {[
-                          "Bathroom",
-                          "Kitchen",
-                          "Deck",
-                          "Basement",
-                          "Roofing",
-                          "Siding",
-                          "Windows",
-                          "Addition",
-                          "Other",
-                        ].map((item) => (
+                        {(
+                          business?.projectTypes || defaultProjectTypes
+                        ).options.map((item) => (
                           <option key={item}>{item}</option>
                         ))}
                       </select>

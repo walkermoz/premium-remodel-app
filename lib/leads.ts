@@ -1,3 +1,8 @@
+import {
+  defaultProjectTypes,
+  resolveProjectType,
+  type ProjectTypesSettings,
+} from "./project-types";
 import type {
   Contact,
   Lead,
@@ -11,6 +16,7 @@ import type {
 export function quotePrefillFromLead(
   lead: Lead,
   contact?: Contact | null,
+  projectTypes: ProjectTypesSettings = defaultProjectTypes,
 ): Partial<Quote> {
   const project = lead.project.trim() || "Project";
   const client = contact?.name.trim() || lead.name.trim();
@@ -20,22 +26,7 @@ export function quotePrefillFromLead(
     zip && !street.includes(zip)
       ? [street, zip].filter(Boolean).join(", ")
       : street;
-  const normalized = project.toLowerCase();
-  const category = normalized.includes("bath")
-    ? "Bathroom"
-    : normalized.includes("kitchen")
-      ? "Kitchen"
-      : normalized.includes("basement") || normalized.includes("attic")
-        ? "Basement"
-        : normalized.includes("garage") || /\badu\b/.test(normalized)
-          ? "Garage & ADU"
-          : normalized.includes("deck") ||
-              normalized.includes("exterior") ||
-              normalized.includes("shed")
-            ? "Outdoor"
-            : normalized.includes("whole")
-              ? "Whole home"
-              : "Other";
+  const category = resolveProjectType(project, projectTypes);
 
   return {
     name: `${client} · ${project}`,

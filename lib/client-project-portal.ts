@@ -1,4 +1,5 @@
 import "server-only";
+import { getBusinessConfigForOrganization } from "./business-config";
 
 import { z } from "zod";
 import { parseClientPortalAccess } from "./client-portal";
@@ -45,6 +46,7 @@ export async function readClientProjectPortal(token: string) {
   const schedule = await readClientProjectSchedule(
     link.organization_id,
     link.project_id,
+    (await getBusinessConfigForOrganization(link.organization_id)).portal,
   );
   await admin.rpc("remodel_note_client_portal_view", {
     target_link: access.id,

@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default async function ClientSignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ expired?: string; org?: string }>;
+  searchParams: Promise<{ expired?: string; org?: string; source?: string }>;
 }) {
   const query = await searchParams;
   return (
@@ -32,6 +32,11 @@ export default async function ClientSignInPage({
             </p>
           ) : null}
           <SignInForm
+            sourceId={
+              query.source && /^[0-9a-f-]{36}$/i.test(query.source)
+                ? query.source
+                : undefined
+            }
             organizationId={
               query.org && /^[0-9a-f-]{36}$/i.test(query.org)
                 ? query.org

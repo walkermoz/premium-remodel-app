@@ -10,7 +10,7 @@ import {
 import {
   deliverWebsiteLeadCopy,
   requestsBackgroundLeadDelivery,
-  WEBSITE_LEAD_GHL_URL,
+  websiteDeliveryDestination,
 } from "@/lib/website-lead-delivery";
 
 const organizationId = "10000000-0000-4000-8000-000000000001";
@@ -33,7 +33,8 @@ const job = {
   attempt_count: 1,
   payload,
 };
-const options = { primaryOrganizationId: organizationId };
+const deliveryUrl = "https://hooks.example/website-lead";
+const options = { primaryOrganizationId: organizationId, deliveryUrl };
 
 test("intake cannot acknowledge malformed captures or contradictory queue receipts", () => {
   const saved = { contactId: randomUUID(), eventId: randomUUID() };
@@ -61,16 +62,29 @@ test("background handoff is limited to the primary public website, not other org
     organizationId,
     primaryOrganizationId: organizationId,
     fromPortal: false,
+    verifiedLegacySource: true,
   };
   expect(requestsBackgroundLeadDelivery(input)).toBe(true);
   for (const change of [
     { primaryOrganizationId: undefined },
     { organizationId: randomUUID() },
     { fromPortal: true },
-    { origin: "https://another-company.example" },
+    { verifiedLegacySource: false },
     { url: "https://servicebuddy-ui.vercel.app/api/leads" },
   ])
     expect(requestsBackgroundLeadDelivery({ ...input, ...change })).toBe(false);
+});
+
+test("only configured HTTPS destinations allow a background handoff", () => {
+  for (const value of [
+    undefined,
+    "",
+    "http://example.com",
+    "https://user@example.com",
+    "broken",
+  ])
+    expect(websiteDeliveryDestination(value)).toBeNull();
+  expect(websiteDeliveryDestination(deliveryUrl)?.href).toBe(deliveryUrl);
 });
 
 test("old schema falls back before capture, while real failures never attempt a second save", async () => {
@@ -162,7 +176,7 @@ test("the server sends the existing destination/payload and preserves each SMS c
           ...options,
           request: async (url, init) => {
             calls += 1;
-            expect(url).toBe(WEBSITE_LEAD_GHL_URL);
+            expect(url).toBe(deliveryUrl);
             expect(init?.redirect).toBe("error");
             expect(init?.headers).toMatchObject({
               "Idempotency-Key": `website-lead:${job.id}`,

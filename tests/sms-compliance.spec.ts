@@ -24,12 +24,15 @@ test("Twilio OptOutType takes precedence over message copy", () => {
 });
 
 test("website SMS consent evidence preserves separate optional choices", () => {
-  const evidence = websiteSmsConsentEvidence({
-    capturedAt: "2026-10-30T12:00:00.000Z",
-    origin: "https://www.premiumremodel.com",
-    appointment: true,
-    marketing: false,
-  });
+  const evidence = websiteSmsConsentEvidence(
+    {
+      capturedAt: "2026-10-30T12:00:00.000Z",
+      origin: "https://www.premiumremodel.com",
+      appointment: true,
+      marketing: false,
+    },
+    premiumRemodelSmsPolicy,
+  );
   expect(evidence).toEqual({
     ...premiumRemodelSmsPolicy,
     source: "premiumremodel.com consultation form",

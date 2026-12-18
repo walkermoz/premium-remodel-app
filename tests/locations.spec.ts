@@ -1,9 +1,7 @@
 import { selectSettingsSection } from "./settings-section-helper";
 import { test, expect } from "@playwright/test";
 import {
-  appInstallMessage,
   appInstallMessageForBusiness,
-  appInstallUrl,
   normalizeSmsRecipient,
 } from "../lib/install-link";
 import { locationAge } from "../lib/location";
@@ -29,9 +27,11 @@ test("location age distinguishes recent, stale and expired positions", () => {
 });
 
 test("phone app text stays in one SMS segment and normalizes US numbers", () => {
+  const appInstallUrl = "https://app.example.com";
+  const appInstallMessage = appInstallMessageForBusiness("ServiceBuddy",appInstallUrl);
   expect(appInstallMessage).toContain(appInstallUrl);
   expect(appInstallMessage.length).toBeLessThanOrEqual(160);
-  expect(appInstallMessageForBusiness("Another Builder")).toContain(
+  expect(appInstallMessageForBusiness("Another Builder", appInstallUrl)).toContain(
     "Another Builder app:",
   );
   expect(normalizeSmsRecipient("(919) 555-0123")).toBe("+19195550123");

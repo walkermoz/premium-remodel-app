@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import InternalCustomFields from "./internal-custom-fields";
+import { defaultCustomFields } from "@/lib/custom-fields";
 import type {
   Contact,
   Entity,
@@ -16,7 +18,7 @@ import ContractorFields from "./contractor-fields";
 import StaffAssignmentSelect from "./staff-assignment-select";
 import { contactPhotoUrl } from "@/lib/contact-photo";
 import AddressInput from "./address-input";
-import { projectCategories, workTypes, type WorkType } from "@/lib/types";
+import { workTypes, type WorkType } from "@/lib/types";
 import { workToday } from "@/lib/work";
 import { contactAddress, customerContacts } from "@/lib/contacts";
 import CustomerContactPicker from "./customer-contact-picker";
@@ -29,6 +31,9 @@ import {
 } from "@/lib/scope-pricing";
 import { workspaceObjects } from "@/lib/workspace-objects";
 import { useRegionalFormat } from "./regional-format-context";
+
+import { useBusinessConfig } from "./business-context";
+import { defaultProjectTypes, projectTypeOptions } from "@/lib/project-types";
 
 const contactObject = workspaceObjects.contact;
 export type FormKind =
@@ -60,7 +65,10 @@ export function EntityForm({
   onContactPhotoChanged: (contact: Contractor) => void;
   onClose: () => void;
 }) {
+  const business = useBusinessConfig();
+  const types = business?.projectTypes || defaultProjectTypes;
   const regional = useRegionalFormat();
+  const portal = business?.portal;
   const today = workToday(new Date(), regional.timezone);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -217,6 +225,21 @@ export function EntityForm({
     const data: Record<string, unknown> = Object.fromEntries(
       new FormData(event.currentTarget),
     );
+    if (kind === "contact" || kind === "project" || kind === "quote") {
+      data.customFieldValues = Object.fromEntries(
+        Object.entries(data)
+          .filter(([key]) => key.startsWith("custom_"))
+          .map(([key, value]) => [key.slice(7), String(value)]),
+      );
+      for (const key of Object.keys(data))
+        if (key.startsWith("custom_")) delete data[key];
+    }
+    if (kind === "task") {
+      data.customerVisible =
+        portal?.schedule && portal.tasks !== "none"
+          ? data.customerVisible === "on"
+          : task?.customerVisible;
+    }
     if (kind === "project") {
       data.smsScheduleEnabled = smsScheduleEnabled;
       data.smsScheduleTime = smsScheduleTime;
@@ -457,9 +480,14 @@ export function EntityForm({
                     Project type
                     <select
                       name="category"
-                      defaultValue={projectValues.category || "Kitchen"}
+                      defaultValue={projectValues.category || types.defaultType}
                     >
-                      {projectCategories.map((t) => (
+                      {projectTypeOptions(
+                        types,
+                        entity && projectValues.category
+                          ? [projectValues.category]
+                          : [],
+                      ).map((t) => (
                         <option key={t}>{t}</option>
                       ))}
                     </select>
@@ -589,9 +617,16 @@ export function EntityForm({
                       Project type
                       <select
                         name="category"
-                        defaultValue={projectValues.category || "Kitchen"}
+                        defaultValue={
+                          projectValues.category || types.defaultType
+                        }
                       >
-                        {projectCategories.map((t) => (
+                        {projectTypeOptions(
+                          types,
+                          entity && projectValues.category
+                            ? [projectValues.category]
+                            : [],
+                        ).map((t) => (
                           <option key={t}>{t}</option>
                         ))}
                       </select>
@@ -871,6 +906,19 @@ export function EntityForm({
                     : "Leave times blank until the visit or delivery time is confirmed."}
                 </p>
               </fieldset>
+              {portal?.schedule && portal.tasks !== "none" && (
+                <label className="business-option">
+                  <input
+                    type="checkbox"
+                    name="customerVisible"
+                    defaultChecked={
+                      task?.customerVisible ?? portal.tasks === "all"
+                    }
+                  />
+                  Show on customer calendar
+                  {portal.descriptions ? " (including notes)" : ""}
+                </label>
+              )}
               <label>
                 Status
                 <select name="status" defaultValue={task?.status || "To do"}>
@@ -1094,6 +1142,15 @@ export function EntityForm({
                 </select>
               </label>
             </>
+          )}
+          {(kind === "contact" || kind === "project" || kind === "quote") && (
+            <InternalCustomFields
+              settings={business?.customFields || defaultCustomFields}
+              target={kind}
+              values={
+                (entity as Contact | Project | undefined)?.customFieldValues
+              }
+            />
           )}
           {error && (
             <div className="alert" role="alert">

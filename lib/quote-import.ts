@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { projectCategories } from "./types";
+import {
+  defaultProjectTypes,
+  resolveProjectType,
+  type ProjectTypesSettings,
+} from "./project-types";
 
 export const importedQuoteSchema = z.object({
   fileName: z.string().max(250),
@@ -7,7 +11,7 @@ export const importedQuoteSchema = z.object({
   client: z.string().trim().max(250),
   address: z.string().trim().max(250),
   preparedBy: z.string().trim().max(250).default(""),
-  category: z.enum(projectCategories).default("Other"),
+  category: z.string().trim().min(1).max(80).default("General"),
   description: z.string().trim().max(15000),
   quoteNotes: z.string().trim().max(15000),
   expectedTotal: z.number().finite().min(0).max(1_000_000_000),
@@ -34,7 +38,7 @@ export function importedSectionName(draft: ImportedQuote) {
         ),
         "",
       )
-      .replace(/\s+Remodel$/i, "")
+      .replace(/\s+(?:Remodel|Quote)$/i, "")
       .trim() || draft.category
   );
 }
@@ -45,34 +49,64 @@ export function suggestedCombinedName(drafts: ImportedQuote[]) {
     (draft) => importedSectionName(draft).match(/^Bathroom\s+(\d+)$/i)?.[1],
   );
   if (drafts.length > 1 && bathrooms.every(Boolean))
-    return `${client} — Bathrooms ${bathrooms.join(" & ")} Remodel`;
+    return `${client} — Bathrooms ${bathrooms.join(" & ")} Quote`;
   return `${client} — Combined Quote`;
 }
 
-export function combinedPaymentSchedule(drafts: ImportedQuote[]) {
+/** Only combine matching source milestones. Never substitute a company payment plan for imported terms. */
+export function combinedPaymentSchedule(
+  drafts: ImportedQuote[],
+  regional: { locale: string; currency: string },
+) {
   const schedules = drafts.map((draft) =>
     [
-      ...draft.quoteNotes.matchAll(/(\d+)%[^:$\n]*:\s*\$([\d,]+(?:\.\d{2})?)/g),
+      ...draft.quoteNotes.matchAll(
+        /(\d+(?:\.\d+)?)%([^:$\n|]*):\s*\$([\d,]+(?:\.\d{2})?)/g,
+      ),
     ].map((match) => ({
+      label: (match[1] + "%" + match[2]).trim().replace(/\s+/g, " "),
       percent: Number(match[1]),
-      amount: Math.round(dollars(match[2]) * 100),
+      amount: Math.round(dollars(match[3]) * 100),
     })),
   );
+  const first = schedules[0];
   if (
+    !first?.length ||
     !schedules.every(
       (schedule) =>
-        schedule.length === 4 &&
-        schedule.map((step) => step.percent).join(",") === "40,30,20,10",
+        schedule.length === first.length &&
+        Math.abs(schedule.reduce((sum, step) => sum + step.percent, 0) - 100) <
+          0.001 &&
+        schedule.every(
+          (step, index) =>
+            step.percent > 0 &&
+            step.label === first[index].label &&
+            Number.isSafeInteger(step.amount),
+        ),
     )
   )
     return "";
-  const labels = [
-    "40% deposit",
-    "30% after demolition and rough work",
-    "20% after waterproofing and tile installation",
-    "10% at substantial completion",
-  ];
-  return `Combined payment schedule: ${labels.map((label, index) => `${label}: ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(schedules.reduce((sum, schedule) => sum + schedule[index].amount, 0) / 100)}`).join(" | ")}`;
+  const format = new Intl.NumberFormat(regional.locale, {
+    style: "currency",
+    currency: regional.currency,
+    maximumFractionDigits: 2,
+  });
+  return (
+    "Combined payment schedule: " +
+    first
+      .map(
+        ({ label }, index) =>
+          label +
+          ": " +
+          format.format(
+            schedules.reduce(
+              (sum, schedule) => sum + schedule[index].amount,
+              0,
+            ) / 100,
+          ),
+      )
+      .join(" | ")
+  );
 }
 
 function dollars(value: string) {
@@ -83,6 +117,7 @@ function dollars(value: string) {
 export function parseInvestmentBreakdown(
   pages: string[],
   fileName: string,
+  projectTypes: ProjectTypesSettings = defaultProjectTypes,
 ): ImportedQuote {
   const text = pages.join("\n");
   const match = text.match(
@@ -168,19 +203,10 @@ export function parseInvestmentBreakdown(
     fileName.match(/Bathroom[ _-]*(\d+)/i)?.[1] ||
     text.match(/BATHROOM\s+(\d+)\s*\|/i)?.[1] ||
     "";
-  const category = /bathroom|\bbath\b/i.test(
+  const category = resolveProjectType(
     `${fileName} ${text.slice(0, 400)}`,
-  )
-    ? "Bathroom"
-    : /kitchen/i.test(`${fileName} ${text.slice(0, 400)}`)
-      ? "Kitchen"
-      : /basement/i.test(`${fileName} ${text.slice(0, 400)}`)
-        ? "Basement"
-        : /deck|patio|garage|outdoor/i.test(`${fileName} ${text.slice(0, 400)}`)
-          ? "Outdoor"
-          : /whole[ -]?home/i.test(`${fileName} ${text.slice(0, 400)}`)
-            ? "Whole home"
-            : "Other";
+    projectTypes,
+  );
   const overview =
     summary
       .match(
@@ -195,7 +221,7 @@ export function parseInvestmentBreakdown(
       ?.trim() || "";
   return importedQuoteSchema.parse({
     fileName,
-    name: `${client || "Imported"} — ${category === "Bathroom" ? `Bathroom${bathroom ? ` ${bathroom}` : ""} Remodel` : category === "Other" ? "Imported Quote" : `${category} Remodel`}`,
+    name: `${client || "Imported"} — ${category === "Bathroom" && bathroom ? `Bathroom ${bathroom}` : category} Quote`,
     client,
     address,
     category,

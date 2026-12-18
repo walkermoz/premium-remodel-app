@@ -396,10 +396,13 @@ export async function ensureSeededWorkflows(organizationId: string) {
     definition: websiteLeadWorkflowSeed({
       ...legacy,
       communications: business.communications,
+      timezone: business.regional.timezone,
       teamNotificationMode: original
         ? "legacy_discord"
         : "disabled_custom_https",
-      triggerMode: original ? "website_form" : "inbound_webhook",
+      // A verified public website submits the same event for every company.
+      // Existing saved/published inbound-webhook workflows are left untouched.
+      triggerMode: "website_form",
       compatibilityMode: original ? "premium_legacy" : "generic",
       ...(teamNotificationUrlSecretId ? { teamNotificationUrlSecretId } : {}),
     }),
@@ -419,7 +422,7 @@ export async function ensureSeededWorkflows(organizationId: string) {
     name: "Inbound text compliance",
     description:
       "Record HELP, STOP, and START while enforcing non-bypassable SMS policy.",
-    definition: smsComplianceWorkflowSeed(),
+    definition: smsComplianceWorkflowSeed(business.regional.timezone),
     systemControlled: true,
   });
 }
@@ -560,6 +563,8 @@ export async function createWorkflow(
     input.template || "blank",
     input.primaryObjectType,
   );
+  const business = await getBusinessConfigForOrganization(user.organizationId);
+  definition.settings.timezone = business.regional.timezone;
   const result = await supabaseAdmin().rpc("remodel_create_workflow", {
     p_organization_id: user.organizationId,
     p_actor_id: user.id,

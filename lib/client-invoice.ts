@@ -1,6 +1,18 @@
 import { msaPaymentRows } from "./msa-contract";
 import type { MsaAgreement } from "./types";
 
+/** Invoice identifiers follow the prepared agreement, never a later company setting. */
+export function contractInvoiceNumber(
+  agreement: MsaAgreement,
+  quoteNumber: string | undefined,
+  quoteId: string,
+) {
+  return (
+    agreement.invoiceNumber ||
+    `${agreement.invoiceNumberPrefix || "INV-"}${quoteNumber || agreement.quoteNumber || quoteId.slice(0, 8).toUpperCase()}`
+  );
+}
+
 export type ClientContractInvoice = {
   totalCents: number;
   paidCents: number;

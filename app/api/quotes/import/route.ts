@@ -1,3 +1,4 @@
+import { validateProjectType } from "@/lib/project-types";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -62,6 +63,17 @@ export async function POST(request: Request) {
     )
       throw new HttpError(400, "Choose each proposal only once.");
     for (const draft of parsed.data.quotes) {
+      try {
+        draft.category = validateProjectType(
+          draft.category,
+          business.projectTypes,
+        );
+      } catch {
+        throw new HttpError(
+          400,
+          "Choose a configured project type for each imported quote.",
+        );
+      }
       const [single, grouped] = await Promise.all([
         supabaseAdmin()
           .from("remodel_records")
@@ -138,11 +150,11 @@ export async function POST(request: Request) {
             : primary.description,
         quoteNotes:
           drafts.length > 1
-            ? combinedPaymentSchedule(drafts)
+            ? combinedPaymentSchedule(drafts,business.regional)
             : primary.quoteNotes,
         category: drafts.every((draft) => draft.category === primary.category)
           ? primary.category
-          : "Other",
+          : business.projectTypes.defaultType,
         cover: "",
         startDate: "",
         endDate: "",

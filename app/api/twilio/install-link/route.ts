@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
+  appOrigin,
   apiError,
   checkOrigin,
   HttpError,
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
     const config = await getBusinessConfig(user);
     const sent = await sendOrganizationSms(user.organizationId, {
       to: recipient,
-      body: appInstallMessageForBusiness(config.profile.name),
+      body: appInstallMessageForBusiness(config.profile.name,appOrigin(request)),
     });
 
     try {

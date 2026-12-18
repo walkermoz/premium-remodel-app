@@ -24,6 +24,14 @@ const templates = [
     description: "Email sent when you share a document for completion.",
   },
   {
+    id: "portal",
+    title: "Customer portal sign-in",
+    subject: "portalSubjectTemplate",
+    body: "portalBodyTemplate",
+    description:
+      "Sent when a customer requests access. The app adds a private link and its expiration.",
+  },
+  {
     id: "lead",
     title: "Website lead acknowledgements",
     subject: "leadSubjectTemplate",

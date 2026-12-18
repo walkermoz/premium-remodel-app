@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { after } from "next/server";
-import { apiError, HttpError, limitAttempts } from "@/lib/auth";
+import { apiError, appOrigin, HttpError, limitAttempts } from "@/lib/auth";
+import { allowedBrowserOrigin } from "@/lib/request-origin-policy";
+import { resolveWebsiteSource } from "@/lib/public-sources";
 import { getWebsiteLeadAutomation } from "@/lib/automation-store";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { Contact, Lead } from "@/lib/types";
@@ -18,7 +20,10 @@ import { readClientQuoteSource } from "@/lib/client-quote";
 import { createWorkflowEvent } from "@/lib/workflows/events";
 import { processWorkflowEvent } from "@/lib/workflows/engine";
 import { requestsBackgroundLeadDelivery } from "@/lib/website-lead-delivery";
-import { processWebsiteLeadDeliveries } from "@/lib/website-lead-delivery-store";
+import {
+  processWebsiteLeadDeliveries,
+  websiteDeliveryUrl,
+} from "@/lib/website-lead-delivery-store";
 import {
   captureWebsiteLead,
   parseCapturedWebsiteLead,
@@ -28,29 +33,8 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const productionOrigins = new Set([
-  "https://premiumremodel.com",
-  "https://www.premiumremodel.com",
-  "https://plhi.vercel.app",
-  "https://servicebuddy-ui.vercel.app",
-]);
-const previewOrigin =
-  /^https:\/\/plhi(?:-[a-z0-9-]+)?-walkermozs-projects\.vercel\.app$/;
-const dashboardPreviewOrigin =
-  /^https:\/\/servicebuddy(?:-ui)?-[a-z0-9-]+-walkermozs-projects\.vercel\.app$/;
-
-function allowedOrigin(origin: string) {
-  return (
-    productionOrigins.has(origin) ||
-    previewOrigin.test(origin) ||
-    dashboardPreviewOrigin.test(origin) ||
-    (process.env.NODE_ENV !== "production" &&
-      /^http:\/\/localhost:\d+$/.test(origin))
-  );
-}
-
 function cors(response: Response, origin: string) {
-  if (allowedOrigin(origin)) {
+  if (origin) {
     response.headers.set("Access-Control-Allow-Origin", origin);
     response.headers.set("Vary", "Origin");
   }
@@ -106,9 +90,17 @@ async function existingSubmission(
   return true;
 }
 
-export function OPTIONS(request: Request) {
+export async function OPTIONS(request: Request) {
   const origin = request.headers.get("origin") || "";
-  if (!allowedOrigin(origin))
+  const sourceId = new URL(request.url).searchParams.get("source") || undefined;
+  if (sourceId && !z.uuid().safeParse(sourceId).success)
+    return Response.json({ error: "Origin not allowed." }, { status: 403 });
+  const trustedApp = allowedBrowserOrigin(
+    origin,
+    appOrigin(request),
+    process.env.APP_ALLOWED_ORIGINS,
+  );
+  if (!trustedApp && !(await resolveWebsiteSource(origin, sourceId)))
     return Response.json({ error: "Origin not allowed." }, { status: 403 });
   return cors(
     new Response(null, {
@@ -125,12 +117,12 @@ export function OPTIONS(request: Request) {
 
 export async function POST(request: Request) {
   const origin = request.headers.get("origin") || "";
-  if (!allowedOrigin(origin))
-    return Response.json({ error: "Origin not allowed." }, { status: 403 });
-
+  let approvedOrigin = false;
   let response: Response;
   try {
-    const rawInput = await request.json();
+    const raw = await request.text();
+    if (raw.length > 100_000) throw new HttpError(413, "Request is too large.");
+    const rawInput = JSON.parse(raw);
     const portalToken =
       rawInput &&
       typeof rawInput === "object" &&
@@ -143,10 +135,29 @@ export async function POST(request: Request) {
       : null;
     if (portalToken && !portalSource)
       throw new HttpError(403, "This client portal link is no longer valid.");
+    const sourceId =
+      new URL(request.url).searchParams.get("source") ||
+      (typeof rawInput?.public_source_id === "string"
+        ? rawInput.public_source_id
+        : undefined);
+    if (sourceId && !z.uuid().safeParse(sourceId).success)
+      throw new HttpError(403, "Website connection is not available.");
+    const websiteSource = portalSource
+      ? null
+      : await resolveWebsiteSource(origin, sourceId);
+    const trustedApp = allowedBrowserOrigin(
+      origin,
+      appOrigin(request),
+      process.env.APP_ALLOWED_ORIGINS,
+    );
+    if (portalSource ? !trustedApp : !websiteSource)
+      throw new HttpError(
+        403,
+        "Website connection is not available. Use a verified website or your private portal link.",
+      );
+    approvedOrigin = true;
     const organizationId =
-      portalSource?.organizationId || process.env.SUPABASE_ORGANIZATION_ID;
-    if (!organizationId || !z.uuid().safeParse(organizationId).success)
-      throw new Error("Lead intake organization is not configured.");
+      portalSource?.organizationId || websiteSource!.organization_id;
 
     // Validate contact input before loading connections; transient CAPTCHA fields
     // are removed before constructing the saved submission and retry identity.
@@ -158,6 +169,11 @@ export async function POST(request: Request) {
       stripIntakeCaptchaTokens(rawInput, captchaPolicies),
     );
     const business = await getBusinessConfigForOrganization(organizationId);
+    if (portalSource && !business.portal.requests)
+      throw new HttpError(
+        403,
+        "New requests are not available in this customer portal.",
+      );
     const smsPolicyReady = Boolean(
       business.compliance.smsPolicyVersion &&
       business.compliance.privacyUrl &&
@@ -338,9 +354,19 @@ export async function POST(request: Request) {
       origin,
       organizationId,
       primaryOrganizationId: process.env.SUPABASE_ORGANIZATION_ID,
+      verifiedLegacySource: websiteSource?.legacy_delivery === true,
       fromPortal: Boolean(portalSource),
     });
-    const deliveryPayload = backgroundDelivery
+    // Older website clients own their webhook until we can promise delivery.
+    const configured =
+      backgroundDelivery &&
+      (await websiteDeliveryUrl(organizationId).catch(() => {
+        console.error(
+          "Website delivery settings unavailable. Retaining client-side delivery.",
+        );
+        return undefined;
+      }));
+    const deliveryPayload = configured
       ? {
           first_name: firstName,
           last_name: lastName,
@@ -403,5 +429,5 @@ export async function POST(request: Request) {
   } catch (error) {
     response = apiError(error);
   }
-  return cors(response, origin);
+  return cors(response, approvedOrigin ? origin : "");
 }

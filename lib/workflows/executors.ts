@@ -104,10 +104,9 @@ function mappedFields(node: WorkflowNode, context: WorkflowContext) {
     Parameters<typeof resolveWorkflowOperand>[1]
   >;
   return Object.fromEntries(
-    Object.entries(fields).map(([key, operand]) => [
-      key,
-      resolveWorkflowOperand(context, operand),
-    ]),
+    Object.entries(fields)
+      .filter(([key]) => key !== "customFieldValues")
+      .map(([key, operand]) => [key, resolveWorkflowOperand(context, operand)]),
   );
 }
 
@@ -183,6 +182,7 @@ async function recordWebsiteLeadDelivery(
   if (
     !["contact", "lead", "quote", "project", "task"].includes(kind) ||
     !id ||
+    field === "customFieldValues" ||
     !/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(field)
   )
     return;
@@ -1116,6 +1116,13 @@ handlers.set("communication.internalNotification", async (input) => {
       });
     return { status: "skipped", summary: "Internal notification is disabled." };
   }
+  if (!isOriginalOrganization(input.organizationId))
+    return unavailableConnectionResult(
+      "Use a workspace webhook for internal notifications.",
+    );
+  const businessName = (
+    await getBusinessConfigForOrganization(input.organizationId)
+  ).profile.name;
   const title = interpolateWorkflowText(
     String(input.node.config.title || ""),
     input.context,
@@ -1126,17 +1133,20 @@ handlers.set("communication.internalNotification", async (input) => {
   ).value;
   const result =
     input.node.config.templateKey === "website-lead-team-notification"
-      ? await sendDiscordLeadNotification({
-          first_name: String(input.event.payload.firstName || ""),
-          last_name: String(input.event.payload.lastName || ""),
-          email: String(input.event.payload.email || ""),
-          phone: String(input.event.payload.phone || ""),
-          zip: String(input.event.payload.zip || ""),
-          address: String(input.event.payload.address || ""),
-          project: String(input.event.payload.project || ""),
-          project_description: String(input.event.payload.description || ""),
-        })
-      : await sendDiscordWorkflowNotification({ title, body });
+      ? await sendDiscordLeadNotification(
+          {
+            first_name: String(input.event.payload.firstName || ""),
+            last_name: String(input.event.payload.lastName || ""),
+            email: String(input.event.payload.email || ""),
+            phone: String(input.event.payload.phone || ""),
+            zip: String(input.event.payload.zip || ""),
+            address: String(input.event.payload.address || ""),
+            project: String(input.event.payload.project || ""),
+            project_description: String(input.event.payload.description || ""),
+          },
+          businessName,
+        )
+      : await sendDiscordWorkflowNotification({ title, body, businessName });
   if (input.node.config.templateKey === "website-lead-team-notification")
     await recordWebsiteLeadDelivery(input, "discordNotification", {
       ...result,
@@ -1190,16 +1200,20 @@ handlers.set("integration.webhook", async (input) => {
       );
     }
 
-    const result = await sendDiscordLeadNotification({
-      first_name: String(input.event.payload.firstName || ""),
-      last_name: String(input.event.payload.lastName || ""),
-      email: String(input.event.payload.email || ""),
-      phone: String(input.event.payload.phone || ""),
-      zip: String(input.event.payload.zip || ""),
-      address: String(input.event.payload.address || ""),
-      project: String(input.event.payload.project || ""),
-      project_description: String(input.event.payload.description || ""),
-    });
+    const result = await sendDiscordLeadNotification(
+      {
+        first_name: String(input.event.payload.firstName || ""),
+        last_name: String(input.event.payload.lastName || ""),
+        email: String(input.event.payload.email || ""),
+        phone: String(input.event.payload.phone || ""),
+        zip: String(input.event.payload.zip || ""),
+        address: String(input.event.payload.address || ""),
+        project: String(input.event.payload.project || ""),
+        project_description: String(input.event.payload.description || ""),
+      },
+      (await getBusinessConfigForOrganization(input.organizationId)).profile
+        .name,
+    );
     if (websiteLeadRequest)
       await recordWebsiteLeadDelivery(input, "discordNotification", {
         ...result,

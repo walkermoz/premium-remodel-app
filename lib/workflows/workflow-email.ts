@@ -1,4 +1,5 @@
 import "server-only";
+import { attachAgreementPdf } from "../agreement-email-attachment";
 
 import { randomUUID } from "node:crypto";
 import { getBusinessConfigForOrganization } from "../business-config";
@@ -30,6 +31,7 @@ export class WorkflowEmailUncertainError extends Error {
 export async function sendWorkflowEmail(input: {
   organizationId: string;
   recipient: string;
+  agreementPdf?: Uint8Array;
   subject: string;
   body: string;
   presentation?: "plain" | "business";
@@ -141,6 +143,7 @@ export async function sendWorkflowEmail(input: {
       "utf8",
     ).toString("base64url");
   }
+  if (input.agreementPdf) raw = attachAgreementPdf(raw, input.agreementPdf);
   const token = await gmailAccessTokenForOrganization(input.organizationId);
   let response: Response;
   try {
@@ -153,7 +156,7 @@ export async function sendWorkflowEmail(input: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ raw }),
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(input.agreementPdf ? 30_000 : 15_000),
       },
     );
   } catch {

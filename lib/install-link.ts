@@ -1,15 +1,11 @@
-export const appInstallUrl = "https://servicebuddy-ui.vercel.app";
-
-export function appInstallMessageForBusiness(name: string) {
+export function appInstallMessageForBusiness(name: string, appOrigin: string) {
+  const appInstallUrl = new URL(appOrigin).origin;
   return (
     `${name.trim().slice(0, 60)} app: ${appInstallUrl}\n\n` +
     "Install on iPhone: Safari > Share > Add to Home Screen. " +
     "Android: Chrome > menu > Add to Home screen."
   );
 }
-
-export const appInstallMessage =
-  appInstallMessageForBusiness("ServiceBuddy");
 
 export function normalizeSmsRecipient(value: string) {
   const trimmed = value.trim();

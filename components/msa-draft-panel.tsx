@@ -30,6 +30,7 @@ import styles from "./msa-draft-panel.module.css";
 import { connectionIsReady } from "@/lib/organization-connections.types";
 import { useOrganizationConnection } from "./use-organization-connections";
 import ConnectionRequirement from "./connection-requirement";
+import { useBusinessConfig } from "./business-context";
 
 export default function MsaDraftPanel({
   project,
@@ -104,7 +105,8 @@ export default function MsaDraftPanel({
       active = false;
     };
   }, [needsHistorical, project.id]);
-  const draftBase = msaPrefill(project, items);
+  const legalDocuments = useBusinessConfig()?.legalDocuments;
+  const draftBase = msaPrefill(project, items, legalDocuments?.msa);
   const draft =
     historical && needsHistorical
       ? {
@@ -190,6 +192,8 @@ export default function MsaDraftPanel({
   const previewAgreement =
     draft.contractPrice && draft.scope.length && steps.length
       ? makeMsaPreview({
+          legalTemplate: legalDocuments?.msa,
+          invoiceNumberPrefix: legalDocuments?.invoice.numberPrefix,
           project,
           scope: draft.scope,
           price: draft.contractPrice,

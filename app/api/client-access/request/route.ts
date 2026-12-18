@@ -13,6 +13,10 @@ import {
   recordContactCommunication,
 } from "@/lib/contact-communications";
 import { getBusinessConfigForOrganization } from "@/lib/business-config";
+import {
+  publicSourceOrganization,
+  resolveWebsiteSource,
+} from "@/lib/public-sources";
 
 export const runtime = "nodejs";
 
@@ -22,7 +26,11 @@ export async function POST(request: Request) {
     const raw = await request.text();
     if (raw.length > 2_000) throw new HttpError(413, "Request is too large.");
     const input = z
-      .object({ email: z.string(), organizationId: z.uuid().optional() })
+      .object({
+        email: z.string(),
+        organizationId: z.uuid().optional(),
+        sourceId: z.uuid().optional(),
+      })
       .parse(JSON.parse(raw));
     const email = z.email().max(320).parse(input.email.trim().toLowerCase());
     const ip = (
@@ -34,11 +42,17 @@ export async function POST(request: Request) {
       .trim()
       .slice(0, 80);
     await limitAttempts(`client-access-ip:${ip}`, 10);
-    await limitAttempts(`client-access-email:${email}`, 3);
-    const organizationId =
-      input.organizationId || process.env.SUPABASE_ORGANIZATION_ID;
+    const organizationId = input.sourceId
+      ? await publicSourceOrganization(input.sourceId)
+      : input.organizationId ||
+        (await resolveWebsiteSource(new URL(request.url).origin))
+          ?.organization_id;
     if (!organizationId)
-      throw new HttpError(503, "Client portal sign-in is unavailable.");
+      return Response.json(
+        { sent: true },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    await limitAttempts(`client-access-email:${organizationId}:${email}`, 3);
     const matches = await clientPortalEntriesForEmail(
       organizationId,
       email,
@@ -47,7 +61,8 @@ export async function POST(request: Request) {
     if (matches.length) {
       try {
         const business = await getBusinessConfigForOrganization(organizationId);
-        const messageId = await sendClientAccessEmail({
+        const {messageId,subject,body} = await sendClientAccessEmail({
+          business,
           organizationId,
           email,
           url: matches[0].url,
@@ -65,8 +80,8 @@ export async function POST(request: Request) {
               contactId,
               channel: "email",
               recipient: email,
-              subject: `Your ${business.profile.name} client portal link`,
-              body: "A secure link to the customer’s quote and client portal was sent. The private link is valid for 30 days.",
+              subject,
+              body:body+"\n\n[Secure client portal link]",
               relatedKind: "client_portal",
               relatedId: matches[0].quote.id,
               providerId: messageId || undefined,

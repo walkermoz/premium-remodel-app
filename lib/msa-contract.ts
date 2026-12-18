@@ -7,10 +7,15 @@ import {
   signatureStrokesSchema,
 } from "./quote-signature";
 import type { MsaAgreement, Project, Quote, ScopeItem } from "./types";
+import {
+  defaultLegalDocumentSettings,
+  type LegalMsaTemplate,
+} from "./legal-document-settings";
 
 export const msaCompanyName =
-  "Premium Living Home Improvement LLC d/b/a Premium Remodel";
-export const msaCompanyAddress = "309 Amiable Loop, Cary, North Carolina 27519";
+  defaultLegalDocumentSettings(true).msa!.contractorName;
+export const msaCompanyAddress =
+  defaultLegalDocumentSettings(true).msa!.address;
 export const msaGeneralTerms = source.blocks;
 
 export const staffMsaInput = z.object({
@@ -94,7 +99,11 @@ export function prepareMsa(
   input: z.input<typeof staffMsaInput>,
   signer: { id: string; name: string },
   at: string,
-  options: { allowUnsignedQuote?: boolean } = {},
+  options: {
+    allowUnsignedQuote?: boolean;
+    legalTemplate?: LegalMsaTemplate | null;
+    invoiceNumberPrefix?: string;
+  } = {},
 ): MsaAgreement {
   if (!project.quoteAcceptedAt && !options.allowUnsignedQuote)
     throw new Error("Accept the quote before preparing the agreement.");
@@ -111,7 +120,7 @@ export function prepareMsa(
     throw new Error(
       "The accepted scope total differs from the contract price. Review the accepted quote before sending the agreement.",
     );
-  const draft = msaPrefill(project, items);
+  const draft = msaPrefill(project, items, options.legalTemplate);
   if (
     !draft.contractPrice ||
     draft.contractPrice <= 0 ||
@@ -163,7 +172,18 @@ export function prepareMsa(
     paymentSchedule: draft.paymentSchedule,
     permitResponsibility: draft.permitResponsibility,
     terms: project.msaContractTerms,
-    generalTerms: source.blocks,
+    generalTerms: structuredClone(
+      options.legalTemplate?.generalTerms || source.blocks,
+    ),
+    ...(options.legalTemplate
+      ? { legalTemplate: structuredClone(options.legalTemplate) }
+      : {}),
+    ...(options.invoiceNumberPrefix
+      ? {
+          invoiceNumberPrefix: options.invoiceNumberPrefix,
+          invoiceNumber: `${options.invoiceNumberPrefix}${project.quoteNumber || project.id.slice(0, 8).toUpperCase()}`,
+        }
+      : {}),
     estimatedStart: project.startDate,
     estimatedCompletion: project.endDate,
   };

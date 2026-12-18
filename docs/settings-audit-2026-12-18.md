@@ -25,18 +25,26 @@ Visual thesis: a quiet, dense settings workspace with the existing Service Buddy
 - Workspace saves and Google project imports use the company-local current date for project status validation. Missing address context defaults to nationwide.
 - Locale strings are validated before they reach Intl consumers. Image-generation configuration access follows its administration capability instead of requiring the unrelated Generate tab.
 
-## Remaining product work - not claimed as completed
+## Follow-up in PR 142
 
-| Priority            | Area                         | Evidence and required change                                                                                                                                                                                                       |
-| ------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| High                | Website lead routing         | Public intake still has first-business origin/default organization assumptions. Add registered tenant intake sources and verified domains; do not infer writable tenancy from display settings.                                    |
-| High                | Tenant legal templates       | Premium's NC MSA is intentionally tenant-restricted. Move the legal asset/default terms into explicit versioned tenant ownership without rewriting existing signed contracts. Other businesses use their own configured templates. |
-| Medium              | Project types                | Remodeling categories and the Kitchen default remain coded. Add stable organization-owned category IDs and migration of historical labels.                                                                                         |
-| Medium              | Invoices                     | The current portal invoice derives from a signed Premium MSA. A general invoice object/ledger is needed before real numbering/due-date defaults can be offered.                                                                    |
-| Medium              | Portal visibility            | Per-document/per-scope visibility exists; company-wide portal-section and general task visibility controls do not. Add a customer-safe serialization policy before exposing controls.                                              |
-| Medium              | External logo URLs           | Managed uploads work in PDFs. Arbitrary configured remote logo URLs are not loaded by the PDF asset reader; use managed asset references or a restricted loader.                                                                   |
-| Medium              | App host and locale coverage | Install links retain a deployment constant; some document/import formatting still assumes US/USD. Currency remains a supported product constraint.                                                                                 |
-| Missing, not hidden | Hours/custom fields          | Generic working-hours display and business-wide custom fields are absent on baseline main. Configurable document fields exist; they are not a generic custom-field system.                                                         |
+The JSON inventory records the baseline. These changes address the gaps identified there.
+
+| Setting | Where it now applies |
+| --- | --- |
+| Company → Project types | Forms, filters, lead conversion, door visits, quote imports and server validation. Existing labels remain valid for their records. New workspaces start with General. |
+| Customer portal | Server-side schedule, task, note, invoice, request and wallet visibility. Shared-only mode requires an explicit task opt-in. Private tasks are excluded from customer reminders. Hours appear under Contact us and never restrict automation delivery. |
+| Advanced → Custom fields | Internal text fields for contacts, projects and quotes. Definitions use stable IDs. Retiring a field preserves existing values. Customer views, workflow substitutions and quote-to-project copies exclude staff-only values. |
+| Advanced → Website connections | Exact HTTPS origins, DNS verification, source-specific intake URLs and tenant-aware portal recovery. Signed portal requests use the token's organization. A matching display name grants no special access. |
+| Paperwork | Versioned defaults for the original NC MSA, including contractor details, terms, permit handling, milestone mapping and invoice prefix. Existing signed versions stay frozen. Other organizations use their own templates. |
+| Email & text | Portal links and legacy MSA emails use the same delivery preferences as other customer emails. Sender signatures, branding, attachments and campaign overrides are preserved. |
+| Branding and regional settings | Managed uploads work in PDFs and email. Legacy external logo URLs remain web-only until re-uploaded. Install links use the deployment origin. New workflows use company time zones. Existing custom windows retain their configured values. |
+
+## Release and product boundaries
+
+- Apply migrations 202612180001 through 202612180004 before deploying authenticated readers. Confirm the legacy website origins were registered for the existing company. Migration 0002 requires a unique legacy MSA marker. If absent or ambiguous, register and verify the sources before cutover. Register preview origins individually.
+- Provision the existing GoHighLevel destination privately before enabling server delivery. Drain old jobs before cutover. Without a configured destination, the original website retains its client-side handoff for new leads. See [website lead rollout](website-lead-throughput.md). New tenants publish their own website-form workflows.
+- US/USD support, NC-specific contract dates, protected credentials and platform hosts remain product or deployment constraints. The invoice number setting applies to contract-derived invoices. A standalone invoice ledger and independent due-date management remain outside this change.
+- Verify real DNS, mail, OAuth and live integrations in a provisioned environment. Local checks use synthetic organizations and isolated service boundaries.
 
 ## Research informing the structure
 

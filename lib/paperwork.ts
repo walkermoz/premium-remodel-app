@@ -164,7 +164,7 @@ async function quoteSnapshot(
     },
     sourceQuoteUpdatedAt: quote.updatedAt,
   };
-  return { quote, snapshot, items };
+  return { quote, snapshot, items, legalDocuments: business.legalDocuments };
 }
 export async function paperworkTemplatesForQuote(
   user: WorkspaceUser,
@@ -178,7 +178,11 @@ export async function paperworkTemplatesForQuote(
     ...template,
     defaultValues:
       template.paperwork.documentKind === "premium_msa"
-        ? msaPaperworkDefaults(source.quote, source.items)
+        ? msaPaperworkDefaults(
+            source.quote,
+            source.items,
+            source.legalDocuments.msa,
+          )
         : {},
   }));
 }
@@ -281,14 +285,14 @@ export async function createPaperwork(
       409,
       "Remove signature fields or enable signature completion in this template.",
     );
-  const { quote, snapshot, items } = await quoteSnapshot(
+  const { quote, snapshot, items, legalDocuments } = await quoteSnapshot(
     user,
     input.quoteId,
     config.documentKind,
   );
   const defaults =
     config.documentKind === "premium_msa"
-      ? msaPaperworkDefaults(quote, items)
+      ? msaPaperworkDefaults(quote, items, legalDocuments.msa)
       : {};
   if (input.supersedesId) {
     const previous = await paperworkRecord(
@@ -649,7 +653,11 @@ async function refreshQuotePaperwork(user: WorkspaceUser, id: string) {
       refreshFromQuote: true,
       values:
         automatic && configuration.documentKind === "premium_msa"
-          ? msaPaperworkDefaults(source.quote, source.items)
+          ? msaPaperworkDefaults(
+              source.quote,
+              source.items,
+              source.legalDocuments.msa,
+            )
           : record.values,
       recipients: record.signers.map((signer) => ({
         roleId: signer.role_id,

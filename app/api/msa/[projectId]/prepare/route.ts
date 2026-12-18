@@ -14,6 +14,7 @@ import { getWorkspace } from "@/lib/repository";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import type { Quote } from "@/lib/types";
 import { requireWorkspaceTabs } from "@/lib/workspace-tab-access-server";
+import { getBusinessConfigForOrganization } from "@/lib/business-config";
 
 export const runtime = "nodejs";
 
@@ -84,6 +85,14 @@ export async function POST(
     ).toISOString();
     let agreement;
     try {
+      const business = await getBusinessConfigForOrganization(
+        user.organizationId,
+      );
+      if (!business.legalDocuments.msa)
+        throw new HttpError(
+          409,
+          "Configure the company MSA before preparing an agreement.",
+        );
       agreement = prepareMsa(
         {
           ...quote,
@@ -100,7 +109,11 @@ export async function POST(
         input,
         user,
         now,
-        { allowUnsignedQuote: preparingBeforeQuote },
+        {
+          allowUnsignedQuote: preparingBeforeQuote,
+          legalTemplate: business.legalDocuments.msa,
+          invoiceNumberPrefix: business.legalDocuments.invoice.numberPrefix,
+        },
       );
     } catch (cause) {
       throw new HttpError(

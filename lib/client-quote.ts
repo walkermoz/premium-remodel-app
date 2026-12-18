@@ -1,4 +1,5 @@
 import "server-only";
+import { getBusinessConfigForOrganization } from "./business-config";
 
 import { z } from "zod";
 import { isActiveScopeItem } from "./scope-archive";
@@ -16,35 +17,8 @@ import {
   type ClientScheduleItem,
 } from "./client-project-schedule";
 
-const quoteSchema = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  client: z.string(),
-  clientEmail: z.union([z.email(), z.literal("")]).optional(),
-  address: z.string(),
-  category: z.string(),
-  status: z.string(),
-  quoteNumber: z.string().optional(),
-  revisedDate: z.string().optional(),
-  clientPhone: z.string().optional(),
-  preparedBy: z.string().optional(),
-  preparedByPhone: z.string().optional(),
-  quoteSentAt: z.string().optional(),
-  quoteAcceptedAt: z.string().optional(),
-  quoteNotes: z.string().optional(),
-  priceDisplay: z.enum(["itemized", "project", "total"]).optional(),
-  quotePhotos: z
-    .array(
-      z.object({
-        attachmentId: z.uuid(),
-        kind: z.enum(["before", "example", "concept"]),
-        caption: z.string().max(120),
-      }),
-    )
-    .max(8)
-    .optional(),
-  updatedAt: z.string(),
-});
+// Public projection deliberately excludes staff-only fields.
+import { clientQuoteRecordSchema as quoteSchema } from "./client-quote-schema";
 
 const itemSchema = z.object({
   id: z.uuid(),
@@ -390,8 +364,13 @@ export async function readClientQuoteSource(
         : undefined,
   };
 
+  const business = await getBusinessConfigForOrganization(link.organization_id);
   const schedule: ClientScheduleItem[] = approved
-    ? await readClientProjectSchedule(link.organization_id, link.project_id)
+    ? await readClientProjectSchedule(
+        link.organization_id,
+        link.project_id,
+        business.portal,
+      )
     : [];
   const customerProjects: ClientPortalProject[] =
     access.emailTag !== null && currentEmail
@@ -405,7 +384,10 @@ export async function readClientQuoteSource(
         })
       : [];
   const combinedSchedule: ClientPortalScheduleItem[] =
-    options.includeCombinedSchedule && customerProjects.length > 1
+    business.portal.schedule &&
+    approved &&
+    options.includeCombinedSchedule &&
+    customerProjects.length > 1
       ? (
           await Promise.all(
             customerProjects.map(async (project) =>
@@ -413,6 +395,7 @@ export async function readClientQuoteSource(
                 await readClientProjectSchedule(
                   link.organization_id,
                   project.id,
+                  business.portal,
                 )
               ).map((item) => ({
                 ...item,
@@ -436,6 +419,7 @@ export async function readClientQuoteSource(
     view,
     organizationId: link.organization_id as string,
     schedule,
+    business,
     customerProjects,
     combinedSchedule,
     currentQuote: record.data as Quote,

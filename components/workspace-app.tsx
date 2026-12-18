@@ -1,4 +1,5 @@
 "use client";
+import { projectTypeOptions } from "@/lib/project-types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -210,6 +211,7 @@ export default function WorkspaceApp({
   const [projectTab, setProjectTab] = useState<ProjectTab>("Overview");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Project["status"]>("In progress");
+  const [projectTypeFilter, setProjectTypeFilter] = useState("");
   const [upcomingView, setUpcomingView] = useState<UpcomingView>("Calendar");
   const [view, setView] = useState("grid");
   const [sort, setSort] = useState("Recently updated");
@@ -980,6 +982,7 @@ export default function WorkspaceApp({
           ...quote,
           id: crypto.randomUUID(),
           sourceQuoteId: quote.id,
+          customFieldValues: undefined,
           status: "Planning",
           createdAt: now,
           updatedAt: now,
@@ -1296,6 +1299,7 @@ export default function WorkspaceApp({
     .filter(
       (p) =>
         p.status === filter &&
+        (!projectTypeFilter || p.category === projectTypeFilter) &&
         `${p.name} ${p.address} ${p.client} ${p.category}`
           .toLowerCase()
           .includes(search.toLowerCase()),
@@ -1834,7 +1838,11 @@ export default function WorkspaceApp({
                     }
                     setEditor({
                       kind: "quote",
-                      initialValues: quotePrefillFromLead(lead, contact),
+                      initialValues: quotePrefillFromLead(
+                        lead,
+                        contact,
+                        config.projectTypes,
+                      ),
                     });
                   }}
                 />
@@ -1906,7 +1914,11 @@ export default function WorkspaceApp({
                     setEditor({
                       kind: "quote",
                       initialValues: lead
-                        ? quotePrefillFromLead(lead, contact)
+                        ? quotePrefillFromLead(
+                            lead,
+                            contact,
+                            config.projectTypes,
+                          )
                         : {
                             client: contact.name,
                             clientEmail: contact.email,
@@ -2107,6 +2119,23 @@ export default function WorkspaceApp({
                       ))}
                     </div>
                     <label className="sort-select">
+                      <select
+                        aria-label="Filter projects by type"
+                        value={projectTypeFilter}
+                        onChange={(event) =>
+                          setProjectTypeFilter(event.target.value)
+                        }
+                      >
+                        <option value="">All project types</option>
+                        {projectTypeOptions(
+                          config.projectTypes,
+                          workspace.projects.map((item) => item.category),
+                        ).map((type) => (
+                          <option key={type}>{type}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="sort-select">
                       <SlidersHorizontal size={14} />
                       <select
                         aria-label="Sort projects"
@@ -2273,7 +2302,7 @@ export default function WorkspaceApp({
                     </label>
                     <span className="contractor-result-count" role="status">
                       {visibleContractors.length} of{" "}
-                      {workspace.contractors.length} {tradeContactObject.plural}
+                      {workspace.contractors.length}{" "} {tradeContactObject.plural}
                     </span>
                   </div>
                   <div className="contractor-list">

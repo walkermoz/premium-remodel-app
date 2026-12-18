@@ -2,8 +2,20 @@ import "server-only";
 import { supabaseAdmin } from "./supabase/server";
 import {
   deliverWebsiteLeadCopy,
+  websiteDeliveryDestination,
   type WebsiteLeadDeliveryJob,
 } from "./website-lead-delivery";
+
+export async function websiteDeliveryUrl(organizationId: string) {
+  if (organizationId !== process.env.SUPABASE_ORGANIZATION_ID) return undefined;
+  const destination = await supabaseAdmin()
+    .from("remodel_website_delivery_config")
+    .select("url")
+    .eq("organization_id", organizationId)
+    .maybeSingle();
+  if (destination.error) throw destination.error;
+  return websiteDeliveryDestination(destination.data?.url)?.href;
+}
 
 export async function processWebsiteLeadDeliveries(deliveryId?: string) {
   const admin = supabaseAdmin();
@@ -28,6 +40,7 @@ export async function processWebsiteLeadDeliveries(deliveryId?: string) {
     jobs.map(async (job) => {
       const outcome = await deliverWebsiteLeadCopy(job, {
         primaryOrganizationId: process.env.SUPABASE_ORGANIZATION_ID,
+        deliveryUrl: await websiteDeliveryUrl(job.organization_id),
       });
       const finished = await admin.rpc("remodel_finish_website_lead_delivery", {
         p_id: job.id,

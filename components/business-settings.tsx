@@ -1,12 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CustomFieldsSettingsEditor } from "./custom-fields-settings-editor";
+import { PortalSettingsEditor } from "./portal-settings-editor";
+import { ProjectTypesSettingsEditor } from "./project-types-settings-editor";
+import { LegalDocumentSettingsEditor } from "./legal-document-settings-editor";
 import CommunicationsSettingsEditor from "./communications-settings-editor";
 import BrandAssetPreview, {
   type BrandPreviewKind,
 } from "./brand-asset-preview";
 import type { BusinessConfig } from "@/lib/business-config";
 import {
+  businessConfigSchema,
   navigationFromRoles,
   organizationCapabilities,
   organizationCapabilityLabels,
@@ -67,6 +72,9 @@ const roleLabels: Record<WorkspaceGroup, string> = {
 };
 
 export type BusinessTab =
+  | "fields"
+  | "portal"
+  | "legal"
   | "brand"
   | "details"
   | "modules"
@@ -259,11 +267,31 @@ export default function BusinessSettings({
     try {
       if (demo)
         throw new Error("Business settings are available in a real workspace.");
+      const checked = businessConfigSchema.safeParse(config);
+      if (!checked.success) {
+        const issue = checked.error.issues[0];
+        const section =
+          (
+            {
+              customFields: "Custom fields",
+              projectTypes: "Company → Project types",
+              legalDocuments: "Paperwork",
+              portal: "Customer portal",
+              communications: "Email & text",
+              regional: "Company",
+              profile: "Company",
+              quotePreferences: "Quotes & payments",
+            } as Record<string, string>
+          )[String(issue.path[0])] || "Settings";
+        throw new Error(section + " — " + issue.message);
+      }
       const response = await fetch("/api/business-config", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
-          Object.fromEntries(changedSections.map((key) => [key, config[key]])),
+          Object.fromEntries(
+            changedSections.map((key) => [key, checked.data[key]]),
+          ),
         ),
       });
       const data = await response.json();
@@ -284,6 +312,41 @@ export default function BusinessSettings({
   return (
     <div className="business-settings-panel">
       <form className="settings-form" onSubmit={save}>
+        {activeTab === "fields" && canBusiness && (
+          <CustomFieldsSettingsEditor
+            value={config.customFields}
+            disabled={busy}
+            onChange={(customFields) =>
+              setConfig((current) => ({ ...current, customFields }))
+            }
+          />
+        )}
+        {activeTab === "portal" && canBusiness && (
+          <PortalSettingsEditor
+            value={config.portal}
+            disabled={busy}
+            invoices={config.features.agreements}
+            payments={
+              config.modules.payments &&
+              config.quotePreferences.paymentProvider === "stripe"
+            }
+            onChange={(portal) =>
+              setConfig((current) => ({ ...current, portal }))
+            }
+          />
+        )}
+        {activeTab === "legal" &&
+          config.features.agreements &&
+          capabilities.includes("agreements.manage") && (
+            <LegalDocumentSettingsEditor
+              projectTypes={config.projectTypes.options}
+              value={config.legalDocuments}
+              disabled={busy}
+              onChange={(legalDocuments) =>
+                setConfig((current) => ({ ...current, legalDocuments }))
+              }
+            />
+          )}
         {activeTab === "communications" && canBusiness && (
           <CommunicationsSettingsEditor
             value={config.communications}
@@ -298,6 +361,15 @@ export default function BusinessSettings({
           <div className="business-settings-content">
             <div className="business-panel-intro">
               <h3>Brand assets</h3>
+              {config.profile.logoUrl &&
+                !["/api/business-logo", "/images/logo.png"].includes(
+                  config.profile.logoUrl,
+                ) && (
+                  <p role="status">
+                    Your existing linked logo is web-only. Upload a copy here to
+                    include it in PDFs and email.
+                  </p>
+                )}
               <p>
                 Upload the versions used across your workspace and client
                 materials. Images are stored for this organization only.
@@ -634,6 +706,15 @@ export default function BusinessSettings({
                 </label>
               </div>
             </div>
+            {canBusiness && (
+              <ProjectTypesSettingsEditor
+                value={config.projectTypes}
+                disabled={busy}
+                onChange={(projectTypes) =>
+                  setConfig((current) => ({ ...current, projectTypes }))
+                }
+              />
+            )}
           </div>
         )}
         {activeTab === "modules" && (

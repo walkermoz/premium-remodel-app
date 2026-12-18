@@ -1,12 +1,12 @@
 import WorkspaceApp from "@/components/workspace-app";
-import { defaultBusinessConfig } from "@/lib/business-config";
+import { demoBusinessConfig } from "@/lib/business-config";
 import { BusinessProvider } from "@/components/business-context";
 export default async function Demo({
   searchParams,
 }: {
   searchParams: Promise<{ as?: string; scenario?: string }>;
 }) {
-  const config = defaultBusinessConfig();
+  const config = demoBusinessConfig();
   config.features.priceBook = true;
   config.quotePreferences.showPriceBookPicker = true;
   const params = await searchParams;

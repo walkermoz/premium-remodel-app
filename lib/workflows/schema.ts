@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { workTimeZone } from "../work";
 
 export const workflowSchemaVersion = 1 as const;
 
@@ -213,7 +214,7 @@ export const workflowSettingsSchema = z.object({
         return false;
       }
     }, "Choose a valid IANA timezone.")
-    .default("America/New_York"),
+    .default(workTimeZone),
   communicationWindow: z
     .object({
       enabled: z.boolean().default(false),

@@ -16,14 +16,28 @@ export type ConditionTrace = {
 function objectValue(value: unknown, key: string): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value))
     return undefined;
+  if (key === "customFieldValues" || !Object.hasOwn(value, key))
+    return undefined;
   return (value as Record<string, unknown>)[key];
+}
+
+// Whole-record substitutions (including nested action outputs) must enforce
+// the same boundary as individual paths and changed-field events.
+function sharedValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sharedValue);
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => key !== "customFieldValues")
+      .map(([key, item]) => [key, sharedValue(item)]),
+  );
 }
 
 export function resolveWorkflowPath(
   context: WorkflowContext,
   path: string,
 ): unknown {
-  return path.split(".").reduce<unknown>(objectValue, context);
+  return sharedValue(path.split(".").reduce<unknown>(objectValue, context));
 }
 
 export function resolveWorkflowOperand(

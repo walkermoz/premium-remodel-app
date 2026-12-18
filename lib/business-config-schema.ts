@@ -1,5 +1,15 @@
 import { z } from "zod";
 import {
+  customFieldsSettingsSchema,
+  defaultCustomFields,
+} from "./custom-fields";
+import { portalSettingsSchema, portalDefaults } from "./portal-settings";
+import { projectTypesSchema, defaultProjectTypes } from "./project-types";
+import {
+  legalDocumentSettingsSchema,
+  defaultLegalDocumentSettings,
+} from "./legal-document-settings";
+import {
   communicationsSettingsSchema,
   communicationsDefaults,
 } from "./communications-settings";
@@ -224,6 +234,7 @@ const brandAssetUrl = (asset: "logo-dark" | "logo-mark" | "banner") =>
     .default("");
 
 export const businessConfigSchema = z.object({
+  savedAt: z.string().optional(),
   profile: z.object({
     name: z
       .string()
@@ -256,7 +267,7 @@ export const businessConfigSchema = z.object({
           value === "" || value.startsWith("/") || /^https:\/\//i.test(value),
         "Use an HTTPS logo URL or an app-relative path.",
       )
-      .default("/images/logo.png"),
+      .default(""),
     logoDarkUrl: brandAssetUrl("logo-dark"),
     logoMarkUrl: brandAssetUrl("logo-mark"),
     bannerUrl: brandAssetUrl("banner"),
@@ -336,6 +347,12 @@ export const businessConfigSchema = z.object({
     showCustomerLineItemPrices: z.boolean().default(true),
     paymentProvider: z.enum(organizationPaymentProviderIds).default("stripe"),
   }),
+  customFields: customFieldsSettingsSchema.default(defaultCustomFields),
+  portal: portalSettingsSchema.default(portalDefaults),
+  projectTypes: projectTypesSchema.default(defaultProjectTypes),
+  legalDocuments: legalDocumentSettingsSchema.default(() =>
+    defaultLegalDocumentSettings(false),
+  ),
   communications: communicationsSettingsSchema.default(communicationsDefaults),
   navigation: z
     .array(z.enum(navigationPages))

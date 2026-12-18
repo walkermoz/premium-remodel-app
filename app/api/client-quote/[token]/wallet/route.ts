@@ -62,6 +62,7 @@ export async function POST(
       link.organization_id,
     );
     if (
+      !business.portal.wallet ||
       !business.features.payments ||
       business.quotePreferences.paymentProvider !== "stripe" ||
       !(await organizationStripeEnabled(link.organization_id))

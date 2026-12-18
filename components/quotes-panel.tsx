@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useBusinessConfig } from "./business-context";
+import { defaultProjectTypes, projectTypeOptions } from "@/lib/project-types";
 import { renderCommunicationTemplate } from "@/lib/communications-settings";
 import {
   ArrowLeft,
@@ -192,6 +194,8 @@ export default function QuotesPanel({
   canEdit: boolean;
   onRefresh: () => Promise<void>;
 }) {
+  const types = useBusinessConfig()?.projectTypes || defaultProjectTypes;
+  const [projectTypeFilter, setProjectTypeFilter] = useState("");
   const regional = useRegionalFormat();
   const [filter, setFilter] = useState("Active");
   const [importOpen, setImportOpen] = useState(false);
@@ -205,6 +209,7 @@ export default function QuotesPanel({
   const visible = quotes
     .filter(
       (quote) =>
+        (!projectTypeFilter || quote.category === projectTypeFilter) &&
         (filter === "Junk"
           ? Boolean(quote.junkedAt)
           : !quote.junkedAt &&
@@ -314,6 +319,21 @@ export default function QuotesPanel({
           <span>Close rate (won ÷ sent)</span>
         </article>
       </div>
+      <label className="sort-select">
+        <select
+          aria-label="Filter quotes by type"
+          value={projectTypeFilter}
+          onChange={(event) => setProjectTypeFilter(event.target.value)}
+        >
+          <option value="">All project types</option>
+          {projectTypeOptions(
+            types,
+            quotes.map((quote) => quote.category),
+          ).map((type) => (
+            <option key={type}>{type}</option>
+          ))}
+        </select>
+      </label>
       <div className="filter-tabs quote-filters" aria-label="Filter quotes">
         {["Active", "All quotes", ...quoteStatuses, "Junk"].map((status) => (
           <button

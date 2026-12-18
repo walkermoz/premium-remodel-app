@@ -13,6 +13,7 @@ import {
   resolveSettingsSection,
   type SettingsSection,
 } from "@/lib/settings-navigation";
+import WebsiteSourcesSettings from "./website-sources-settings";
 import BusinessSettings, { type BusinessTab } from "./business-settings";
 import GenerationSettings from "./generation-settings";
 import { AppearanceSettings } from "./theme-controls";
@@ -32,6 +33,8 @@ import OrganizationLifecycleSettings from "./organization-lifecycle-settings";
 
 const businessEditors: Partial<Record<SettingsSection, BusinessTab>> = {
   company: "details",
+  portal: "portal",
+  fields: "fields",
   brand: "brand",
   communications: "communications",
   quotes: "quotes",
@@ -73,7 +76,10 @@ export default function SettingsPanel({
   const hasCapability = (capability: OrganizationCapability) =>
     user.group === "owner" ||
     config.rolePermissions[user.group].includes(capability);
-  const businessTab = businessEditors[visibleSection];
+  const businessTab =
+    visibleSection === "paperwork" && config.features.agreements
+      ? "legal"
+      : businessEditors[visibleSection];
   const searchResults = sections.filter((item) =>
     matchesSettingsSearch(item, query),
   );
@@ -217,6 +223,9 @@ export default function SettingsPanel({
               onDirtyChange={onDirtyChange}
             />
           </div>
+          {visibleSection === "websites" && (
+            <WebsiteSourcesSettings demo={demo} />
+          )}
           {visibleSection === "paperwork" && (
             <AgreementTemplatesSettings demo={demo} />
           )}

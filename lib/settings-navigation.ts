@@ -11,7 +11,8 @@ export const settingsSections = [
     group: "Business",
     label: "Company",
     description: "Contact details, service area, and regional preferences.",
-    keywords: "name website phone email address timezone locale region",
+    keywords:
+      "name website phone email address timezone locale region project types categories",
     capabilities: ["business.manage", "compliance.manage"],
   },
   {
@@ -39,6 +40,15 @@ export const settingsSections = [
       "Customer pricing, quote terms, and offline payment instructions.",
     keywords: "price costs pricebook checks payee stripe pdf terms",
     capabilities: ["business.manage", "compliance.manage"],
+  },
+  {
+    id: "portal",
+    group: "Business",
+    label: "Customer portal",
+    description: "Choose what customers can see and do on their project pages.",
+    keywords:
+      "client schedule calendar tasks working hours requests invoices wallet",
+    capabilities: ["business.manage"],
   },
   {
     id: "paperwork",
@@ -80,6 +90,23 @@ export const settingsSections = [
     description: "Your display preferences and app installation.",
     keywords: "theme dark light install pwa display",
     capabilities: [],
+  },
+  {
+    id: "fields",
+    group: "Advanced",
+    label: "Custom fields",
+    description:
+      "Extra information for your team on contacts, projects, and quotes.",
+    keywords: "properties metadata staff internal custom fields",
+    capabilities: ["business.manage"],
+  },
+  {
+    id: "websites",
+    group: "Advanced",
+    label: "Website connections",
+    description: "Manage the websites that can submit leads for your business.",
+    keywords: "intake leads domains DNS sources verification",
+    capabilities: ["business.manage"],
   },
   {
     id: "modules",

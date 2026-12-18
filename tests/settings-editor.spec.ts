@@ -235,3 +235,35 @@ test("disabling a feature keeps its payment provider configuration for restorati
     page.getByLabel("Payment method for online links"),
   ).toBeEnabled();
 });
+
+test("portal hours, schedule publishing and requests survive the real editor save and reload", async ({
+  page,
+}) => {
+  const { patches } = await mountSettings(page);
+  const open = () =>
+    page.getByRole("button", { name: "Customer portal", exact: true }).click();
+  await open();
+  await page.getByLabel("Working hours").fill("Monday–Thursday, 8–4");
+  await page.getByLabel("Tasks on the calendar").selectOption("shared");
+  await page.getByLabel("Allow new service requests").uncheck();
+  await page
+    .getByLabel("Include task descriptions and scope details")
+    .uncheck();
+  const refresh = page.waitForResponse("http://settings.test/fixture-config");
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect.poll(() => patches.length).toBe(1);
+  expect(patches[0]).toMatchObject({
+    portal: {
+      tasks: "shared",
+      descriptions: false,
+      requests: false,
+      workingHours: "Monday–Thursday, 8–4",
+    },
+  });
+  await refresh;
+  await open();
+  await expect(page.getByLabel("Working hours")).toHaveValue(
+    "Monday–Thursday, 8–4",
+  );
+  await expect(page.getByLabel("Allow new service requests")).not.toBeChecked();
+});

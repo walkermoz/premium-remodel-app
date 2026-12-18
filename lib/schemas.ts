@@ -1,3 +1,4 @@
+import { customFieldValuesSchema } from "./custom-fields";
 import { z } from "zod";
 import { msaPermitValues } from "./msa-permits";
 import {
@@ -28,6 +29,7 @@ const date = z
 const amount = z.number().finite().min(0).max(1_000_000_000);
 const taskStatus = z.enum(["To do", "In progress", "Done"]);
 const projectFields = {
+  customFieldValues: customFieldValuesSchema.optional(),
   name: short.min(1),
   address: short,
   client: short,
@@ -118,6 +120,7 @@ function projectSchema(today: () => string) {
 
 export const schemas = {
   contact: z.object({
+    customFieldValues: customFieldValuesSchema.optional(),
     firstName: short.min(1),
     lastName: short,
     name: short.min(1),
@@ -347,6 +350,7 @@ export const schemas = {
   project: projectSchema(workToday),
   task: z
     .object({
+      customerVisible: z.boolean().optional(),
       assignedUserId: z.union([z.uuid(), z.literal("")]).optional(),
       projectId: short.min(1),
       title: short.min(1),

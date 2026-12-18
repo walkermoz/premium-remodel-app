@@ -1,7 +1,3 @@
-// This is the existing Premium Remodel destination, never a caller-supplied URL.
-export const WEBSITE_LEAD_GHL_URL =
-  "https://services.leadconnectorhq.com/hooks/agXjSOKxwsf6Q0ZTUVdd/webhook-trigger/6b560993-57f6-44a6-b567-ed434ec1b622";
-
 export type WebsiteLeadDeliveryJob = {
   id: string;
   organization_id: string;
@@ -22,24 +18,37 @@ export function requestsBackgroundLeadDelivery(input: {
   organizationId: string;
   primaryOrganizationId?: string;
   fromPortal: boolean;
+  verifiedLegacySource?: boolean;
 }) {
   return (
     new URL(input.url).searchParams.get("background_delivery") === "1" &&
     !input.fromPortal &&
     Boolean(input.primaryOrganizationId) &&
     input.organizationId === input.primaryOrganizationId &&
-    (input.origin === "https://www.premiumremodel.com" ||
-      input.origin === "https://premiumremodel.com" ||
-      /^https:\/\/plhi(?:-[a-z0-9-]+)?-walkermozs-projects\.vercel\.app$/.test(
-        input.origin,
-      ))
+    input.verifiedLegacySource === true
   );
+}
+
+export function websiteDeliveryDestination(value?: string) {
+  try {
+    const destination = new URL(value || "");
+    if (
+      destination.protocol === "https:" &&
+      !destination.username &&
+      !destination.password
+    )
+      return destination;
+  } catch {
+    // Leave delivery with the original website when no endpoint is configured.
+  }
+  return null;
 }
 
 export async function deliverWebsiteLeadCopy(
   job: WebsiteLeadDeliveryJob,
   options: {
     primaryOrganizationId?: string;
+    deliveryUrl?: string;
     request?: typeof fetch;
     timeoutMs?: number;
     now?: () => number;
@@ -55,13 +64,21 @@ export async function deliverWebsiteLeadCopy(
         "Delivery organization does not match the configured website organization.",
     };
 
+  const destination = websiteDeliveryDestination(options.deliveryUrl);
+  if (!destination) {
+    return {
+      status: "needs_attention",
+      error:
+        "Website delivery destination is not configured for this organization.",
+    };
+  }
   const controller = new AbortController();
   const timeout = setTimeout(
     () => controller.abort(),
     options.timeoutMs ?? 8_000,
   );
   try {
-    const response = await (options.request ?? fetch)(WEBSITE_LEAD_GHL_URL, {
+    const response = await (options.request ?? fetch)(destination.toString(), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

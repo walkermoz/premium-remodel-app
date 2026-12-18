@@ -1,3 +1,4 @@
+import { premiumProjectTypes } from "../lib/project-types";
 import { test, expect } from "@playwright/test";
 import {
   countsTowardCloseRate,
@@ -91,7 +92,9 @@ test("quote defaults carry the available lead and contact details", () => {
     updatedAt: baseLead.updatedAt,
   };
 
-  expect(quotePrefillFromLead(baseLead, contact)).toMatchObject({
+  expect(
+    quotePrefillFromLead(baseLead, contact, premiumProjectTypes),
+  ).toMatchObject({
     name: "Brad Smith · Patio door",
     client: "Brad Smith",
     clientEmail: "brad@example.com",
@@ -106,10 +109,14 @@ test("quote defaults carry the available lead and contact details", () => {
 
 test("garage and ADU leads preselect the matching quote project type", () => {
   expect(
-    quotePrefillFromLead({
-      ...baseLead,
-      project: "Garage & ADU",
-    }).category,
+    quotePrefillFromLead(
+      {
+        ...baseLead,
+        project: "Garage & ADU",
+      },
+      undefined,
+      premiumProjectTypes,
+    ).category,
   ).toBe("Garage & ADU");
 });
 

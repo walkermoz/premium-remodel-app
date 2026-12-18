@@ -1185,7 +1185,7 @@ export default function WorkflowAutomationPanel({
   canManage: boolean;
   communications?: CommunicationsSettings;
 }) {
-  const { date, dateTime } = useRegionalFormat();
+  const { date, dateTime, timezone } = useRegionalFormat();
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
   const [detail, setDetail] = useState<WorkflowDetail | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -1444,7 +1444,7 @@ export default function WorkflowAutomationPanel({
                   "website-lead-intake",
                   "Website lead intake",
                   "Capture website inquiries as Contacts and Leads.",
-                  websiteLeadWorkflowSeed(),
+                  websiteLeadWorkflowSeed({ timezone }),
                   false,
                 );
           replaceDetail(next);
@@ -1480,7 +1480,7 @@ export default function WorkflowAutomationPanel({
         setLoading(false);
       }
     },
-    [businessName, demo, replaceDetail],
+    [businessName, demo, replaceDetail, timezone],
   );
 
   useEffect(() => {
@@ -1494,7 +1494,7 @@ export default function WorkflowAutomationPanel({
             "website-lead-intake",
             "Website lead intake",
             "Capture website inquiries as Contacts and Leads.",
-            websiteLeadWorkflowSeed(),
+            websiteLeadWorkflowSeed({ timezone }),
             false,
           );
           const sms = demoDetail(
@@ -1532,7 +1532,7 @@ export default function WorkflowAutomationPanel({
     return () => {
       active = false;
     };
-  }, [demo, loadDetail]);
+  }, [demo, loadDetail, timezone]);
 
   useEffect(() => {
     let active = true;

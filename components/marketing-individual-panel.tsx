@@ -1,4 +1,5 @@
 "use client";
+import { useBusinessConfig } from "./business-context";
 
 import { useMemo, useRef, useState } from "react";
 import {
@@ -362,6 +363,7 @@ export function IndividualCampaignDetail({
   action: (payload: object) => Promise<unknown>;
   refresh: () => Promise<void>;
 }) {
+  const business=useBusinessConfig();
   const [demoAdded, setDemoAdded] = useState<MarketingDelivery[]>([]);
   const [demoFormat, setDemoFormat] = useState<MarketingEmailFormat | null>(
     null,
@@ -513,12 +515,9 @@ export function IndividualCampaignDetail({
                   delivery.email_format,
                   displayedFormat,
                 ),
-                logoUrl: new URL(
-                  "/images/logo.png",
-                  window.location.origin,
-                ).toString(),
-                website: "https://premiumremodel.com",
-                phone: "(919) 454-4012",
+                logoUrl: business?.profile.logoUrl ? new URL(business.profile.logoUrl,window.location.origin).toString() : "",
+                website:business?.profile.website || "",
+                phone:business?.profile.phone || "",
               },
               true,
             ).html;

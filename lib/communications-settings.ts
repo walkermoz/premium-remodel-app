@@ -15,6 +15,7 @@ export type CommunicationValues = Partial<
   Record<(typeof communicationVariables)[number], string>
 >;
 export const communicationTemplateVariables = {
+  portal: ["business.name"],
   quote: [
     "business.name",
     "customer.name",
@@ -61,12 +62,15 @@ const template = (
 export const communicationsDefaults = {
   defaultEmailFormat: "branded" as const,
   plainSignature: "",
+  portalSubjectTemplate: "Your {{business.name}} client portal link",
+  portalBodyTemplate:
+    "Use the private link below to open your {{business.name}} client portal. If you did not request this link, you can ignore this email.",
   quoteSubjectTemplate: "Quote for {{quote.name}}",
   quoteBodyTemplate:
     "Hi {{customer.firstName}},\n\nI’ve attached your quote for {{quote.name}}. You can review it using the private portal link below.\n\nPlease reply with any questions.\n\nThanks,\n{{sender.firstName}} from {{business.name}}",
   paperworkSubjectTemplate: "Paperwork to complete: {{paperwork.name}}",
   paperworkBodyTemplate:
-    "Hello {{recipient.name}},\n\nYour {{paperwork.name}} is ready to review and complete. Use the secure button below to open your paperwork.",
+    "Hello {{recipient.name}},\n\nYour {{paperwork.name}} is ready to review and complete. Use the private link below to open your paperwork.",
   leadSubjectTemplate: "We received your project request",
   leadBodyTemplate:
     "Hi {{customer.firstName}},\n\nThanks for reaching out to {{business.name}}. We received your project request and will review the details before following up about next steps.\n\nIf there is anything else we should know, you can reply directly to this email.\n\nThanks,\n{{business.name}} Team",
@@ -84,6 +88,15 @@ export const premiumCommunicationsDefaults = {
 export const communicationsSettingsSchema = z.object({
   defaultEmailFormat: z.enum(["branded", "text"]).default("branded"),
   plainSignature: z.string().trim().max(2000).default(""),
+  portalSubjectTemplate: template(180, "portal")
+    .refine(
+      (value) => !/[\r\n\x00-\x1f\x7f]/.test(value),
+      "Use a single-line email subject.",
+    )
+    .default(communicationsDefaults.portalSubjectTemplate),
+  portalBodyTemplate: template(5000, "portal").default(
+    communicationsDefaults.portalBodyTemplate,
+  ),
   quoteSubjectTemplate: template(180, "quote")
     .refine(
       (value) => !/[\r\n\x00-\x1f\x7f]/.test(value),
