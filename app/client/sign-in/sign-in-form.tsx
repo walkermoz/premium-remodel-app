@@ -5,8 +5,10 @@ import styles from "./sign-in.module.css";
 
 export default function SignInForm({
   organizationId,
+  sourceId,
 }: {
   organizationId?: string;
+  sourceId?: string;
 }) {
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
@@ -21,7 +23,7 @@ export default function SignInForm({
       const response = await fetch("/api/client-access/request", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, organizationId }),
+        body: JSON.stringify({ email, organizationId, sourceId }),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));

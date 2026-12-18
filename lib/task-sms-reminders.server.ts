@@ -69,6 +69,8 @@ async function processReminder(claim: ClaimedReminder) {
       .map((row) => row.data as Task)
       .filter(
         (task) =>
+          task.customerVisible !== false &&
+          (business.portal.tasks !== "shared" || task.customerVisible === true) &&
           task.status !== "Done" &&
           (!task.startTime || task.startTime > localTime),
       )

@@ -70,7 +70,7 @@ export async function POST(
     if (!signerNamesMatch(input.signedName, agreement.owner))
       throw new HttpError(
         400,
-        "The signer name must match the owner named in this agreement. Contact Premium Remodel to correct it.",
+        "The signer name must match the owner named in this agreement. Contact the company to correct it.",
       );
     const now = new Date(
       Math.max(Date.now(), Date.parse(row.updated_at) + 1),
@@ -121,8 +121,8 @@ export async function POST(
     let emailWarning: string | undefined;
     try {
       const pdf = await buildMsaPdf(signed);
-      const subject = "Your signed Premium Remodel agreement";
-      const message = `Hello ${signed.owner},\n\nYour signed Master Services Agreement is attached, including the completed Notice of Cancellation. You can also download it from your private quote page.\n\nThe deposit is now available to pay online or by check. Work begins after the deposit is received.\n\nPremium Remodel`;
+      const subject = `Your signed ${source.business.profile.name} agreement`;
+      const message = `Hello ${signed.owner},\n\nYour signed Master Services Agreement is attached, including the completed Notice of Cancellation. You can also download it from your private quote page.\n\n${source.business.profile.name}`;
       const messageId = await sendMsaEmail({
         organizationId: source.organizationId,
         to: signed.ownerEmail,
@@ -158,7 +158,7 @@ export async function POST(
       }
     } catch {
       emailWarning =
-        "The agreement was signed, but we could not confirm delivery of the email copy. Download the signed PDF now or contact Premium Remodel.";
+        "The agreement was signed, but we could not confirm delivery of the email copy. Download the signed PDF now or contact the company.";
     }
     return Response.json(
       { signed: true, signedAt: now, emailWarning },

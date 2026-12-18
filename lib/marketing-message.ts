@@ -1,6 +1,7 @@
 import { escapeEmailHtml, renderBusinessEmail } from "./email-template";
 import type { MarketingEmailFormat } from "./marketing-types";
 import type { GmailSignature } from "./gmail-signature-types";
+import { appendPlainSignature } from "./communications-settings";
 
 export type MarketingMessageContent = {
   sender: string;
@@ -23,11 +24,16 @@ export function renderMarketingMessage(
   if (input.emailFormat === "text") {
     const body = input.body;
     const signature = input.signature;
+    // If the complete signature was already pasted into the approved message,
+    // replace that exact tail with its rich version instead of showing it twice.
+    const signatureText = signature?.text.trim() || "";
+    const htmlBody =
+      signature?.html && signatureText && body.trimEnd().endsWith(signatureText)
+        ? body.trimEnd().slice(0, -signatureText.length).trimEnd()
+        : body;
     return {
-      text: signature?.html
-        ? `${body.trimEnd()}\n\n${signature.text}`.trimEnd()
-        : input.body,
-      html: `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:24px;background:#fff;color:#111;font:15px/1.6 Arial,sans-serif"><div style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeEmailHtml(body)}</div>${signature?.html ? `<div style="margin-top:20px;font:13px/1.4 Arial,sans-serif">${signature.html}</div>` : ""}</body></html>`,
+      text: appendPlainSignature(body, signature?.text || ""),
+      html: `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:24px;background:#fff;color:#111;font:15px/1.6 Arial,sans-serif"><div style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeEmailHtml(signature?.html ? htmlBody : appendPlainSignature(body, signature?.text || ""))}</div>${signature?.html ? `<div style="margin-top:20px;font:13px/1.4 Arial,sans-serif">${signature.html}</div>` : ""}</body></html>`,
     };
   }
   const logoSrc = input.logo

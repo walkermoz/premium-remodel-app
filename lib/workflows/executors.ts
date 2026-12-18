@@ -11,6 +11,7 @@ import {
 import { sendWebsiteLeadAcknowledgement } from "../lead-email";
 import { renderLeadAcknowledgement } from "../email-template";
 import { websiteLeadSmsBody } from "../lead-sms-copy";
+import { resolveLeadWorkflowMessage } from "../communications-settings";
 import {
   applySmsComplianceEvent,
   sendCustomerSms,
@@ -103,10 +104,9 @@ function mappedFields(node: WorkflowNode, context: WorkflowContext) {
     Parameters<typeof resolveWorkflowOperand>[1]
   >;
   return Object.fromEntries(
-    Object.entries(fields).map(([key, operand]) => [
-      key,
-      resolveWorkflowOperand(context, operand),
-    ]),
+    Object.entries(fields)
+      .filter(([key]) => key !== "customFieldValues")
+      .map(([key, operand]) => [key, resolveWorkflowOperand(context, operand)]),
   );
 }
 
@@ -182,6 +182,7 @@ async function recordWebsiteLeadDelivery(
   if (
     !["contact", "lead", "quote", "project", "task"].includes(kind) ||
     !id ||
+    field === "customFieldValues" ||
     !/^[A-Za-z][A-Za-z0-9_]{0,79}$/.test(field)
   )
     return;
@@ -689,22 +690,26 @@ handlers.set("communication.sendEmail", async (input) => {
   );
   const missing = String(input.node.config.missingValueBehavior || "skip") as
     "blank" | "fallback" | "skip" | "error";
+  const currentBusiness = await getBusinessConfigForOrganization(
+    input.organizationId,
+  );
+  const configuredMessage = resolveLeadWorkflowMessage(
+    input.node,
+    currentBusiness.communications,
+    "email",
+  );
   const subject = interpolateWorkflowText(
-    String(input.node.config.subject || ""),
+    configuredMessage.subject,
     input.context,
     {
       missing,
       fallback: String(input.node.config.fallbackValue || ""),
     },
   );
-  const body = interpolateWorkflowText(
-    String(input.node.config.body || ""),
-    input.context,
-    {
-      missing,
-      fallback: String(input.node.config.fallbackValue || ""),
-    },
-  );
+  const body = interpolateWorkflowText(configuredMessage.body, input.context, {
+    missing,
+    fallback: String(input.node.config.fallbackValue || ""),
+  });
   if (subject.skipped || body.skipped) {
     if (tracksDelivery)
       await recordWebsiteLeadDelivery(input, "emailAcknowledgement", {
@@ -726,6 +731,14 @@ handlers.set("communication.sendEmail", async (input) => {
       organizationId: input.organizationId,
       recipientEmail: recipient,
       firstName: String(input.event.payload.firstName || ""),
+      customerName: String(
+        input.event.payload.name || input.event.payload.firstName || "",
+      ),
+      project: String(input.event.payload.project || ""),
+      subject: subject.value,
+      body: body.value,
+      emailFormat:
+        configuredMessage.presentation === "plain" ? "text" : "branded",
     });
     if (sent.status === "failed") {
       await recordWebsiteLeadDelivery(input, "emailAcknowledgement", {
@@ -764,9 +777,18 @@ handlers.set("communication.sendEmail", async (input) => {
         contactId,
         channel: "email",
         recipient,
-        subject: "We received your remodel request",
+        subject: subject.value,
         body: renderLeadAcknowledgement({
           firstName,
+          customerName: String(input.event.payload.name || firstName),
+          project: String(input.event.payload.project || ""),
+          communications: {
+            ...businessConfig.communications,
+            defaultEmailFormat:
+              configuredMessage.presentation === "plain" ? "text" : "branded",
+            leadSubjectTemplate: subject.value,
+            leadBodyTemplate: body.value,
+          },
           business: {
             name: businessConfig.profile.name,
             website: businessConfig.profile.website,
@@ -806,8 +828,7 @@ handlers.set("communication.sendEmail", async (input) => {
       recipient,
       subject: subject.value,
       body: body.value,
-      presentation:
-        input.node.config.presentation === "business" ? "business" : "plain",
+      presentation: configuredMessage.presentation,
       ...(contactId ? { contactId } : {}),
       idempotencyKey: input.idempotencyKey,
     });
@@ -895,17 +916,39 @@ handlers.set("communication.sendSms", async (input) => {
   const missing = String(input.node.config.missingValueBehavior || "skip") as
     "blank" | "fallback" | "skip" | "error";
   let body: string;
+  const currentBusiness = await getBusinessConfigForOrganization(
+    input.organizationId,
+  );
+  const configuredMessage = resolveLeadWorkflowMessage(
+    input.node,
+    currentBusiness.communications,
+    "sms",
+  );
   if (input.node.config.templateKey === "website-lead-acknowledgement") {
     const business = await getBusinessConfigForOrganization(
       input.organizationId,
     );
-    body = websiteLeadSmsBody(
-      business.profile.name,
-      String(input.event.payload.project || ""),
+    const rendered = interpolateWorkflowText(
+      configuredMessage.body,
+      input.context,
+      { missing, fallback: String(input.node.config.fallbackValue || "") },
     );
+    if (rendered.skipped)
+      return {
+        status: "skipped",
+        summary: "SMS skipped because a required value is missing.",
+      };
+    body =
+      rendered.value ||
+      websiteLeadSmsBody(
+        business.profile.name,
+        String(input.event.payload.project || ""),
+        business.communications,
+        String(input.event.payload.name || ""),
+      );
   } else {
     const rendered = interpolateWorkflowText(
-      String(input.node.config.body || ""),
+      configuredMessage.body,
       input.context,
       {
         missing,
@@ -1073,6 +1116,13 @@ handlers.set("communication.internalNotification", async (input) => {
       });
     return { status: "skipped", summary: "Internal notification is disabled." };
   }
+  if (!isOriginalOrganization(input.organizationId))
+    return unavailableConnectionResult(
+      "Use a workspace webhook for internal notifications.",
+    );
+  const businessName = (
+    await getBusinessConfigForOrganization(input.organizationId)
+  ).profile.name;
   const title = interpolateWorkflowText(
     String(input.node.config.title || ""),
     input.context,
@@ -1083,17 +1133,20 @@ handlers.set("communication.internalNotification", async (input) => {
   ).value;
   const result =
     input.node.config.templateKey === "website-lead-team-notification"
-      ? await sendDiscordLeadNotification({
-          first_name: String(input.event.payload.firstName || ""),
-          last_name: String(input.event.payload.lastName || ""),
-          email: String(input.event.payload.email || ""),
-          phone: String(input.event.payload.phone || ""),
-          zip: String(input.event.payload.zip || ""),
-          address: String(input.event.payload.address || ""),
-          project: String(input.event.payload.project || ""),
-          project_description: String(input.event.payload.description || ""),
-        })
-      : await sendDiscordWorkflowNotification({ title, body });
+      ? await sendDiscordLeadNotification(
+          {
+            first_name: String(input.event.payload.firstName || ""),
+            last_name: String(input.event.payload.lastName || ""),
+            email: String(input.event.payload.email || ""),
+            phone: String(input.event.payload.phone || ""),
+            zip: String(input.event.payload.zip || ""),
+            address: String(input.event.payload.address || ""),
+            project: String(input.event.payload.project || ""),
+            project_description: String(input.event.payload.description || ""),
+          },
+          businessName,
+        )
+      : await sendDiscordWorkflowNotification({ title, body, businessName });
   if (input.node.config.templateKey === "website-lead-team-notification")
     await recordWebsiteLeadDelivery(input, "discordNotification", {
       ...result,
@@ -1147,16 +1200,20 @@ handlers.set("integration.webhook", async (input) => {
       );
     }
 
-    const result = await sendDiscordLeadNotification({
-      first_name: String(input.event.payload.firstName || ""),
-      last_name: String(input.event.payload.lastName || ""),
-      email: String(input.event.payload.email || ""),
-      phone: String(input.event.payload.phone || ""),
-      zip: String(input.event.payload.zip || ""),
-      address: String(input.event.payload.address || ""),
-      project: String(input.event.payload.project || ""),
-      project_description: String(input.event.payload.description || ""),
-    });
+    const result = await sendDiscordLeadNotification(
+      {
+        first_name: String(input.event.payload.firstName || ""),
+        last_name: String(input.event.payload.lastName || ""),
+        email: String(input.event.payload.email || ""),
+        phone: String(input.event.payload.phone || ""),
+        zip: String(input.event.payload.zip || ""),
+        address: String(input.event.payload.address || ""),
+        project: String(input.event.payload.project || ""),
+        project_description: String(input.event.payload.description || ""),
+      },
+      (await getBusinessConfigForOrganization(input.organizationId)).profile
+        .name,
+    );
     if (websiteLeadRequest)
       await recordWebsiteLeadDelivery(input, "discordNotification", {
         ...result,

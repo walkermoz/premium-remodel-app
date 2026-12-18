@@ -99,6 +99,7 @@ const connections = [
     imported_events: [],
   },
 ];
+let configuredTimeZone = "America/New_York";
 const records: Row[] = [
   {
     organization_id: org,
@@ -175,9 +176,16 @@ globalThis.fetch = async (input, init) => {
         ? connections
         : table === "remodel_records"
           ? records
-          : table === "organizations"
-            ? [{ id: org, name: "Premium Remodel" }]
-            : [];
+          : table === "remodel_business_config"
+            ? [
+                {
+                  organization_id: org,
+                  regional: { timezone: configuredTimeZone },
+                },
+              ]
+            : table === "organizations"
+              ? [{ id: org, name: "Premium Remodel" }]
+              : [];
     const selected = rows.filter((row) => matches(row, url));
     if (req.method === "PATCH") {
       const body = await req.json();
@@ -274,6 +282,29 @@ assert.deepEqual(connection.imported_events, beforeFailure);
 assert.ok(connection.last_error);
 assert.equal(connection.sync_lock_token, null);
 failPrimary = false;
+
+// Changing company timezone re-exports the app's wall time; it must not
+// misinterpret the old Google instant as an edit and move scheduled work.
+configuredTimeZone = "America/Los_Angeles";
+await syncUserGoogleCalendar(request, user);
+assert.equal(records[1].data.startTime, "10:00");
+assert.equal(remote.start.timeZone, "America/Los_Angeles");
+assert.equal(remote.start.dateTime, "2026-12-10T10:00:00");
+assert.equal(connection.schedule_state[entry.id].timeZone, configuredTimeZone);
+assert.equal(
+  connection.imported_events.find((event: Row) => event.calendar === "personal")
+    .startTime,
+  "07:00",
+);
+// After the zone transition, a real Google move imports in the saved timezone.
+remote = {
+  ...remote,
+  start: { dateTime: "2026-12-10T20:00:00Z" },
+  end: { dateTime: "2026-12-10T21:00:00Z" },
+};
+await syncUserGoogleCalendar(request, user);
+assert.equal(records[1].data.startTime, "12:00");
+assert.equal(records[1].data.endTime, "13:00");
 
 // Google cancellation lacks extended properties: the saved event ID still links it correctly.
 remote = { id: "remote-task", status: "cancelled" };

@@ -1,3 +1,7 @@
+import {
+  settingsTestOrigin,
+  selectSettingsSection,
+} from "./settings-section-helper";
 import { test, expect } from "@playwright/test";
 import {
   generationProjectTypes,
@@ -57,10 +61,7 @@ test("Generate accepts photos, adapts styles, preserves drafts and saves a sampl
   await page.getByText("Coastal", { exact: true }).click();
   await page.getByLabel("Additional details").fill("White railings");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("button", { name: /Workspace/ })
-    .click();
+  await selectSettingsSection(page, "Image generation");
   await page
     .getByLabel("Default image model")
     .selectOption("black-forest-labs/flux.2-pro");
@@ -141,14 +142,14 @@ test("public visitors cannot access generation or company settings", async ({
   expect(
     (
       await request.post("/api/generate", {
-        headers: { Origin: "http://localhost:3100" },
+        headers: { Origin: settingsTestOrigin() },
       })
     ).status(),
   ).toBe(401);
   expect(
     (
       await request.patch("/api/generate/config", {
-        headers: { Origin: "http://localhost:3100" },
+        headers: { Origin: settingsTestOrigin() },
         data: { defaultModel: "openai/gpt-image-2" },
       })
     ).status(),

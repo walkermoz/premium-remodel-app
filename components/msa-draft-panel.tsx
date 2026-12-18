@@ -17,8 +17,7 @@ import type {
   Quote,
   ScopeItem,
 } from "@/lib/types";
-import { dateLabel } from "@/lib/utils";
-import { projectMoney } from "@/lib/project-finances";
+import { useRegionalFormat } from "./regional-format-context";
 import { makeMsaPreview } from "@/lib/msa-preview";
 import MsaDocument from "./msa-document";
 import MsaPermitSelect from "./msa-permit-select";
@@ -30,6 +29,7 @@ import styles from "./msa-draft-panel.module.css";
 import { connectionIsReady } from "@/lib/organization-connections.types";
 import { useOrganizationConnection } from "./use-organization-connections";
 import ConnectionRequirement from "./connection-requirement";
+import { useBusinessConfig } from "./business-context";
 
 export default function MsaDraftPanel({
   project,
@@ -60,6 +60,7 @@ export default function MsaDraftPanel({
   compact?: boolean;
   onEditCustomer?: () => void;
 }) {
+  const { projectMoney, date: dateLabel } = useRegionalFormat();
   const { capability: mailCapability, loading: mailConnectionLoading } =
     useOrganizationConnection("google_mail", demo);
   const mailReady = connectionIsReady(mailCapability);
@@ -104,7 +105,8 @@ export default function MsaDraftPanel({
       active = false;
     };
   }, [needsHistorical, project.id]);
-  const draftBase = msaPrefill(project, items);
+  const legalDocuments = useBusinessConfig()?.legalDocuments;
+  const draftBase = msaPrefill(project, items, legalDocuments?.msa);
   const draft =
     historical && needsHistorical
       ? {
@@ -190,6 +192,8 @@ export default function MsaDraftPanel({
   const previewAgreement =
     draft.contractPrice && draft.scope.length && steps.length
       ? makeMsaPreview({
+          legalTemplate: legalDocuments?.msa,
+          invoiceNumberPrefix: legalDocuments?.invoice.numberPrefix,
           project,
           scope: draft.scope,
           price: draft.contractPrice,

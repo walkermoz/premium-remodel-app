@@ -40,6 +40,8 @@ export interface QuoteAcceptance {
   quoteUpdatedAt: string;
   quoteSnapshotSha256: string;
   agreementText: string;
+  /** Exact quote payment wording accepted, independent of later settings edits. */
+  paymentTerms?: string;
   ip?: string;
   userAgent?: string;
 }
@@ -76,6 +78,10 @@ export interface MsaSignature {
   userAgent?: string;
 }
 export interface MsaAgreement {
+  /** Versioned company legal source captured at preparation; never read live settings to render it. */
+  legalTemplate?: import("./legal-document-settings").LegalMsaTemplate;
+  invoiceNumberPrefix?: string;
+  invoiceNumber?: string;
   version: 1;
   status: "prepared" | "sent" | "signed";
   owner: string;
@@ -103,6 +109,8 @@ export interface MsaAgreement {
   depositCheckout?: { sessionId: string; url: string; expiresAt: string };
 }
 export interface Project extends Base {
+  /** Staff-only optional values; never part of customer document variables. */
+  customFieldValues?: Record<string, string>;
   sourceQuoteId?: string;
   paperworkPortalEnabled?: boolean;
   linkedProjectId?: string;
@@ -144,15 +152,6 @@ export interface Project extends Base {
   cover: string;
   coverAttachmentId?: string;
 }
-export const projectCategories = [
-  "Kitchen",
-  "Bathroom",
-  "Basement",
-  "Outdoor",
-  "Garage & ADU",
-  "Whole home",
-  "Other",
-] as const;
 export const quoteStatuses = [
   "Draft",
   "Sent",
@@ -195,6 +194,7 @@ export interface QuotePhoto {
   caption: string;
 }
 export interface Task extends Base {
+  customerVisible?: boolean;
   /** Staff member whose availability this timed work reserves. */
   assignedUserId?: string;
   completion?: { id: string; at: string; byId: string; byName: string };
@@ -325,6 +325,8 @@ export interface WorkspaceAlert extends Base {
   systemKind?: "workflow_incident";
 }
 export interface Contact extends Base {
+  /** Staff-only optional values; never part of customer document variables. */
+  customFieldValues?: Record<string, string>;
   firstName: string;
   lastName: string;
   name: string;

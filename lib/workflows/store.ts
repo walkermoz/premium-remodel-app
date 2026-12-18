@@ -9,6 +9,7 @@ import {
 } from "../automation-config";
 import { supabaseAdmin } from "../supabase/server";
 import { isOriginalOrganization } from "../original-organization";
+import { getBusinessConfigForOrganization } from "../business-config";
 import { configuredDiscordLeadWebhook } from "../discord-leads";
 import { ensureSystemOrganizationSecret } from "../organization-secrets";
 import { redactWorkflowValue } from "./redaction";
@@ -362,6 +363,7 @@ async function migrateSeededPremiumWebhookToVault(
 
 export async function ensureSeededWorkflows(organizationId: string) {
   const original = isOriginalOrganization(organizationId);
+  const business = await getBusinessConfigForOrganization(organizationId);
   let teamNotificationUrlSecretId: string | undefined;
   if (original) {
     const webhook = configuredDiscordLeadWebhook();
@@ -393,10 +395,14 @@ export async function ensureSeededWorkflows(organizationId: string) {
       "Capture website inquiries as Contacts and Leads, then follow up with the Contact and team.",
     definition: websiteLeadWorkflowSeed({
       ...legacy,
+      communications: business.communications,
+      timezone: business.regional.timezone,
       teamNotificationMode: original
         ? "legacy_discord"
         : "disabled_custom_https",
-      triggerMode: original ? "website_form" : "inbound_webhook",
+      // A verified public website submits the same event for every company.
+      // Existing saved/published inbound-webhook workflows are left untouched.
+      triggerMode: "website_form",
       compatibilityMode: original ? "premium_legacy" : "generic",
       ...(teamNotificationUrlSecretId ? { teamNotificationUrlSecretId } : {}),
     }),
@@ -416,7 +422,7 @@ export async function ensureSeededWorkflows(organizationId: string) {
     name: "Inbound text compliance",
     description:
       "Record HELP, STOP, and START while enforcing non-bypassable SMS policy.",
-    definition: smsComplianceWorkflowSeed(),
+    definition: smsComplianceWorkflowSeed(business.regional.timezone),
     systemControlled: true,
   });
 }
@@ -557,6 +563,8 @@ export async function createWorkflow(
     input.template || "blank",
     input.primaryObjectType,
   );
+  const business = await getBusinessConfigForOrganization(user.organizationId);
+  definition.settings.timezone = business.regional.timezone;
   const result = await supabaseAdmin().rpc("remodel_create_workflow", {
     p_organization_id: user.organizationId,
     p_actor_id: user.id,

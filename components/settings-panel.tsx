@@ -1,8 +1,20 @@
 "use client";
-import { useEffect, useState } from "react";
-import { LockKeyhole, MapPin } from "lucide-react";
-import type { User } from "@/lib/types";
-import { addressPriorityRegion } from "@/lib/address-search";
+import { useCallback, useEffect, useState } from "react";
+import { LockKeyhole, Search } from "lucide-react";
+import type { User, WorkspaceAlert } from "@/lib/types";
+import type { BusinessConfig } from "@/lib/business-config";
+import {
+  organizationCapabilities,
+  type OrganizationCapability,
+} from "@/lib/business-config-schema";
+import {
+  availableSettingsSections,
+  matchesSettingsSearch,
+  resolveSettingsSection,
+  type SettingsSection,
+} from "@/lib/settings-navigation";
+import WebsiteSourcesSettings from "./website-sources-settings";
+import BusinessSettings, { type BusinessTab } from "./business-settings";
 import GenerationSettings from "./generation-settings";
 import { AppearanceSettings } from "./theme-controls";
 import { InstallAppPanel } from "./pwa-install";
@@ -13,15 +25,24 @@ import GoogleCalendarSettings from "./google-calendar-settings";
 import GoogleMailSettings from "./google-mail-settings";
 import GoogleBusinessSettings from "./google-business-settings";
 import ApiKeysSettings from "./api-keys-settings";
-import type { WorkspaceAlert } from "@/lib/types";
-import type { BusinessConfig } from "@/lib/business-config";
-import BusinessSettings from "./business-settings";
 import BusinessOnboarding from "./business-onboarding";
 import OrganizationSecretsSettings from "./organization-secrets-settings";
-import type { OrganizationCapability } from "@/lib/business-config-schema";
 import AgreementTemplatesSettings from "./agreement-templates-settings";
 import StripePaymentSettings from "./stripe-payment-settings";
 import OrganizationLifecycleSettings from "./organization-lifecycle-settings";
+
+const businessEditors: Partial<Record<SettingsSection, BusinessTab>> = {
+  company: "details",
+  portal: "portal",
+  fields: "fields",
+  brand: "brand",
+  communications: "communications",
+  quotes: "quotes",
+  modules: "modules",
+  compliance: "compliance",
+  access: "access",
+};
+
 export default function SettingsPanel({
   user,
   config,
@@ -40,307 +61,334 @@ export default function SettingsPanel({
   ) => Promise<unknown>;
   onRemoveAlert: (alert: WorkspaceAlert) => void;
 }) {
-  type SettingsSection =
-    "setup" | "business" | "workspace" | "connections" | "account";
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
+  const [query, setQuery] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const onDirtyChange = useCallback((next: boolean) => setDirty(next), []);
+  const sections = availableSettingsSections(config, user.group);
+  const [section, setSection] = useState<SettingsSection>(
+    sections[0]?.id || "account",
+  );
+  const current = sections.find((item) => item.id === section) || sections[0];
+  const visibleSection = current.id;
   const hasCapability = (capability: OrganizationCapability) =>
     user.group === "owner" ||
     config.rolePermissions[user.group].includes(capability);
-  const canManageConnections = hasCapability("connections.manage");
-  const canManageSecrets = hasCapability("secrets.manage");
-  const canManageAlerts = hasCapability("alerts.manage");
-  const canViewAudit = hasCapability("audit.view");
-  const canManageGeneration = hasCapability("generation.manage");
-  const canManageApiKeys = hasCapability("api_keys.manage");
-  const canManageAgreements = hasCapability("agreements.manage");
-  const canViewSetup = canManageConnections;
-  const canViewBusiness = [
-    "business.manage",
-    "branding.manage",
-    "compliance.manage",
-    "permissions.manage",
-    "agreements.manage",
-    "quote_flows.manage",
-  ].some((capability) => hasCapability(capability as OrganizationCapability));
-  const [section, setSection] = useState<SettingsSection>(
-    canViewSetup ? "setup" : canViewBusiness ? "business" : "workspace",
+  const businessTab =
+    visibleSection === "paperwork" && config.features.agreements
+      ? "legal"
+      : businessEditors[visibleSection];
+  const searchResults = sections.filter((item) =>
+    matchesSettingsSearch(item, query),
   );
-  const visibleSection =
-    section === "setup" && !canViewSetup
-      ? "workspace"
-      : section === "business" && !canViewBusiness
-        ? "workspace"
-        : section === "connections" && !canManageConnections
-          ? "workspace"
-          : section;
   function selectSection(next: SettingsSection) {
     setSection(next);
-    window.history.replaceState(null, "", `#${next}`);
+    setQuery("");
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.search}#${next}`,
+    );
   }
   useEffect(() => {
     const selectHash = () => {
-      const requested = window.location.hash.slice(1) as SettingsSection;
+      const requested = resolveSettingsSection(window.location.hash);
       if (
-        !["setup", "business", "workspace", "connections", "account"].includes(
-          requested,
+        requested &&
+        availableSettingsSections(config, user.group).some(
+          (item) => item.id === requested,
         )
       )
-        return;
-      if (requested === "setup" && !canViewSetup) return;
-      if (requested === "business" && !canViewBusiness) return;
-      if (requested === "connections" && !canManageConnections) return;
-      setSection(requested);
+        setSection(requested);
     };
     selectHash();
     window.addEventListener("hashchange", selectHash);
     return () => window.removeEventListener("hashchange", selectHash);
-  }, [canManageConnections, canViewBusiness, canViewSetup]);
+  }, [config, user.group]);
+  function navigationGroup(group: string) {
+    const items = searchResults.filter((item) => item.group === group);
+    return items.length ? (
+      <div className="settings-nav-group" key={group}>
+        <span className="settings-nav-group-label">{group}</span>
+        {items.map((item) => (
+          <button
+            type="button"
+            key={item.id}
+            className={visibleSection === item.id ? "active" : ""}
+            aria-current={visibleSection === item.id ? "page" : undefined}
+            onClick={() => selectSection(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+    ) : null;
+  }
   return (
     <>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">WORKSPACE</span>
           <h1>
             Settings<span className="heading-dot">.</span>
           </h1>
-          <p>Your company workspace and account preferences.</p>
+          <p>Manage your company defaults and personal preferences.</p>
         </div>
       </div>
-      <nav
-        className={`settings-main-nav${canViewSetup || canViewBusiness ? "" : " personal-only"}`}
-        aria-label="Settings categories"
-      >
-        {(
-          [
-            ...(canViewSetup
-              ? ([["setup", "Get started", "Setup checklist"]] as const)
-              : []),
-            ...(canViewBusiness
-              ? ([
-                  ["business", "Business", "Brand, company, quotes & access"],
-                ] as const)
-              : []),
-            ["workspace", "Workspace", "Display and tools"],
-            ...(canManageConnections
-              ? ([
-                  [
-                    "connections",
-                    "Connections",
-                    "Email, reviews, phone & payments",
-                  ],
-                ] as const)
-              : []),
-            ["account", "My account", "Security & calendar"],
-          ] as const
-        ).map(([id, label, description]) => (
-          <button
-            key={id}
-            type="button"
-            className={visibleSection === id ? "active" : ""}
-            aria-current={visibleSection === id ? "page" : undefined}
-            onClick={() => selectSection(id)}
+      <div className="settings-layout">
+        <aside className="settings-sidebar" aria-label="Settings navigation">
+          <label className="settings-search">
+            <Search size={16} aria-hidden="true" />
+            <span className="sr-only">Search settings</span>
+            <input
+              type="search"
+              placeholder="Search settings"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+          <div className="settings-mobile-picker">
+            <label htmlFor="settings-section-select">Settings section</label>
+            <select
+              id="settings-section-select"
+              value={visibleSection}
+              onChange={(event) =>
+                selectSection(event.target.value as SettingsSection)
+              }
+            >
+              {sections.map((item) => (
+                <option value={item.id} key={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <nav
+            className={`settings-category-nav${query.trim() ? " searching" : ""}`}
+            aria-label="Settings sections"
           >
-            <strong>{label}</strong>
-            <span>{description}</span>
-          </button>
-        ))}
-      </nav>
-      {canViewSetup && visibleSection === "setup" && (
-        <BusinessOnboarding
-          config={config}
-          admin={canViewSetup}
-          demo={demo}
-          onNavigate={selectSection}
-        />
-      )}
-      {canViewBusiness && (
-        <div hidden={visibleSection !== "business"}>
-          <BusinessSettings
-            initial={config}
-            admin
-            demo={demo}
-            capabilities={config.rolePermissions[user.group]}
-          />
-          {canManageAgreements && config.modules.agreements && (
+            {searchResults.length === 0 && (
+              <p className="footnote" role="status">
+                No matching settings.
+              </p>
+            )}
+            {["Business", "Workspace", "Personal"].map(navigationGroup)}
+            {searchResults.some((item) => item.group === "Advanced") && (
+              <details
+                className="settings-advanced-nav"
+                key={query ? "search" : visibleSection}
+                open={Boolean(query) || current.group === "Advanced"}
+              >
+                <summary>Advanced</summary>
+                {navigationGroup("Advanced")}
+              </details>
+            )}
+          </nav>
+          {dirty && (
+            <p className="settings-unsaved" role="status">
+              {demo
+                ? "Preview changes are temporary."
+                : "You have unsaved company settings."}
+            </p>
+          )}
+        </aside>
+        <section
+          className="settings-content"
+          aria-labelledby="settings-section-heading"
+        >
+          <header className="settings-content-heading">
+            <span className="eyebrow">
+              {current.group === "Personal" ? "ONLY YOU" : config.profile.name}
+            </span>
+            <h2 id="settings-section-heading">{current.label}</h2>
+            <p>{current.description}</p>
+          </header>
+          {demo && (
+            <p className="generation-note">
+              Preview workspace. Changes are not saved to a business account.
+            </p>
+          )}
+          <div hidden={!businessTab}>
+            <BusinessSettings
+              initial={config}
+              admin
+              demo={demo}
+              capabilities={
+                user.group === "owner"
+                  ? [...organizationCapabilities]
+                  : config.rolePermissions[user.group]
+              }
+              activeTab={businessTab || "details"}
+              onDirtyChange={onDirtyChange}
+            />
+          </div>
+          {visibleSection === "websites" && (
+            <WebsiteSourcesSettings demo={demo} />
+          )}
+          {visibleSection === "paperwork" && (
             <AgreementTemplatesSettings demo={demo} />
           )}
-          {user.group === "owner" && (
-            <OrganizationLifecycleSettings
-              demo={demo}
-              organizationName={config.profile.name}
-            />
+          {visibleSection === "preferences" && (
+            <>
+              <AppearanceSettings />
+              <InstallAppPanel />
+            </>
           )}
-        </div>
-      )}
-      {visibleSection === "workspace" && (
-        <>
-          <AppearanceSettings />
-          <InstallAppPanel />
-          {canManageAlerts && (
+          {visibleSection === "alerts" && (
             <WorkspaceAlertSettings
               alerts={alerts}
               onSave={onSaveAlert}
               onRemove={onRemoveAlert}
             />
           )}
-          {canViewAudit && <WorkspaceHistorySettings demo={demo} />}
-          {canManageGeneration && <GenerationSettings demo={demo} admin />}
-          {hasCapability("business.manage") &&
-            config.profile.addressPriority === "wake" && (
+          {visibleSection === "history" && (
+            <WorkspaceHistorySettings demo={demo} />
+          )}
+          {visibleSection === "generation" && (
+            <GenerationSettings demo={demo} admin />
+          )}
+          {visibleSection === "connections" && (
+            <>
+              <GoogleMailSettings demo={demo} />
+              <GoogleBusinessSettings demo={demo} />
+              <TwilioSettings demo={demo} businessName={config.profile.name} />
+              {hasCapability("payments.manage") && config.modules.payments && (
+                <StripePaymentSettings demo={demo} />
+              )}
+            </>
+          )}
+          {visibleSection === "developer" && (
+            <>
+              {hasCapability("secrets.manage") && (
+                <OrganizationSecretsSettings demo={demo} />
+              )}
+              {hasCapability("api_keys.manage") && (
+                <ApiKeysSettings demo={demo} />
+              )}
+            </>
+          )}
+          {visibleSection === "lifecycle" && user.group === "owner" && (
+            <OrganizationLifecycleSettings
+              demo={demo}
+              organizationName={config.profile.name}
+            />
+          )}
+          {visibleSection === "setup" && (
+            <BusinessOnboarding
+              config={config}
+              admin
+              demo={demo}
+              onNavigate={(target) =>
+                selectSection(resolveSettingsSection(target) || "company")
+              }
+            />
+          )}
+          {visibleSection === "account" && (
+            <>
               <div className="settings-section">
                 <div className="settings-title">
-                  <MapPin size={22} />
+                  <LockKeyhole size={22} />
                   <div>
-                    <h2>Address suggestions</h2>
-                    <p>
-                      Wake County address records are searched first. If there
-                      is no local match, suggestions expand to other U.S.
-                      addresses.
-                    </p>
+                    <h2>Account security</h2>
+                    <p>{user.email}</p>
                   </div>
                 </div>
-                <div className="settings-details">
+                <form
+                  className="settings-form"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setMessage("");
+                    setError(false);
+                    if (demo) {
+                      setError(true);
+                      setMessage(
+                        "Password changes are available in your real workspace.",
+                      );
+                      return;
+                    }
+                    setBusy(true);
+                    const form = e.currentTarget;
+                    try {
+                      const fields = Object.fromEntries(new FormData(form));
+                      if (fields.password !== fields.confirm)
+                        throw new Error("The new passwords do not match.");
+                      const response = await fetch("/api/auth", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "password", ...fields }),
+                      });
+                      const data = await response.json();
+                      if (!response.ok) throw new Error(data.error);
+                      setMessage(
+                        "Password updated. Other sessions have been signed out.",
+                      );
+                      form.reset();
+                    } catch (err) {
+                      setError(true);
+                      setMessage(
+                        err instanceof Error
+                          ? err.message
+                          : "Could not update password.",
+                      );
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
                   <label>
-                    Priority region
-                    <input value={addressPriorityRegion.name} readOnly />
+                    Current password
+                    <input
+                      type="password"
+                      name="current"
+                      autoComplete="current-password"
+                      required
+                      maxLength={128}
+                    />
                   </label>
-                </div>
+                  <div className="form-grid">
+                    <label>
+                      New password
+                      <input
+                        type="password"
+                        name="password"
+                        autoComplete="new-password"
+                        required
+                        minLength={12}
+                        maxLength={128}
+                        placeholder="At least 12 characters"
+                      />
+                    </label>
+                    <label>
+                      Confirm new password
+                      <input
+                        type="password"
+                        name="confirm"
+                        autoComplete="new-password"
+                        required
+                        minLength={12}
+                        maxLength={128}
+                      />
+                    </label>
+                  </div>
+                  {message && (
+                    <div
+                      className={error ? "alert" : "success-note"}
+                      role="status"
+                    >
+                      {message}
+                    </div>
+                  )}
+                  <button className="button primary" disabled={busy}>
+                    {busy ? "Updating…" : "Update password"}
+                  </button>
+                </form>
               </div>
-            )}
-        </>
-      )}
-      {canManageConnections && visibleSection === "connections" && (
-        <>
-          <div className="connections-intro">
-            <span className="eyebrow">SET UP YOUR BUSINESS</span>
-            <h2>Connect the tools your company uses.</h2>
-            <p>
-              Choose Connect when a provider supports sign-in. For manual
-              connections, follow the steps and provider links beside the
-              fields. Connections and credentials stay with this business.
-            </p>
-          </div>
-          <GoogleMailSettings demo={demo} />
-          <GoogleBusinessSettings demo={demo} />
-          <TwilioSettings demo={demo} businessName={config.profile.name} />
-          {hasCapability("payments.manage") && config.modules.payments && (
-            <StripePaymentSettings demo={demo} />
+              <GoogleCalendarSettings demo={demo} />
+            </>
           )}
-          {canManageSecrets && <OrganizationSecretsSettings demo={demo} />}
-          <details className="connections-advanced">
-            <summary>
-              Advanced connections <span>Developer API access</span>
-            </summary>
-            {canManageApiKeys ? (
-              <ApiKeysSettings demo={demo} />
-            ) : (
-              <p>Your role cannot manage API keys.</p>
-            )}
-          </details>
-        </>
-      )}
-      {visibleSection === "account" && (
-        <>
-          <div className="settings-section">
-            <div className="settings-title">
-              <LockKeyhole size={22} />
-              <div>
-                <h2>Account security</h2>
-                <p>{user.email}</p>
-              </div>
-            </div>
-            <form
-              className="settings-form"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setMessage("");
-                setError(false);
-                if (demo) {
-                  setError(true);
-                  setMessage(
-                    "Password changes are available in your real workspace.",
-                  );
-                  return;
-                }
-                setBusy(true);
-                const form = e.currentTarget;
-                try {
-                  const fields = Object.fromEntries(new FormData(form));
-                  if (fields.password !== fields.confirm)
-                    throw new Error("The new passwords do not match.");
-                  const response = await fetch("/api/auth", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ action: "password", ...fields }),
-                  });
-                  const data = await response.json();
-                  if (!response.ok) throw new Error(data.error);
-                  setMessage(
-                    "Password updated. Other sessions have been signed out.",
-                  );
-                  form.reset();
-                } catch (err) {
-                  setError(true);
-                  setMessage(
-                    err instanceof Error
-                      ? err.message
-                      : "Could not update password.",
-                  );
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <label>
-                Current password
-                <input
-                  type="password"
-                  name="current"
-                  autoComplete="current-password"
-                  required
-                  maxLength={128}
-                />
-              </label>
-              <div className="form-grid">
-                <label>
-                  New password
-                  <input
-                    type="password"
-                    name="password"
-                    autoComplete="new-password"
-                    required
-                    minLength={12}
-                    maxLength={128}
-                    placeholder="At least 12 characters"
-                  />
-                </label>
-                <label>
-                  Confirm new password
-                  <input
-                    type="password"
-                    name="confirm"
-                    autoComplete="new-password"
-                    required
-                    minLength={12}
-                    maxLength={128}
-                  />
-                </label>
-              </div>
-              {message && (
-                <div className={error ? "alert" : "success-note"} role="status">
-                  {message}
-                </div>
-              )}
-              <button className="button primary" disabled={busy}>
-                {busy ? "Updating…" : "Update password"}
-              </button>
-            </form>
-          </div>
-          <GoogleCalendarSettings demo={demo} />
-        </>
-      )}
+        </section>
+      </div>
     </>
   );
 }

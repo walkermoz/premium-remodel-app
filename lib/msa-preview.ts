@@ -1,4 +1,5 @@
 import source from "./msa-general-terms.json" with { type: "json" };
+import type { LegalMsaTemplate } from "./legal-document-settings";
 import type {
   AcceptedScopeItem,
   MsaAgreement,
@@ -21,6 +22,8 @@ export function makeMsaPreview({
   ownerEmail,
   signerName,
   signerTitle,
+  legalTemplate,
+  invoiceNumberPrefix,
 }: {
   project: Project | Quote;
   scope: AcceptedScopeItem[];
@@ -32,6 +35,8 @@ export function makeMsaPreview({
   ownerEmail: string;
   signerName: string;
   signerTitle: string;
+  legalTemplate?: LegalMsaTemplate | null;
+  invoiceNumberPrefix?: string;
 }): MsaAgreement {
   return {
     version: 1,
@@ -47,7 +52,9 @@ export function makeMsaPreview({
     paymentSchedule,
     permitResponsibility,
     terms,
-    generalTerms: source.blocks,
+    generalTerms: structuredClone(legalTemplate?.generalTerms || source.blocks),
+    ...(legalTemplate ? { legalTemplate: structuredClone(legalTemplate) } : {}),
+    ...(invoiceNumberPrefix ? { invoiceNumberPrefix } : {}),
     estimatedStart: project.startDate,
     estimatedCompletion: project.endDate,
     termsSha256: "",

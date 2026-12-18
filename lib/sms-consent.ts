@@ -28,7 +28,7 @@ export function websiteSmsConsentEvidence(
   policy: Pick<
     SmsConsentEvidence,
     "source" | "policyVersion" | "privacyUrl" | "termsUrl"
-  > = premiumRemodelSmsPolicy,
+  >,
 ): SmsConsentEvidence {
   return {
     ...policy,

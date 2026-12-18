@@ -1,4 +1,18 @@
 import { z } from "zod";
+import {
+  customFieldsSettingsSchema,
+  defaultCustomFields,
+} from "./custom-fields";
+import { portalSettingsSchema, portalDefaults } from "./portal-settings";
+import { projectTypesSchema, defaultProjectTypes } from "./project-types";
+import {
+  legalDocumentSettingsSchema,
+  defaultLegalDocumentSettings,
+} from "./legal-document-settings";
+import {
+  communicationsSettingsSchema,
+  communicationsDefaults,
+} from "./communications-settings";
 import { workspaceGroups } from "./types";
 
 export const navigationPages = [
@@ -220,6 +234,7 @@ const brandAssetUrl = (asset: "logo-dark" | "logo-mark" | "banner") =>
     .default("");
 
 export const businessConfigSchema = z.object({
+  savedAt: z.string().optional(),
   profile: z.object({
     name: z
       .string()
@@ -252,7 +267,7 @@ export const businessConfigSchema = z.object({
           value === "" || value.startsWith("/") || /^https:\/\//i.test(value),
         "Use an HTTPS logo URL or an app-relative path.",
       )
-      .default("/images/logo.png"),
+      .default(""),
     logoDarkUrl: brandAssetUrl("logo-dark"),
     logoMarkUrl: brandAssetUrl("logo-mark"),
     bannerUrl: brandAssetUrl("banner"),
@@ -289,7 +304,21 @@ export const businessConfigSchema = z.object({
   regional: z.object({
     country: z.literal("US").default("US"),
     currency: z.literal("USD").default("USD"),
-    locale: z.string().trim().min(2).max(40).default("en-US"),
+    locale: z
+      .string()
+      .trim()
+      .min(2)
+      .max(40)
+      .refine((locale) => {
+        try {
+          new Intl.NumberFormat(locale);
+          new Intl.DateTimeFormat(locale);
+          return true;
+        } catch {
+          return false;
+        }
+      }, "Choose a valid language and region locale.")
+      .default("en-US"),
     timezone: z
       .string()
       .trim()
@@ -306,11 +335,25 @@ export const businessConfigSchema = z.object({
     serviceArea: z.string().trim().max(160).default(""),
   }),
   quotePreferences: z.object({
+    paymentTerms: z
+      .string()
+      .trim()
+      .max(5000)
+      .default(
+        "This quote is an estimate of the services described above, not an invoice. Payment will be collected prior to scheduling of services.",
+      ),
     showInternalCosts: z.boolean().default(true),
     showPriceBookPicker: z.boolean().default(false),
     showCustomerLineItemPrices: z.boolean().default(true),
     paymentProvider: z.enum(organizationPaymentProviderIds).default("stripe"),
   }),
+  customFields: customFieldsSettingsSchema.default(defaultCustomFields),
+  portal: portalSettingsSchema.default(portalDefaults),
+  projectTypes: projectTypesSchema.default(defaultProjectTypes),
+  legalDocuments: legalDocumentSettingsSchema.default(() =>
+    defaultLegalDocumentSettings(false),
+  ),
+  communications: communicationsSettingsSchema.default(communicationsDefaults),
   navigation: z
     .array(z.enum(navigationPages))
     .max(navigationPages.length)

@@ -3,6 +3,7 @@ import {
   renderLeadAcknowledgement,
   renderQuoteEmail,
 } from "../lib/email-template";
+import { premiumCommunicationsDefaults } from "../lib/communications-settings";
 
 const premiumBusiness = {
   name: "Premium Remodel",
@@ -48,10 +49,11 @@ test("quote message remains readable in both formats and escapes customer text",
   expect(email.text).not.toContain("\n\nPremium Remodel\n");
 });
 
-test("lead acknowledgement uses the same remodel wording for every lead", () => {
+test("the original business retains its existing acknowledgement wording", () => {
   const email = renderLeadAcknowledgement({
     firstName: "Walker",
     business: premiumBusiness,
+    communications: premiumCommunicationsDefaults,
   });
   expect(email.text).toContain(
     "We received your remodel request and will review",

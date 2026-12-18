@@ -23,7 +23,7 @@ import { googleMailSignatureScope } from "./gmail-signature";
 // company mailboxes do not need to reauthorize during the ServiceBuddy rename.
 export const googleMailCookie = "premium_remodel_google_mail";
 export const googleMailScope = "https://www.googleapis.com/auth/gmail.send";
-export const googleMailAddress = "contact@premiumremodel.com";
+
 const timeoutMs = 15_000;
 
 type Fetcher = typeof fetch;

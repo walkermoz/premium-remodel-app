@@ -39,7 +39,7 @@ export function marketingRawMessage(input: MarketingMessageInput) {
         'Content-Type: text/plain; charset="UTF-8"',
         "Content-Transfer-Encoding: base64",
         "",
-        mimeBody(input.body),
+        mimeBody(renderMarketingMessage(input).text),
         "",
       ].join("\r\n"),
       "utf8",

@@ -12,12 +12,14 @@ import { requireOrganizationCapability } from "@/lib/organization-permissions";
 export async function GET() {
   try {
     const user = await requireUser();
+    const config = await getBusinessConfig(user);
+    const canManageDefaults =
+      user.group === "owner" ||
+      config.rolePermissions[user.group].includes("generation.manage");
     if (
-      !canOpenWorkspaceTab(
-        await getBusinessConfig(user),
-        user.group,
-        "Generate",
-      )
+      !config.modules.imageGeneration ||
+      (!canManageDefaults &&
+        !canOpenWorkspaceTab(config, user.group, "Generate"))
     )
       throw new HttpError(
         403,
@@ -44,17 +46,8 @@ export async function PATCH(request: Request) {
   try {
     checkOrigin(request);
     const user = await requireUser();
-    if (
-      !canOpenWorkspaceTab(
-        await getBusinessConfig(user),
-        user.group,
-        "Generate",
-      )
-    )
-      throw new HttpError(
-        403,
-        "Image generation is not enabled for this organization.",
-      );
+    // Configuring the company default is a capability, independent of whether
+    // this role also opens the image-generation workspace tab.
     await requireOrganizationCapability(user, "generation.manage");
     const { defaultModel } = z
       .object({ defaultModel: z.string().min(1).max(150) })

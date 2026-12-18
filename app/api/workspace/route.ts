@@ -1,3 +1,5 @@
+import { normalizeCustomFieldValues } from "@/lib/custom-fields";
+import { validateProjectType } from "@/lib/project-types";
 import {
   apiError,
   appOrigin,
@@ -16,11 +18,12 @@ import {
   insertRecord,
   updateRecord,
 } from "@/lib/repository";
-import { schemas } from "@/lib/schemas";
+import { schemas, schemasForDate } from "@/lib/schemas";
 import type {
   EntityKind,
   Contractor,
   Project,
+  Contact,
   Quote,
   ScopeItem,
   Task,
@@ -38,7 +41,7 @@ import {
 } from "@/lib/leads";
 import { syncLeadStageFromQuote } from "@/lib/lead-records";
 import type { Lead } from "@/lib/types";
-import { preserveWorkSchedule } from "@/lib/work";
+import { preserveWorkSchedule, workToday } from "@/lib/work";
 import { projectDates } from "@/lib/project-timing";
 import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -166,6 +169,8 @@ async function save(request: Request, editing: boolean) {
     if (!Object.prototype.hasOwnProperty.call(schemas, kind))
       throw new HttpError(400, "Unknown record type.");
     const businessConfig = await getBusinessConfig(user);
+    const today = workToday(new Date(), businessConfig.regional.timezone);
+    const recordSchemas = schemasForDate(today);
     if (!canEditWorkspaceRecord(businessConfig, user.group, kind))
       throw new HttpError(
         403,
@@ -212,7 +217,7 @@ async function save(request: Request, editing: boolean) {
           assignedUserId: (current as Lead).assignedUserId,
         };
       if (kind === "project")
-        input = projectDates(body.data, current as Project | null);
+        input = projectDates(body.data, current as Project | null, today);
       if (kind === "scope")
         input = preserveScopeCosts(body.data, current as ScopeItem | null);
       if (kind === "alert" && editing && current) {
@@ -225,10 +230,41 @@ async function save(request: Request, editing: boolean) {
         };
       }
     }
-    const parsed = schemas[kind].safeParse(input);
+    const parsed = recordSchemas[kind].safeParse(input);
     if (!parsed.success)
       throw new HttpError(400, parsed.error.issues[0].message);
     let data = parsed.data as Record<string, unknown>;
+    if (kind === "contact" || kind === "project" || kind === "quote") {
+      try {
+        data.customFieldValues = normalizeCustomFieldValues(
+          data.customFieldValues,
+          businessConfig.customFields,
+          kind,
+          (current as Project | Contact | null)?.customFieldValues,
+        );
+      } catch (error) {
+        throw new HttpError(
+          400,
+          error instanceof Error ? error.message : "Check custom field values.",
+        );
+      }
+    }
+    if (kind === "project" || kind === "quote") {
+      try {
+        data.category = validateProjectType(
+          String(data.category || ""),
+          businessConfig.projectTypes,
+          (current as Project | null)?.category,
+        );
+      } catch (error) {
+        throw new HttpError(
+          400,
+          error instanceof Error
+            ? error.message
+            : "Choose a configured project type.",
+        );
+      }
+    }
     if (
       (kind === "task" || kind === "lead") &&
       data.assignedUserId &&

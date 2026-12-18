@@ -1,5 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useBusinessConfig } from "./business-context";
+import { defaultProjectTypes, projectTypeOptions } from "@/lib/project-types";
+import { renderCommunicationTemplate } from "@/lib/communications-settings";
 import {
   ArrowLeft,
   Check,
@@ -191,6 +194,8 @@ export default function QuotesPanel({
   canEdit: boolean;
   onRefresh: () => Promise<void>;
 }) {
+  const types = useBusinessConfig()?.projectTypes || defaultProjectTypes;
+  const [projectTypeFilter, setProjectTypeFilter] = useState("");
   const regional = useRegionalFormat();
   const [filter, setFilter] = useState("Active");
   const [importOpen, setImportOpen] = useState(false);
@@ -204,6 +209,7 @@ export default function QuotesPanel({
   const visible = quotes
     .filter(
       (quote) =>
+        (!projectTypeFilter || quote.category === projectTypeFilter) &&
         (filter === "Junk"
           ? Boolean(quote.junkedAt)
           : !quote.junkedAt &&
@@ -313,6 +319,21 @@ export default function QuotesPanel({
           <span>Close rate (won ÷ sent)</span>
         </article>
       </div>
+      <label className="sort-select">
+        <select
+          aria-label="Filter quotes by type"
+          value={projectTypeFilter}
+          onChange={(event) => setProjectTypeFilter(event.target.value)}
+        >
+          <option value="">All project types</option>
+          {projectTypeOptions(
+            types,
+            quotes.map((quote) => quote.category),
+          ).map((type) => (
+            <option key={type}>{type}</option>
+          ))}
+        </select>
+      </label>
       <div className="filter-tabs quote-filters" aria-label="Filter quotes">
         {["Active", "All quotes", ...quoteStatuses, "Junk"].map((status) => (
           <button
@@ -1621,7 +1642,9 @@ export function QuoteDetail({
             <button
               type="button"
               className="button secondary"
-              disabled={busy || demo || !activeItems.length || !quote.clientEmail}
+              disabled={
+                busy || demo || !activeItems.length || !quote.clientEmail
+              }
               title={
                 !quote.clientEmail
                   ? "Add a customer email to send the quote"
@@ -1636,7 +1659,9 @@ export function QuoteDetail({
           <button
             type="button"
             className="button primary"
-            disabled={busy || (!quote.linkedProjectId && activeItems.length === 0)}
+            disabled={
+              busy || (!quote.linkedProjectId && activeItems.length === 0)
+            }
             onClick={() =>
               quote.linkedProjectId
                 ? onProjectReady(quote.linkedProjectId)
@@ -1745,7 +1770,16 @@ export function QuoteDetail({
                 Subject
                 <input
                   name="subject"
-                  defaultValue={`Quote for ${quote.name}`}
+                  defaultValue={renderCommunicationTemplate(
+                    config.communications.quoteSubjectTemplate,
+                    {
+                      "quote.name": quote.name,
+                      "business.name": config.profile.name,
+                      "customer.name": quote.client,
+                      "customer.firstName": clientFirstName,
+                      "sender.firstName": senderFirstName,
+                    },
+                  )}
                   required
                   maxLength={180}
                 />
@@ -1754,7 +1788,16 @@ export function QuoteDetail({
                 Message
                 <textarea
                   name="message"
-                  defaultValue={`Hi ${clientFirstName},\n\nI’ve attached your quote for ${quote.name}. You can review it using the private portal link below.\n\nPlease reply with any questions.\n\nThanks,\n${senderFirstName} from ${config.profile.name}`}
+                  defaultValue={renderCommunicationTemplate(
+                    config.communications.quoteBodyTemplate,
+                    {
+                      "quote.name": quote.name,
+                      "business.name": config.profile.name,
+                      "customer.name": quote.client,
+                      "customer.firstName": clientFirstName,
+                      "sender.firstName": senderFirstName,
+                    },
+                  )}
                   required
                   rows={7}
                   maxLength={5000}
@@ -2171,7 +2214,11 @@ export function QuoteDetail({
                   return scopeLocked ? (
                     <table
                       className="scope-table"
-                      aria-label={signedScope ? "Signed quote scope" : "Accepted quote scope"}
+                      aria-label={
+                        signedScope
+                          ? "Signed quote scope"
+                          : "Accepted quote scope"
+                      }
                     >
                       <thead>
                         <tr>

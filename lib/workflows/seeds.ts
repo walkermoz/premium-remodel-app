@@ -1,9 +1,16 @@
+import { workTimeZone } from "../work";
 import {
   workflowDefinitionSchema,
   type WorkflowCondition,
   type WorkflowDefinition,
   type WorkflowOperand,
 } from "./schema";
+import {
+  communicationsDefaults,
+  premiumCommunicationsDefaults,
+  leadWorkflowTemplate,
+  type CommunicationsSettings,
+} from "../communications-settings";
 
 const ref = (path: string): WorkflowOperand => ({ kind: "reference", path });
 const literal = (value: string | number | boolean | null): WorkflowOperand => ({
@@ -23,15 +30,15 @@ const comparison = (
 
 const discordLeadRequestBody = JSON.stringify(
   {
-    username: "Premium Remodel Bot",
+    username: "{{organization.name}} Bot",
     allowed_mentions: { parse: [] },
     embeds: [
       {
-        title: "🔔 New Lead - Premium Living Home Improvement",
+        title: "🔔 New Lead - {{organization.name}}",
         description:
           "🔥 New inbound lead ready for follow-up\n\n**Name**\n{{event.payload.name}}\n\n**Email**\n{{event.payload.email}}\n\n**Phone**\n{{event.payload.phone}}\n\n**Address**\n{{event.payload.address}}, {{event.payload.zip}}\n\n**Project**\n{{event.payload.project}}\n\n**Project description**\n{{event.payload.description}}",
         color: 3066993,
-        footer: { text: "Premium Remodel Lead Intake" },
+        footer: { text: "{{organization.name}} Lead Intake" },
         timestamp: "{{event.occurredAt}}",
       },
     ],
@@ -62,6 +69,8 @@ const genericLeadRequestBody = JSON.stringify(
 );
 
 export type WebsiteLeadSeedOptions = {
+  timezone?: string;
+  communications?: CommunicationsSettings;
   name?: string;
   sourceLabel?: string;
   initialStage?: "New" | "Follow-up";
@@ -87,6 +96,11 @@ export function websiteLeadWorkflowSeed(
     options.teamNotificationMode !== "disabled_custom_https";
   const inboundWebhook = options.triggerMode === "inbound_webhook";
   const smsRecipients = options.smsRecipients || [];
+  const communications =
+    options.communications ||
+    (options.compatibilityMode === "premium_legacy"
+      ? premiumCommunicationsDefaults
+      : communicationsDefaults);
   return workflowDefinitionSchema.parse({
     graph: {
       schemaVersion: 1,
@@ -242,16 +256,28 @@ export function websiteLeadWorkflowSeed(
           kind: "action",
           name: "Send confirmation email",
           config: {
+            templateSource: "business-settings",
+            templateDefaults: {
+              subject: leadWorkflowTemplate(communications.leadSubjectTemplate),
+              body: leadWorkflowTemplate(communications.leadBodyTemplate),
+              presentation:
+                communications.defaultEmailFormat === "text"
+                  ? "plain"
+                  : "business",
+            },
             enabled: options.sendAcknowledgement ?? true,
-            presentation: "business",
+            presentation:
+              communications.defaultEmailFormat === "text"
+                ? "plain"
+                : "business",
             resultTracking: {
               objectType: "lead",
               objectId: ref("outputs.leadResult.id"),
               field: "emailAcknowledgement",
             },
             recipient: ref("event.payload.email"),
-            subject: "We received your remodel request",
-            body: "Hi {{event.payload.firstName}},\n\nThanks for reaching out to {{organization.name}}. We received your remodel request and will review the details before following up about next steps.\n\nIf there is anything else we should know, you can reply directly to this email.\n\nThanks,\n{{organization.name}} Team",
+            subject: leadWorkflowTemplate(communications.leadSubjectTemplate),
+            body: leadWorkflowTemplate(communications.leadBodyTemplate),
             missingValueBehavior: "blank",
           },
           outgoing: [
@@ -292,6 +318,10 @@ export function websiteLeadWorkflowSeed(
           kind: "action",
           name: "Send confirmation text",
           config: {
+            templateSource: "business-settings",
+            templateDefaults: {
+              body: leadWorkflowTemplate(communications.leadSmsTemplate),
+            },
             enabled: options.sendSmsAcknowledgement ?? true,
             resultTracking: {
               objectType: "lead",
@@ -301,7 +331,7 @@ export function websiteLeadWorkflowSeed(
             recipient: ref("outputs.contactResult.contact.phone"),
             contactId: ref("outputs.contactResult.contact.id"),
             category: "appointment",
-            body: "{{organization.name}}: We received your {{event.payload.project}} request. A member of our team will be in touch soon to schedule a visit. STOP to opt out; HELP for help.",
+            body: leadWorkflowTemplate(communications.leadSmsTemplate),
             missingValueBehavior: "fallback",
             fallbackValue: "remodeling",
           },
@@ -400,7 +430,7 @@ export function websiteLeadWorkflowSeed(
       allowReentry: true,
       concurrencyScope: "event",
       duplicateEventPolicy: "ignore",
-      timezone: "America/New_York",
+      timezone: options.timezone || workTimeZone,
       failureBehavior: "continue",
       tags: ["Lead intake"],
       folder: "Lead management",
@@ -429,7 +459,9 @@ export function websiteLeadWorkflowSeed(
   });
 }
 
-export function smsComplianceWorkflowSeed(): WorkflowDefinition {
+export function smsComplianceWorkflowSeed(
+  timezone = workTimeZone,
+): WorkflowDefinition {
   return workflowDefinitionSchema.parse({
     graph: {
       schemaVersion: 1,
@@ -545,7 +577,7 @@ export function smsComplianceWorkflowSeed(): WorkflowDefinition {
       allowReentry: true,
       concurrencyScope: "event",
       duplicateEventPolicy: "ignore",
-      timezone: "America/New_York",
+      timezone,
       failureBehavior: "needs_attention",
       tags: ["Required compliance"],
       folder: "Communication",

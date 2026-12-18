@@ -6,6 +6,11 @@ import { getBusinessConfigForOrganization } from "./business-config";
 import { getBusinessLogoBytes } from "./business-logo";
 import { renderLeadAcknowledgement } from "./email-template";
 import {
+  communicationsDefaults,
+  renderCommunicationTemplate,
+  type CommunicationsSettings,
+} from "./communications-settings";
+import {
   gmailAccessTokenForOrganization,
   googleMailAddressForOrganization,
   googleMailConfigured,
@@ -34,6 +39,12 @@ export function leadAcknowledgementRaw(
   options: {
     business: { name: string; website: string; email: string; phone: string };
     fromEmail: string;
+    communications?: CommunicationsSettings;
+    customerName?: string;
+    project?: string;
+    subject?: string;
+    body?: string;
+    emailFormat?: "text" | "branded";
   },
 ) {
   if (/[\r\n\x00-\x1f\x7f]/.test(recipientEmail))
@@ -44,13 +55,25 @@ export function leadAcknowledgementRaw(
     firstName,
     logoSrc: logo ? undefined : "",
     business: options.business,
+    communications: options.communications
+      ? {
+          ...options.communications,
+          ...(options.emailFormat
+            ? { defaultEmailFormat: options.emailFormat }
+            : {}),
+          ...(options.subject ? { leadSubjectTemplate: options.subject } : {}),
+          ...(options.body ? { leadBodyTemplate: options.body } : {}),
+        }
+      : undefined,
+    customerName: options.customerName,
+    project: options.project,
   });
   const businessName = options.business.name;
   const fromEmail = options.fromEmail;
   const lines = [
     `From: ${businessName} <${fromEmail}>`,
     `To: ${recipientEmail}`,
-    "Subject: We received your remodel request",
+    `Subject: =?UTF-8?B?${Buffer.from(options.subject || renderCommunicationTemplate((options.communications || communicationsDefaults).leadSubjectTemplate, { "business.name": businessName, "customer.firstName": firstName || "there", "customer.name": options.customerName || firstName || "there", "project.type": options.project || "project" })).toString("base64")}?=`,
     "MIME-Version: 1.0",
     `Content-Type: multipart/related; boundary="${relatedBoundary}"`,
     "",
@@ -91,6 +114,11 @@ export async function sendWebsiteLeadAcknowledgement(
     organizationId: string;
     recipientEmail?: string;
     firstName?: string;
+    customerName?: string;
+    project?: string;
+    subject?: string;
+    body?: string;
+    emailFormat?: "text" | "branded";
   },
   fetcher: typeof fetch = fetch,
 ): Promise<LeadEmailResult> {
@@ -123,7 +151,16 @@ export async function sendWebsiteLeadAcknowledgement(
       input.recipientEmail,
       input.firstName || "",
       logo,
-      { business, fromEmail },
+      {
+        business,
+        fromEmail,
+        communications: businessConfig.communications,
+        project: input.project,
+        customerName: input.customerName,
+        subject: input.subject,
+        body: input.body,
+        emailFormat: input.emailFormat,
+      },
     );
     attemptedSend = true;
     const response = await fetcher(

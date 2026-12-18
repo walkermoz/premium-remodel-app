@@ -1,3 +1,4 @@
+import { renderCommunicationTemplate } from "@/lib/communications-settings";
 import { z } from "zod";
 import { scopeTotal } from "@/lib/project-finances";
 import { requirePremiumAgreement } from "@/lib/agreements";
@@ -23,6 +24,7 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { recordAuditEvent } from "@/lib/audit-server";
 import type { Project, Quote, ScopeItem } from "@/lib/types";
 import { requireWorkspaceTabs } from "@/lib/workspace-tab-access-server";
+import { getBusinessConfigForOrganization } from "@/lib/business-config";
 
 export const runtime = "nodejs";
 const inputSchema = z.object({
@@ -201,12 +203,24 @@ export async function POST(
         verifiedProject.contractPrice = scopeTotal(accepted.items);
       }
       try {
+        const business = await getBusinessConfigForOrganization(
+          user.organizationId,
+        );
+        if (!business.legalDocuments.msa)
+          throw new HttpError(
+            409,
+            "Configure the company MSA before preparing an agreement.",
+          );
         agreement = prepareMsa(
           verifiedProject,
           scopeRows.map((item) => item.data as ScopeItem),
           staffMsaInput.parse(input),
           user,
           new Date().toISOString(),
+          {
+            legalTemplate: business.legalDocuments.msa,
+            invoiceNumberPrefix: business.legalDocuments.invoice.numberPrefix,
+          },
         );
         agreement.staffSignature.ip = (
           request.headers.get("x-vercel-forwarded-for") ||
@@ -248,16 +262,27 @@ export async function POST(
         );
     }
     const url = `${appOrigin(request)}/client/${createClientEmailToken(link.id, agreement.ownerEmail)}/quote?view=msa`;
-    const resendingAccess = agreement.status === "sent" && input.retry;
-    const subject = resendingAccess
-      ? "Your Premium Remodel customer packet"
-      : "Premium Remodel Master Services Agreement";
-    const message = resendingAccess
-      ? `Hello ${agreement.owner},\n\nHere is your secure customer packet for ${agreement.projectName}. Continue reviewing and signing the required documents here:\n\n${url}\n\nAfter every required document is signed, deposit options will be available.\n\nPremium Remodel`
-      : `Hello ${agreement.owner},\n\nPlease review and sign the Master Services Agreement for ${agreement.projectName}. You can read the full agreement and sign securely here:\n\n${url}\n\nAfter you sign, the deposit can be paid online or by check. Work begins after the deposit is received.\n\nPremium Remodel`;
+    const settings = await getBusinessConfigForOrganization(
+      user.organizationId,
+    );
+    const values = {
+      "business.name": settings.profile.name,
+      "recipient.name": agreement.owner,
+      "recipient.firstName": agreement.owner.trim().split(/\s+/)[0] || "there",
+      "paperwork.name": "Master Services Agreement",
+    };
+    const subject = renderCommunicationTemplate(
+      settings.communications.paperworkSubjectTemplate,
+      values,
+    );
+    const message = renderCommunicationTemplate(
+      settings.communications.paperworkBodyTemplate,
+      values,
+    );
     const messageId = await sendMsaEmail({
       organizationId: user.organizationId,
       to: agreement.ownerEmail,
+      portalUrl: url,
       subject,
       message,
     });
@@ -275,7 +300,7 @@ export async function POST(
           channel: "email",
           recipient: agreement.ownerEmail,
           subject,
-          body: message.replace(url, "[Secure client portal link]"),
+          body: message + "\n\n[Secure client portal link]",
           relatedKind: "agreement",
           relatedId: projectId,
           providerId: messageId || undefined,

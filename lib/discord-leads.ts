@@ -22,6 +22,7 @@ function safeDiscordText(value: string) {
 export function buildDiscordLeadMessage(
   lead: DiscordLeadInput,
   timestamp = new Date(),
+  businessName = "ServiceBuddy",
 ) {
   const name = `${lead.first_name || ""} ${lead.last_name || ""}`.trim();
   const phone = lead.phone ? safeDiscordText(lead.phone) : "";
@@ -66,15 +67,15 @@ export function buildDiscordLeadMessage(
     });
 
   return {
-    username: "Premium Remodel Bot",
+    username: safeDiscordText(businessName).slice(0,76)+" Bot",
     allowed_mentions: { parse: [] as string[] },
     embeds: [
       {
-        title: "🔔 New Lead - Premium Living Home Improvement",
+        title: "🔔 New Lead - "+safeDiscordText(businessName),
         description: "🔥 New inbound lead ready for follow-up",
         color: 3066993,
         fields,
-        footer: { text: "Premium Remodel Lead Intake" },
+        footer: { text: safeDiscordText(businessName)+" Lead Intake" },
         timestamp: timestamp.toISOString(),
       },
     ],
@@ -97,6 +98,7 @@ export function configuredDiscordLeadWebhook() {
 
 export async function sendDiscordLeadNotification(
   lead: DiscordLeadInput,
+  businessName: string,
 ): Promise<DiscordNotificationResult> {
   const attemptedAt = new Date().toISOString();
   let webhook: string | null;
@@ -111,7 +113,7 @@ export async function sendDiscordLeadNotification(
     const response = await fetch(webhook, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildDiscordLeadMessage(lead)),
+      body: JSON.stringify(buildDiscordLeadMessage(lead,new Date(),businessName)),
       signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) {
@@ -134,6 +136,7 @@ export async function sendDiscordLeadNotification(
 export async function sendDiscordWorkflowNotification(input: {
   title: string;
   body: string;
+  businessName:string;
 }) {
   const attemptedAt = new Date().toISOString();
   let webhook: string | null;
@@ -149,7 +152,7 @@ export async function sendDiscordWorkflowNotification(input: {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        username: "Premium Remodel Bot",
+        username: safeDiscordText(input.businessName).slice(0,76)+" Bot",
         allowed_mentions: { parse: [] },
         embeds: [
           {

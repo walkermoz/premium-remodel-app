@@ -14,8 +14,7 @@ existing scheduled workflow worker recovers jobs if that immediate attempt stops
 
 Only the configured primary organization and Premium Remodel website origins can
 negotiate this integration. Portal and other organizations' leads keep their
-existing behavior. The destination is fixed to the existing GoHighLevel webhook;
-no caller-supplied URL is accepted.
+existing behavior. Before deploying the settings update, provision the current GoHighLevel URL in the private `remodel_website_delivery_config` row for the primary organization after migration 202612180002. Confirm the website origin is verified and enabled. Never commit a webhook URL. Without that destination, new submissions keep the website-side fallback. Drain pending jobs before switching destinations because queued jobs use the current destination when claimed.
 
 ## Guarantees and limitations
 

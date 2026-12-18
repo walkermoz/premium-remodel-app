@@ -1,6 +1,7 @@
 const secretFieldNames = new Set([
   "key_hash",
   "token_hash",
+  "verification_token",
   "ciphertext",
   "auth_token_ciphertext",
   "refresh_token_ciphertext",

@@ -38,10 +38,21 @@ for (const block of source.blocks) {
 }
 
 export function msaTermLayout(blocks: readonly SourceBlock[]): MsaTermBlock[] {
-  return blocks.map((block) => ({
-    ...block,
-    ...(reference.get(key(block)) || {
-      kind: block.style === "Heading 1" ? "article" : "paragraph",
-    }),
-  }));
+  let article = 0,
+    clause = 0;
+  return blocks.map((block) => {
+    const existing = reference.get(key(block));
+    if (block.style === "Heading 1" && existing?.kind !== "title") {
+      article++;
+      clause = 0;
+    } else if (block.style === "Heading 2") clause++;
+    const layout: Omit<MsaTermBlock, "style" | "text"> =
+      existing ||
+      (block.style === "Heading 1"
+        ? { kind: "article", label: `ARTICLE ${article}` }
+        : block.style === "Heading 2" && !unnumberedArticles.has(article)
+          ? { kind: "clause", label: `${article}.${clause}` }
+          : { kind: "paragraph" });
+    return { ...block, ...layout };
+  });
 }

@@ -34,6 +34,7 @@ export default function QuoteSigningPanel({
   const [session, setSession] = useState<{
     token: string;
     quoteUpdatedAt: string;
+    paymentTerms?: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -70,6 +71,7 @@ export default function QuoteSigningPanel({
       setSession({
         token: decodeURIComponent(token),
         quoteUpdatedAt: result.quoteUpdatedAt,
+        paymentTerms: result.paymentTerms,
       });
     } catch (cause) {
       setError(
@@ -151,6 +153,7 @@ export default function QuoteSigningPanel({
             clientName={quote.client}
             today={regional.date(new Date().toISOString())}
             quoteUpdatedAt={session.quoteUpdatedAt}
+            paymentTerms={session.paymentTerms}
             approved={false}
             businessName={businessName}
             locale={regional.locale}

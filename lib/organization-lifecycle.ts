@@ -21,6 +21,7 @@ export const organizationDeletionDelayDays = 30;
 const exportTables = [
   "remodel_records",
   "remodel_business_config",
+  "remodel_public_sources",
   "remodel_settings",
   "remodel_pricebook_items",
   "remodel_pricebook_assemblies",

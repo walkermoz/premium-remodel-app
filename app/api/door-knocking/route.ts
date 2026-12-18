@@ -1,3 +1,4 @@
+import { validateProjectType } from "@/lib/project-types";
 import { z } from "zod";
 import {
   apiError,
@@ -103,15 +104,16 @@ export async function POST(request: Request) {
     checkOriginOrBearer(request);
     const user = await requireRequestUser(request);
     const business = await getBusinessConfig(user);
-    if (
-      !canOpenWorkspaceTab(
-        business,
-        user.group,
-        "Door knocking",
-      )
-    )
+    if (!canOpenWorkspaceTab(business, user.group, "Door knocking"))
       throw new HttpError(403, "Door knocking is not available to your role.");
     const data = inputSchema.parse(await request.json());
+    if (data.createLead) {
+      try {
+        data.project = validateProjectType(data.project, business.projectTypes);
+      } catch {
+        throw new HttpError(400, "Choose a configured project type.");
+      }
+    }
     if (
       data.scheduleQuote &&
       data.quoteDate &&

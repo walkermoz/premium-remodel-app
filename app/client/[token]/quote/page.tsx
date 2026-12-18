@@ -42,19 +42,26 @@ import {
   organizationStripeEnabled,
   organizationStripePayoutsEnabled,
 } from "@/lib/stripe-payments";
-import { getBusinessConfigForOrganization } from "@/lib/business-config";
+import { cache } from "react";
+import {
+  portalSectionEnabled,
+  type PortalSettings,
+} from "@/lib/portal-settings";
 import type { BusinessConfig } from "@/lib/business-config-schema";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import MsaDocument from "@/components/msa-document";
 import { savedPaymentMethods } from "@/lib/client-wallet";
-import { changeOrderTerms, paymentTerms } from "@/lib/quote-pdf";
+import { changeOrderTerms, quotePaymentTerms } from "@/lib/quote-pdf";
 import {
   customerQuoteSectionName,
   UNGROUPED_SCOPE_PROJECT_ID,
 } from "@/lib/scope-projects";
 import { appearsOnCustomerQuote } from "@/lib/customer-quote-scope";
 import { resolveQuotePriceDisplay } from "@/lib/quote-price-display";
-import { clientContractInvoice } from "@/lib/client-invoice";
+import {
+  clientContractInvoice,
+  contractInvoiceNumber,
+} from "@/lib/client-invoice";
 import { receivedProjectPaymentCents } from "@/lib/client-invoice-payments";
 import { scopeTotal } from "@/lib/project-finances";
 import ClientNewRequestForm from "./client-new-request-form";
@@ -72,12 +79,30 @@ import PaperworkActionBar from "@/components/paperwork-action-bar";
 import { portalPaperworkActions } from "@/lib/paperwork-actions";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Premium Remodel Customer Portal",
-  description:
-    "View your project schedule, updates, documents, invoices, and payments in one private place.",
-  robots: { index: false, follow: false, noarchive: true },
-};
+const portalSource = cache((token: string, includeCombinedSchedule: boolean) =>
+  readClientQuoteSource(token, { includeCombinedSchedule }),
+);
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<{ projects?: string | string[] }>;
+}): Promise<Metadata> {
+  const source = await portalSource(
+    (await params).token,
+    (await searchParams).projects === "all",
+  );
+  return {
+    title: source
+      ? source.business.profile.name + " Customer Portal"
+      : "Customer Portal",
+    description:
+      "Review your project details and shared documents in one private place.",
+    robots: { index: false, follow: false, noarchive: true },
+  };
+}
 
 function money(value: number, business: BusinessConfig) {
   return new Intl.NumberFormat(business.regional.locale, {
@@ -88,7 +113,7 @@ function money(value: number, business: BusinessConfig) {
 
 function date(value: string | undefined, business: BusinessConfig) {
   if (!value) return "";
-  const day = value.slice(0, 10);
+  const day = value;
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(day)
     ? new Date(`${day}T00:00:00Z`)
     : new Date(value);
@@ -98,7 +123,9 @@ function date(value: string | undefined, business: BusinessConfig) {
         month: "long",
         day: "numeric",
         year: "numeric",
-        timeZone: business.regional.timezone,
+        timeZone: /^\d{4}-\d{2}-\d{2}$/.test(day)
+          ? "UTC"
+          : business.regional.timezone,
       }).format(parsed);
 }
 
@@ -117,10 +144,12 @@ type PortalView =
 function ClientProjectSwitcher({
   projects,
   allProjects,
+  hasSchedule,
   className,
 }: {
   projects: ClientPortalProject[];
   allProjects: boolean;
+  hasSchedule: boolean;
   className: string;
 }) {
   if (projects.length < 2) return null;
@@ -139,7 +168,7 @@ function ClientProjectSwitcher({
         {projects.map((project) => (
           <a
             key={project.id}
-            href={`${project.url}?view=schedule`}
+            href={hasSchedule ? `${project.url}?view=schedule` : project.url}
             aria-current={!allProjects && project.current ? "page" : undefined}
           >
             <span>
@@ -151,16 +180,18 @@ function ClientProjectSwitcher({
             )}
           </a>
         ))}
-        <a
-          href={`${current.url}?view=schedule&projects=all`}
-          aria-current={allProjects ? "page" : undefined}
-        >
-          <span>
-            <strong>All projects</strong>
-            <small>Combined calendar</small>
-          </span>
-          {allProjects && <Check size={15} aria-hidden="true" />}
-        </a>
+        {hasSchedule && (
+          <a
+            href={`${current.url}?view=schedule&projects=all`}
+            aria-current={allProjects ? "page" : undefined}
+          >
+            <span>
+              <strong>All projects</strong>
+              <small>Combined calendar</small>
+            </span>
+            {allProjects && <Check size={15} aria-hidden="true" />}
+          </a>
+        )}
       </div>
     </details>
   );
@@ -170,6 +201,7 @@ function ClientNavigation({
   quoteUrl,
   view,
   className,
+  portal,
   hasMsa,
   hasPaperwork,
   hasWallet,
@@ -178,6 +210,7 @@ function ClientNavigation({
   quoteUrl: string;
   view: PortalView;
   className: string;
+  portal: PortalSettings;
   hasMsa: boolean;
   hasPaperwork: boolean;
   hasWallet: boolean;
@@ -187,7 +220,9 @@ function ClientNavigation({
     ...(hasSchedule
       ? [{ id: "schedule" as const, label: "Schedule", icon: CalendarDays }]
       : []),
-    { id: "requests", label: "Requests", icon: Inbox },
+    ...(portal.requests
+      ? [{ id: "requests" as const, label: "Requests", icon: Inbox }]
+      : []),
     { id: "quotes", label: "Quotes", icon: FileText },
     ...(hasPaperwork
       ? [{ id: "paperwork" as const, label: "Paperwork", icon: FileText }]
@@ -195,7 +230,9 @@ function ClientNavigation({
     ...(hasMsa
       ? [{ id: "msa" as const, label: "Agreement", icon: FileText }]
       : []),
-    { id: "invoices", label: "Invoices", icon: ReceiptText },
+    ...(portal.invoices
+      ? [{ id: "invoices" as const, label: "Invoices", icon: ReceiptText }]
+      : []),
     ...(hasWallet
       ? [{ id: "wallet" as const, label: "Wallet", icon: CreditCard }]
       : []),
@@ -440,12 +477,14 @@ async function ClientSectionView({
               >
                 <Download size={18} /> Download signed PDF
               </a>
-              <a
-                className={styles.outlineAction}
-                href={`${quoteUrl}?view=invoices`}
-              >
-                <ReceiptText size={18} /> View invoice
-              </a>
+              {business.portal.invoices && (
+                <a
+                  className={styles.outlineAction}
+                  href={`${quoteUrl}?view=invoices`}
+                >
+                  <ReceiptText size={18} /> View invoice
+                </a>
+              )}
             </div>
             <h2>Deposit</h2>
             <p>
@@ -519,6 +558,14 @@ async function ClientSectionView({
         <h1>Contact us</h1>
         <div className={styles.contactCard}>
           <h2>Contact details</h2>
+          {business.portal.workingHours && (
+            <div>
+              <strong>Working hours</strong>
+              <p style={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>
+                {business.portal.workingHours}
+              </p>
+            </div>
+          )}
           {contactPhone && (
             <a href={`tel:${contactPhone.replace(/[^\d+]/g, "")}`}>
               <Phone size={21} aria-hidden="true" /> {contactPhone}
@@ -608,7 +655,11 @@ async function ClientSectionView({
       await receivedProjectPaymentCents(organizationId, quote.id),
       projectPortal ? quoteView.total : undefined,
     )!;
-    const invoiceNumber = `INV-${quote.quoteNumber || quote.id.slice(0, 8).toUpperCase()}`;
+    const invoiceNumber = contractInvoiceNumber(
+      agreement,
+      quote.quoteNumber,
+      quote.id,
+    );
     return (
       <main className={styles.sectionPage}>
         <h1>Your invoices</h1>
@@ -826,9 +877,7 @@ export default async function ClientQuotePage({
 }) {
   const [{ token }, query] = await Promise.all([params, searchParams]);
   const requestedAllProjects = query.projects === "all";
-  const source = await readClientQuoteSource(token, {
-    includeCombinedSchedule: requestedAllProjects,
-  });
+  const source = await portalSource(token, requestedAllProjects);
   if (!source) {
     if (isExpiredClientPortalToken(token))
       redirect("/client/sign-in?expired=1");
@@ -855,9 +904,13 @@ export default async function ClientQuotePage({
     }
   }
   const view = source.view;
-  const paperwork = await portalPaperwork(token);
-  const [business, quoteFlow] = await Promise.all([
-    getBusinessConfigForOrganization(source.organizationId),
+  const business = source.business;
+  const portal = {
+    ...business.portal,
+    invoices: business.portal.invoices && business.features.agreements,
+  };
+  const [paperwork, quoteFlow] = await Promise.all([
+    portalPaperwork(token),
     getPublicQuoteFlowInstance(source.organizationId, source.view.quote.id),
   ]);
   const customQuoteFlow = source.projectPortal
@@ -866,6 +919,7 @@ export default async function ClientQuotePage({
       ? null
       : quoteFlow;
   const walletEnabled =
+    portal.wallet &&
     business.features.payments &&
     business.quotePreferences.paymentProvider === "stripe" &&
     (await organizationStripeEnabled(source.organizationId));
@@ -878,25 +932,28 @@ export default async function ClientQuotePage({
       ? `/api/client-quote/${encodeURIComponent(token)}/banner`
       : business.profile.bannerUrl;
   const onsite = query.onsite === "1";
+  const hasSchedule = portal.schedule && view.approved;
   const allProjects =
-    requestedAllProjects && source.customerProjects.length > 1;
+    hasSchedule && requestedAllProjects && source.customerProjects.length > 1;
 
   const rawSection = typeof query.view === "string" ? query.view : "";
-  const section: PortalView = [
-    "schedule",
-    "requests",
-    "new-request",
-    "quotes",
-    "invoices",
-    "wallet",
-    "contact",
-    "msa",
-    "paperwork",
-  ].includes(rawSection)
-    ? (rawSection as PortalView)
-    : source.projectPortal
-      ? "schedule"
-      : "detail";
+  const section: PortalView =
+    portalSectionEnabled(rawSection, portal, view.approved, walletEnabled) &&
+    [
+      "schedule",
+      "requests",
+      "new-request",
+      "quotes",
+      "invoices",
+      "wallet",
+      "contact",
+      "msa",
+      "paperwork",
+    ].includes(rawSection)
+      ? (rawSection as PortalView)
+      : source.projectPortal && hasSchedule
+        ? "schedule"
+        : "detail";
   const { quote, items, total, approved } = view;
   const priceDisplay = resolveQuotePriceDisplay(
     quote,
@@ -989,11 +1046,17 @@ export default async function ClientQuotePage({
         <ClientProjectSwitcher
           projects={source.customerProjects}
           allProjects={allProjects}
+          hasSchedule={hasSchedule}
           className={styles.projectSwitcher}
         />
-        <a className={styles.newRequest} href={`${quoteUrl}?view=new-request`}>
-          <Plus size={18} aria-hidden="true" /> New request
-        </a>
+        {portal.requests && (
+          <a
+            className={styles.newRequest}
+            href={`${quoteUrl}?view=new-request`}
+          >
+            <Plus size={18} aria-hidden="true" /> New request
+          </a>
+        )}
         <ClientNavigation
           quoteUrl={quoteUrl}
           view={section}
@@ -1001,7 +1064,8 @@ export default async function ClientQuotePage({
           hasMsa={business.features.agreements && Boolean(view.msa)}
           hasPaperwork={paperwork.length > 0}
           hasWallet={walletEnabled}
-          hasSchedule={approved}
+          hasSchedule={hasSchedule}
+          portal={portal}
         />
         <div className={styles.sidebarContact}>
           <span>
@@ -1029,14 +1093,17 @@ export default async function ClientQuotePage({
             <ClientProjectSwitcher
               projects={source.customerProjects}
               allProjects={allProjects}
+              hasSchedule={hasSchedule}
               className={styles.mobileProjectSwitcher}
             />
-            <a
-              className={styles.mobileNewRequest}
-              href={`${quoteUrl}?view=new-request`}
-            >
-              <Plus size={18} aria-hidden="true" /> New request
-            </a>
+            {portal.requests && (
+              <a
+                className={styles.mobileNewRequest}
+                href={`${quoteUrl}?view=new-request`}
+              >
+                <Plus size={18} aria-hidden="true" /> New request
+              </a>
+            )}
             <ClientNavigation
               quoteUrl={quoteUrl}
               view={section}
@@ -1044,7 +1111,8 @@ export default async function ClientQuotePage({
               hasMsa={business.features.agreements && Boolean(view.msa)}
               hasPaperwork={paperwork.length > 0}
               hasWallet={walletEnabled}
-              hasSchedule={approved}
+              hasSchedule={hasSchedule}
+              portal={portal}
             />
           </div>
         </details>
@@ -1233,7 +1301,12 @@ export default async function ClientQuotePage({
                 <h2 id="terms-title">Notes &amp; payment</h2>
                 {quote.quoteNotes && <p>{quote.quoteNotes}</p>}
                 <p>{changeOrderTerms}</p>
-                <p>{paymentTerms}</p>
+                <p>
+                  {quotePaymentTerms(
+                    source.pdfQuote,
+                    business.quotePreferences.paymentTerms,
+                  )}
+                </p>
               </section>
 
               {onsite && !approved && (
@@ -1276,6 +1349,10 @@ export default async function ClientQuotePage({
                       timeZone: business.regional.timezone,
                     }).format(new Date())}
                     quoteUpdatedAt={quote.updatedAt}
+                    paymentTerms={quotePaymentTerms(
+                      source.pdfQuote,
+                      business.quotePreferences.paymentTerms,
+                    )}
                     approved={approved}
                     acceptance={view.acceptance}
                     businessName={business.profile.name}

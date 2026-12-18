@@ -5,13 +5,9 @@ import {
   type PDFFont,
   type PDFPage,
 } from "pdf-lib";
-import {
-  msaCompanyAddress,
-  msaCompanyName,
-  msaPaymentRows,
-  easternDate,
-} from "./msa-contract";
+import { msaPaymentRows, easternDate } from "./msa-contract";
 import { msaTermLayout } from "./msa-term-layout";
+import { frozenMsaLegalTemplate } from "./legal-document-settings";
 import type { MsaAgreement, MsaSignature } from "./types";
 
 const W = 612,
@@ -47,8 +43,15 @@ type Row = { cells: Cell[]; shaded?: boolean };
 
 /** Reference-contract typography and tables, populated from the frozen agreement. */
 export async function buildMsaPdf(agreement: MsaAgreement) {
+  const legal = frozenMsaLegalTemplate(agreement);
+  const msaCompanyName = legal.contractorName,
+    msaCompanyAddress = legal.address;
   const pdf = await PDFDocument.create();
-  pdf.setTitle("Premium Remodel - Master Services Agreement");
+  pdf.setTitle(
+    agreement.legalTemplate
+      ? `${msaCompanyName} - Master Services Agreement`
+      : "Premium Remodel - Master Services Agreement",
+  );
   const regular = await pdf.embedFont(StandardFonts.TimesRoman);
   const bold = await pdf.embedFont(StandardFonts.TimesRomanBold);
   const italic = await pdf.embedFont(StandardFonts.TimesRomanItalic);
@@ -322,7 +325,7 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
     keep: true,
   });
   write(
-    `This Master Services Agreement (this Agreement) is made as of ${date(agreement.transactionDate)} (the Effective Date) between ${msaCompanyName}, a North Carolina limited liability company located at ${msaCompanyAddress} (the Contractor), and ${agreement.owner} (the Owner) (each a Party and collectively the Parties). This Agreement consists of this cover agreement and the attached Exhibits, including the General Terms and Conditions attached as Exhibit A, which together govern the work to be performed for the Owner's project (the Work). By signing, the Parties agree to this Agreement, including all attached Contract Documents.`,
+    `This Master Services Agreement (this Agreement) is made as of ${date(agreement.transactionDate)} (the Effective Date) between ${msaCompanyName}, ${legal.entityDescription} located at ${msaCompanyAddress} (the Contractor), and ${agreement.owner} (the Owner) (each a Party and collectively the Parties). This Agreement consists of this cover agreement and the attached Exhibits, including the General Terms and Conditions attached as Exhibit A, which together govern the work to be performed for the Owner's project (the Work). By signing, the Parties agree to this Agreement, including all attached Contract Documents.`,
     { after: 12 },
   );
   write(
@@ -345,7 +348,7 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
       band("PARTIES"),
       summary(
         "Contractor",
-        `${msaCompanyName}\nNC General Contractor License No. 109080`,
+        [msaCompanyName, legal.licenseLabel].filter(Boolean).join("\n"),
       ),
       summary(
         "Owner",
@@ -742,7 +745,7 @@ export async function buildMsaPdf(agreement: MsaAgreement) {
       "If you make the goods available to the seller and the seller does not pick them up within twenty (20) days after the date of your notice of cancellation, you may retain or dispose of the goods without any further obligation. If you fail to make the goods available to the seller, or if you agree to return the goods to the seller and fail to do so, you remain liable for performance of all obligations under the contract.",
     );
     write(
-      `To cancel this transaction, mail or deliver a signed and dated copy of this Notice of Cancellation or any other written notice, or send a telegram, to:\n${msaCompanyName}\n${msaCompanyAddress}.`,
+      `To cancel this transaction, mail or deliver a signed and dated copy of this Notice of Cancellation or any other written notice, or send a telegram, to:\n${legal.cancellationRecipient}.`,
     );
     write(
       `NOT LATER THAN MIDNIGHT OF ${date(agreement.cancellationDeadline)}.`,

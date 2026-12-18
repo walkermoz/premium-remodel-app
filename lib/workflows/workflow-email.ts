@@ -1,4 +1,5 @@
 import "server-only";
+import { attachAgreementPdf } from "../agreement-email-attachment";
 
 import { randomUUID } from "node:crypto";
 import { getBusinessConfigForOrganization } from "../business-config";
@@ -30,6 +31,7 @@ export class WorkflowEmailUncertainError extends Error {
 export async function sendWorkflowEmail(input: {
   organizationId: string;
   recipient: string;
+  agreementPdf?: Uint8Array;
   subject: string;
   body: string;
   presentation?: "plain" | "business";
@@ -50,12 +52,14 @@ export async function sendWorkflowEmail(input: {
   if (!connection.data?.google_email)
     throw new Error("Connect the company Google mailbox before sending email.");
   const sender = safeHeader(connection.data.google_email);
+  const config = await getBusinessConfigForOrganization(input.organizationId);
   let raw: string;
-  if (input.presentation === "business") {
-    const [config, logo] = await Promise.all([
-      getBusinessConfigForOrganization(input.organizationId),
-      getBusinessLogoBytes(input.organizationId),
-    ]);
+  if (
+    input.presentation === "business" ||
+    (!input.presentation &&
+      config.communications.defaultEmailFormat === "branded")
+  ) {
+    const logo = await getBusinessLogoBytes(input.organizationId);
     const rendered = renderBusinessEmail({
       preheader: subject,
       title: subject,
@@ -115,6 +119,15 @@ export async function sendWorkflowEmail(input: {
       "utf8",
     ).toString("base64url");
   } else {
+    const rendered = renderBusinessEmail({
+      preheader: subject,
+      title: subject,
+      message: input.body,
+      action: input.action,
+      business: config.profile,
+      emailFormat: "text",
+      plainSignature: config.communications.plainSignature,
+    });
     raw = Buffer.from(
       [
         `From: ${sender}`,
@@ -124,12 +137,13 @@ export async function sendWorkflowEmail(input: {
         'Content-Type: text/plain; charset="UTF-8"',
         "Content-Transfer-Encoding: base64",
         "",
-        Buffer.from(input.body, "utf8").toString("base64"),
+        Buffer.from(rendered.text, "utf8").toString("base64"),
         "",
       ].join("\r\n"),
       "utf8",
     ).toString("base64url");
   }
+  if (input.agreementPdf) raw = attachAgreementPdf(raw, input.agreementPdf);
   const token = await gmailAccessTokenForOrganization(input.organizationId);
   let response: Response;
   try {
@@ -142,7 +156,7 @@ export async function sendWorkflowEmail(input: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ raw }),
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(input.agreementPdf ? 30_000 : 15_000),
       },
     );
   } catch {

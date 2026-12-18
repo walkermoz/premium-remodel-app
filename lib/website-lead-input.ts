@@ -66,6 +66,7 @@ const leadInput = z
   );
 
 const knownFields = new Set(Object.keys(leadInput.shape));
+knownFields.add("public_source_id");
 
 export function parseWebsiteLead(input: unknown) {
   const data = leadInput.parse(input);

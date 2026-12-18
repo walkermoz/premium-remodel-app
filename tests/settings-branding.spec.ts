@@ -1,15 +1,13 @@
+import { selectSettingsSection } from "./settings-section-helper";
 import { expect, test } from "@playwright/test";
 
 test("business branding is organized and keeps edits while browsing settings", async ({
   page,
 }) => {
   await page.goto("/demo?view=Settings");
-  await page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("button", { name: /Business/ })
-    .click();
+  await selectSettingsSection(page, "Branding");
   await expect(
-    page.getByRole("heading", { name: "Brand assets" }),
+    page.getByRole("heading", { name: "Branding", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("Primary logo", { exact: true })).toBeVisible();
   await expect(
@@ -21,24 +19,17 @@ test("business branding is organized and keeps edits while browsing settings", a
   ).toBeVisible();
 
   await expect(page.getByLabel("Primary logo URL")).toHaveCount(0);
-  await page.getByRole("button", { name: "Business details" }).click();
+  await selectSettingsSection(page, "Company");
   const name = page.getByLabel("Company name");
   await name.fill("Premium Remodel Preview");
-  await page.getByRole("button", { name: "Brand", exact: true }).click();
+  await selectSettingsSection(page, "Branding");
   await expect(page.getByText("Primary logo", { exact: true })).toBeVisible();
 
-  await page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("button", { name: /My account/ })
-    .click();
+  await selectSettingsSection(page, "My account");
   await expect(
     page.getByRole("heading", { name: "Google Calendar", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("button", { name: /Business/ })
-    .click();
-  await page.getByRole("button", { name: "Business details" }).click();
+  await selectSettingsSection(page, "Company");
   await expect(name).toHaveValue("Premium Remodel Preview");
 });
 
@@ -53,10 +44,7 @@ test("brand previews show asset placement without leaving settings", async ({
   page,
 }) => {
   await page.goto("/demo?view=Settings");
-  await page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("button", { name: /Business/ })
-    .click();
+  await selectSettingsSection(page, "Branding");
 
   await page.getByRole("button", { name: "See in context" }).first().click();
   const preview = page.getByRole("dialog", { name: "Primary logo" });

@@ -1,3 +1,4 @@
+import { selectSettingsSection } from "./settings-section-helper";
 import { expect, test } from "@playwright/test";
 import { expectCheckboxRows } from "./checkbox-layout-assertions";
 
@@ -5,11 +6,7 @@ test("checkboxes keep compact inline labels across settings, themes and mobile",
   page,
 }) => {
   await page.goto("/demo?view=Settings");
-  await page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("button", { name: /Business/ })
-    .click();
-  await page.getByRole("button", { name: "Modules", exact: true }).click();
+  await selectSettingsSection(page, "Enabled features");
   const boxes = page.locator('.business-module-option input[type="checkbox"]');
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 });

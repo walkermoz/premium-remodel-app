@@ -1,10 +1,7 @@
-import {
-  msaCompanyAddress,
-  msaCompanyName,
-  msaPaymentRows,
-} from "@/lib/msa-contract";
+import { msaPaymentRows } from "@/lib/msa-contract";
 import type { MsaAgreement } from "@/lib/types";
 import { msaTermLayout } from "@/lib/msa-term-layout";
+import { frozenMsaLegalTemplate } from "@/lib/legal-document-settings";
 import { MsaSignatureImage } from "./msa-signature-pad";
 import styles from "./msa-document.module.css";
 
@@ -21,6 +18,7 @@ const longDate = (value?: string) =>
     : "the date the owner signs";
 
 function CancellationNotice({ agreement }: { agreement: MsaAgreement }) {
+  const legal = frozenMsaLegalTemplate(agreement);
   return (
     <section className={styles.exhibit}>
       <h2>Exhibit G · Notice of cancellation</h2>
@@ -59,11 +57,12 @@ function CancellationNotice({ agreement }: { agreement: MsaAgreement }) {
         telegram, to:
       </p>
       <address>
-        {msaCompanyName}
-        <br />
-        309 Amiable Loop
-        <br />
-        Cary, North Carolina 27519
+        {legal.cancellationRecipient.split("\n").map((line, index) => (
+          <span key={index}>
+            {line}
+            <br />
+          </span>
+        ))}
       </address>
       <p className={styles.notice}>
         {agreement.cancellationDeadline
@@ -88,6 +87,9 @@ export default function MsaDocument({
   preview?: boolean;
   highlightOwnerSignature?: boolean;
 }) {
+  const legal = frozenMsaLegalTemplate(agreement);
+  const msaCompanyName = legal.contractorName,
+    msaCompanyAddress = legal.address;
   return (
     <article className={styles.document}>
       <header className={styles.header}>
@@ -96,8 +98,8 @@ export default function MsaDocument({
         <p>
           This Master Services Agreement (this “Agreement”) is made as of{" "}
           {longDate(agreement.transactionDate)} (the “Effective Date”) between{" "}
-          {msaCompanyName}, a North Carolina limited liability company located
-          at {msaCompanyAddress} (the “Contractor”), and {agreement.owner} (the
+          {msaCompanyName}, {legal.entityDescription} located at{" "}
+          {msaCompanyAddress} (the “Contractor”), and {agreement.owner} (the
           “Owner”) (each, a “Party” and collectively, the “Parties”). This
           Agreement consists of this cover agreement (the “Cover Agreement”) and
           the attached Exhibits, including the General Terms and Conditions
@@ -120,7 +122,7 @@ export default function MsaDocument({
         </div>
         <div>
           <span>Contractor license</span>
-          <strong>NC General Contractor License No. 109080</strong>
+          <strong>{legal.licenseLabel || "Not specified"}</strong>
         </div>
         <div>
           <span>Project</span>

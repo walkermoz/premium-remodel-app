@@ -31,6 +31,7 @@ export default function CustomerAcceptance({
   clientName,
   today,
   quoteUpdatedAt,
+  paymentTerms,
   approved,
   acceptance,
   businessName,
@@ -43,6 +44,7 @@ export default function CustomerAcceptance({
   clientName: string;
   today: string;
   quoteUpdatedAt: string;
+  paymentTerms?: string;
   approved: boolean;
   acceptance?: PublicAcceptance;
   businessName: string;
@@ -79,6 +81,7 @@ export default function CustomerAcceptance({
           body: JSON.stringify({
             signedName: signature.signedName.trim(),
             quoteUpdatedAt,
+            paymentTerms,
             signatureMethod: signature.signatureMethod,
             signatureStrokes: signature.signatureStrokes,
             acceptedTerms: agreed,

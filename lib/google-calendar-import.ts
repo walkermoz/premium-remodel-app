@@ -47,6 +47,8 @@ export interface LinkedCalendarState {
   eventId: string;
   app: CalendarSchedule;
   google: CalendarSchedule;
+  /** Missing on existing connections, which were exported using Eastern time. */
+  timeZone?: string;
 }
 export interface ImportedCalendarEvent extends CalendarSchedule {
   id: string;
@@ -74,9 +76,9 @@ export function shiftCalendarDay(date: string, days: number) {
   value.setDate(value.getDate() + days);
   return calendarKey(value);
 }
-function localTime(value: string, zone?: string) {
+function localTime(value: string, timeZone: string, zone?: string) {
   if (
-    zone === workTimeZone &&
+    zone === timeZone &&
     /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(value) &&
     validCalendarDate(value.slice(0, 10))
   )
@@ -88,7 +90,7 @@ function localTime(value: string, zone?: string) {
   )
     throw new Error("Google returned an invalid event time.");
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: workTimeZone,
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -104,6 +106,7 @@ function localTime(value: string, zone?: string) {
 }
 export function googleEventSchedule(
   event: IncomingGoogleEvent,
+  timeZone = workTimeZone,
 ): CalendarSchedule {
   if (event.status === "cancelled")
     return { date: "", endDate: "", startTime: "", endTime: "" };
@@ -127,8 +130,8 @@ export function googleEventSchedule(
     Date.parse(event.end.dateTime) <= Date.parse(event.start.dateTime)
   )
     throw new Error("Google returned an invalid event date range.");
-  const start = localTime(event.start.dateTime, event.start.timeZone),
-    end = localTime(event.end.dateTime, event.end.timeZone);
+  const start = localTime(event.start.dateTime, timeZone, event.start.timeZone),
+    end = localTime(event.end.dateTime, timeZone, event.end.timeZone);
   return {
     date: start.date,
     endDate: end.time === "00:00" ? shiftCalendarDay(end.date, -1) : end.date,
@@ -157,22 +160,27 @@ export function shouldImportSchedule(
   entry: CalendarEntry,
   event: IncomingGoogleEvent,
   previous?: LinkedCalendarState,
+  timeZone = workTimeZone,
 ) {
   return Boolean(
     previous &&
+    // A settings change is not an edit made in Google. Re-export the app's
+    // unchanged wall time in the new zone before accepting further edits.
+    (previous.timeZone || workTimeZone) === timeZone &&
     sameSchedule(entrySchedule(entry), previous.app) &&
-    !sameSchedule(googleEventSchedule(event), previous.google),
+    !sameSchedule(googleEventSchedule(event, timeZone), previous.google),
   );
 }
 export function schedulePatch(
   entry: CalendarEntry,
   event: IncomingGoogleEvent,
+  timeZone = workTimeZone,
 ): Record<string, string> {
   if (event.recurrence?.length)
     throw new Error(
       "Recurring project work must be scheduled in Service Buddy.",
     );
-  const s = googleEventSchedule(event);
+  const s = googleEventSchedule(event, timeZone);
   if (entry.task || entry.lead) {
     if (
       s.date &&
@@ -202,6 +210,7 @@ export function schedulePatch(
 export function importedGoogleEvent(
   event: IncomingGoogleEvent,
   calendar: ImportedCalendarEvent["calendar"],
+  timeZone = workTimeZone,
 ): ImportedCalendarEvent | null {
   if (
     event.status === "cancelled" ||
@@ -209,7 +218,7 @@ export function importedGoogleEvent(
     event.extendedProperties?.private?.premiumRemodelEntryId
   )
     return null;
-  const schedule = googleEventSchedule(event);
+  const schedule = googleEventSchedule(event, timeZone);
   const url = event.htmlLink || "";
   return {
     ...schedule,
@@ -242,6 +251,7 @@ export async function pullGoogleCalendarEvents(
   calendar: ImportedCalendarEvent["calendar"],
   request: (path: string) => Promise<unknown>,
   now = new Date(),
+  timeZone = workTimeZone,
 ) {
   const start = new Date(now);
   start.setUTCDate(start.getUTCDate() - 90);
@@ -270,7 +280,7 @@ export async function pullGoogleCalendarEvents(
         ),
       );
     for (const raw of page.items) {
-      const event = importedGoogleEvent(raw, calendar);
+      const event = importedGoogleEvent(raw, calendar, timeZone);
       if (event) events.set(event.id, event);
     }
     pageToken = page.nextPageToken || "";

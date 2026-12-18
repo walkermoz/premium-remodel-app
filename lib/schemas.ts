@@ -1,3 +1,4 @@
+import { customFieldValuesSchema } from "./custom-fields";
 import { z } from "zod";
 import { msaPermitValues } from "./msa-permits";
 import {
@@ -28,6 +29,7 @@ const date = z
 const amount = z.number().finite().min(0).max(1_000_000_000);
 const taskStatus = z.enum(["To do", "In progress", "Done"]);
 const projectFields = {
+  customFieldValues: customFieldValuesSchema.optional(),
   name: short.min(1),
   address: short,
   client: short,
@@ -51,8 +53,74 @@ const time = z
   .string()
   .regex(/^$|^(?:[01]\d|2[0-3]):[0-5]\d$/, "Enter a valid time")
   .default("");
+function projectSchema(today: () => string) {
+  return z
+    .object({
+      ...projectFields,
+      smsScheduleEnabled: z.boolean().default(false),
+      smsScheduleTime: time.default("09:00"),
+      contactId: z.uuid().optional(),
+      msaPaymentSchedule: z
+        .array(
+          z.object({
+            id: z.string().trim().min(1).max(64),
+            milestone: z.string().trim().min(2).max(200),
+            percent: z.number().finite().gt(0).lte(100),
+          }),
+        )
+        .min(1)
+        .max(12)
+        .refine(
+          (steps) =>
+            new Set(steps.map((step) => step.id)).size === steps.length &&
+            Math.abs(steps.reduce((sum, step) => sum + step.percent, 0) - 100) <
+              0.001,
+          "Payment milestones must have unique IDs and total 100%.",
+        )
+        .optional(),
+      msaPermitResponsibility: z.enum(msaPermitValues).optional(),
+      msaContractTerms: z
+        .object({
+          exclusions: text.min(1),
+          allowances: text.min(1),
+          retainage: text.min(1),
+          buildersRisk: text.min(1),
+          siteAccess: text.min(1),
+          plans: text.min(1),
+        })
+        .optional(),
+      completedDate: date.default(""),
+      status: z.enum(["Planning", "In progress", "On hold", "Completed"]),
+    })
+    .refine((p) => !p.startDate || !p.endDate || p.endDate >= p.startDate, {
+      message: "End date must be on or after start date",
+      path: ["endDate"],
+    })
+    .refine(
+      (p) => !p.completedDate || !p.startDate || p.completedDate >= p.startDate,
+      {
+        message: "Completion date must be on or after start date",
+        path: ["completedDate"],
+      },
+    )
+    .refine((p) => !p.completedDate || p.completedDate <= today(), {
+      message: "Completion date cannot be in the future",
+      path: ["completedDate"],
+    })
+    .refine(
+      (p) =>
+        !p.smsScheduleEnabled ||
+        (p.smsScheduleTime >= "04:00" && p.smsScheduleTime < "12:00"),
+      {
+        message: "Choose a text time between 4:00 AM and noon.",
+        path: ["smsScheduleTime"],
+      },
+    );
+}
+
 export const schemas = {
   contact: z.object({
+    customFieldValues: customFieldValuesSchema.optional(),
     firstName: short.min(1),
     lastName: short,
     name: short.min(1),
@@ -279,70 +347,10 @@ export const schemas = {
             "Only payment activities can include an amount or payment method.",
         });
     }),
-  project: z
-    .object({
-      ...projectFields,
-      smsScheduleEnabled: z.boolean().default(false),
-      smsScheduleTime: time.default("09:00"),
-      contactId: z.uuid().optional(),
-      msaPaymentSchedule: z
-        .array(
-          z.object({
-            id: z.string().trim().min(1).max(64),
-            milestone: z.string().trim().min(2).max(200),
-            percent: z.number().finite().gt(0).lte(100),
-          }),
-        )
-        .min(1)
-        .max(12)
-        .refine(
-          (steps) =>
-            new Set(steps.map((step) => step.id)).size === steps.length &&
-            Math.abs(steps.reduce((sum, step) => sum + step.percent, 0) - 100) <
-              0.001,
-          "Payment milestones must have unique IDs and total 100%.",
-        )
-        .optional(),
-      msaPermitResponsibility: z.enum(msaPermitValues).optional(),
-      msaContractTerms: z
-        .object({
-          exclusions: text.min(1),
-          allowances: text.min(1),
-          retainage: text.min(1),
-          buildersRisk: text.min(1),
-          siteAccess: text.min(1),
-          plans: text.min(1),
-        })
-        .optional(),
-      completedDate: date.default(""),
-      status: z.enum(["Planning", "In progress", "On hold", "Completed"]),
-    })
-    .refine((p) => !p.startDate || !p.endDate || p.endDate >= p.startDate, {
-      message: "End date must be on or after start date",
-      path: ["endDate"],
-    })
-    .refine(
-      (p) => !p.completedDate || !p.startDate || p.completedDate >= p.startDate,
-      {
-        message: "Completion date must be on or after start date",
-        path: ["completedDate"],
-      },
-    )
-    .refine((p) => !p.completedDate || p.completedDate <= workToday(), {
-      message: "Completion date cannot be in the future",
-      path: ["completedDate"],
-    })
-    .refine(
-      (p) =>
-        !p.smsScheduleEnabled ||
-        (p.smsScheduleTime >= "04:00" && p.smsScheduleTime < "12:00"),
-      {
-        message: "Choose a text time between 4:00 AM and noon.",
-        path: ["smsScheduleTime"],
-      },
-    ),
+  project: projectSchema(workToday),
   task: z
     .object({
+      customerVisible: z.boolean().optional(),
       assignedUserId: z.union([z.uuid(), z.literal("")]).optional(),
       projectId: short.min(1),
       title: short.min(1),
@@ -432,3 +440,8 @@ export const schemas = {
       "Write a note or attach a file.",
     ),
 };
+
+/** Use one organization-local date for defaults and future-date validation. */
+export function schemasForDate(today: string) {
+  return { ...schemas, project: projectSchema(() => today) };
+}

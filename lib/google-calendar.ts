@@ -34,7 +34,7 @@ import {
   type Workspace,
   type WorkspaceGroup,
 } from "./types";
-import { entryType, workTimeZone } from "./work";
+import { entryType, workTimeZone, workToday } from "./work";
 import type { GoogleCalendarStatus } from "./google-calendar-types";
 import { runCalendarBackupBatch } from "./google-calendar-backup";
 import { calendarAvailability } from "./calendar-availability";
@@ -42,7 +42,7 @@ import {
   canEditWorkspaceRecord,
   filterWorkspaceForTabs,
 } from "./workspace-tab-access";
-import { schemas } from "./schemas";
+import { schemasForDate } from "./schemas";
 import {
   canReadPersonalCalendar,
   personalCalendarScope,
@@ -321,6 +321,7 @@ async function googleRequest(
 async function createDedicatedCalendar(
   accessToken: string,
   businessName: string,
+  timeZone: string,
   fetcher: Fetcher,
 ) {
   const result = await googleRequest(
@@ -331,7 +332,7 @@ async function createDedicatedCalendar(
       body: JSON.stringify({
         summary: businessName,
         description: `Project work synchronized from the ${businessName} workspace.`,
-        timeZone: workTimeZone,
+        timeZone,
       }),
     },
     fetcher,
@@ -425,6 +426,7 @@ function googleEventBody(
   organizationId: string,
   origin: string,
   profileId: string,
+  timeZone: string,
 ) {
   const projectName = entry.project?.name || "Project";
   const address = entry.contact?.address || entry.project?.address || "";
@@ -452,13 +454,13 @@ function googleEventBody(
     start: timed
       ? {
           dateTime: `${entry.date}T${startTime}:00`,
-          timeZone: workTimeZone,
+          timeZone,
         }
       : { date: entry.date },
     end: timed
       ? {
           dateTime: timedEnd(entry.date, startTime, endTime),
-          timeZone: workTimeZone,
+          timeZone,
         }
       : { date: nextDate(entry.endDate || entry.date) },
     visibility: "private",
@@ -533,6 +535,7 @@ async function syncWithAccessToken(
   accessToken: string,
   origin: string,
   fetcher: Fetcher,
+  timeZone: string,
   existingEvents?: GoogleEvent[],
   blocked = new Set<string>(),
 ) {
@@ -577,20 +580,24 @@ async function syncWithAccessToken(
       connection.organization_id,
       origin,
       connection.profile_id,
+      timeZone,
     );
     const remember = (eventId: string) => {
       nextState[entry.id] = {
         eventId,
         app: entrySchedule(entry),
-        google: googleEventSchedule({ id: eventId, ...eventBody }),
+        google: googleEventSchedule({ id: eventId, ...eventBody }, timeZone),
+        timeZone,
       };
     };
     if (event) {
       if (
+        (connection.schedule_state?.[entry.id]?.timeZone || workTimeZone) ===
+          timeZone &&
         !event.recurrence?.length &&
         sameSchedule(
-          googleEventSchedule(event),
-          googleEventSchedule({ id: event.id, ...eventBody }),
+          googleEventSchedule(event, timeZone),
+          googleEventSchedule({ id: event.id, ...eventBody }, timeZone),
         ) &&
         event.summary === eventBody.summary &&
         (event.location || "") === (eventBody.location || "") &&
@@ -730,6 +737,9 @@ async function importLinkedSchedules(
   user: WorkspaceUser,
 ) {
   const config = await getBusinessConfig(user);
+  const recordSchemas = schemasForDate(
+    workToday(new Date(), config.regional.timezone),
+  );
   const byId = new Map(events.map((event) => [event.id, event]));
   const blocked = new Set<string>();
   const warnings: string[] = [];
@@ -755,9 +765,12 @@ async function importLinkedSchedules(
         throw new Error(
           "Recurring project work must be scheduled in Service Buddy.",
         );
-      if (!shouldImportSchedule(entry, event, previous)) continue;
-      const patch = schedulePatch(entry, event);
-      const parsed = schemas[kind].safeParse({ ...current, ...patch });
+      if (
+        !shouldImportSchedule(entry, event, previous, config.regional.timezone)
+      )
+        continue;
+      const patch = schedulePatch(entry, event, config.regional.timezone);
+      const parsed = recordSchemas[kind].safeParse({ ...current, ...patch });
       if (!parsed.success) throw new Error(parsed.error.issues[0].message);
       const now = new Date(
         Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
@@ -862,6 +875,7 @@ async function syncConnection(
       accessToken,
       origin,
       fetcher,
+      config.regional.timezone,
       events,
       imported.blocked,
     );
@@ -872,11 +886,17 @@ async function syncConnection(
         connection.calendar_id,
         "company",
         (path) => googleRequest(accessToken, path, {}, fetcher),
+        new Date(),
+        config.regional.timezone,
       );
       if (connection.personal_events_enabled)
         candidate.push(
-          ...(await pullGoogleCalendarEvents("primary", "personal", (path) =>
-            googleRequest(accessToken, path, {}, fetcher),
+          ...(await pullGoogleCalendarEvents(
+            "primary",
+            "personal",
+            (path) => googleRequest(accessToken, path, {}, fetcher),
+            new Date(),
+            config.regional.timezone,
           )),
         );
       overlay = candidate;
@@ -954,7 +974,8 @@ export async function connectGoogleCalendar(
     throw new GoogleCalendarError(
       "Google did not provide offline access. Remove ServiceBuddy from your Google account permissions, then connect again.",
     );
-  const businessName = (await getBusinessConfig(user)).profile.name;
+  const business = await getBusinessConfig(user);
+  const businessName = business.profile.name;
   const calendar =
     existing?.google_account_id === info.sub && existing.calendar_id
       ? (await calendarStillAvailable(
@@ -965,11 +986,13 @@ export async function connectGoogleCalendar(
         (await createDedicatedCalendar(
           tokens.access_token,
           businessName,
+          business.regional.timezone,
           fetcher,
         ))
       : await createDedicatedCalendar(
           tokens.access_token,
           businessName,
+          business.regional.timezone,
           fetcher,
         );
   const now = new Date().toISOString();

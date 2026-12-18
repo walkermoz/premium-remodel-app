@@ -54,6 +54,7 @@ export function quoteEmailRaw(
   business: BusinessConfig["profile"],
   fromEmail: string,
   organizationId?: string,
+  communications?: BusinessConfig["communications"],
 ) {
   const boundary = `servicebuddy-${randomUUID()}`;
   const relatedBoundary = `servicebuddy-related-${randomUUID()}`;
@@ -68,6 +69,7 @@ export function quoteEmailRaw(
     portalUrl,
     business,
     organizationId,
+    communications,
     logoSrc: logo
       ? "cid:servicebuddy-business-logo"
       : business.logoUrl.startsWith("https://")
@@ -225,6 +227,7 @@ export async function sendQuoteEmail(
       photos,
       { ...business.profile, regional: business.regional },
       {
+        paymentTerms: business.quotePreferences.paymentTerms,
         showLineItemPrices:
           business.quotePreferences.showCustomerLineItemPrices,
       },
@@ -247,6 +250,7 @@ export async function sendQuoteEmail(
       business.profile,
       mail.email,
       user.organizationId,
+      business.communications,
     );
     attempted = true;
     const response = await fetcher(

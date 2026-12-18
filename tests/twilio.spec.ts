@@ -1,3 +1,7 @@
+import {
+  settingsTestOrigin,
+  selectSettingsSection,
+} from "./settings-section-helper";
 import { test, expect, password } from "./supabase-fixture";
 const cloudTest = process.env.RUN_SUPABASE_TESTS === "1" ? test : test.skip;
 
@@ -9,10 +13,7 @@ test("Twilio demo does not request live company credentials", async ({
     if (request.url().includes("/api/twilio/")) requests++;
   });
   await page.goto("/demo?view=Settings");
-  await page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("button", { name: /Connections/ })
-    .click();
+  await selectSettingsSection(page, "Connected apps");
   const section = page.getByRole("region", {
     name: "Phone & texting",
     exact: true,
@@ -32,7 +33,7 @@ cloudTest(
     expect(
       (
         await request.post("/api/twilio/install-link", {
-          headers: { Origin: "http://localhost:3100" },
+          headers: { Origin: settingsTestOrigin() },
           data: { phone: testPhone },
         })
       ).status(),
@@ -41,7 +42,7 @@ cloudTest(
     expect(
       (
         await api.post("/api/auth", {
-          headers: { Origin: "http://localhost:3100" },
+          headers: { Origin: settingsTestOrigin() },
           data: { action: "login", email: company.email, password },
         })
       ).status(),
@@ -59,13 +60,13 @@ cloudTest(
       managedByPlatform: true,
     });
     const invalidConnection = await api.post("/api/twilio/config", {
-      headers: { Origin: "http://localhost:3100" },
+      headers: { Origin: settingsTestOrigin() },
       data: { accountSid: "not-an-account", authToken: "not-a-token" },
     });
     expect(invalidConnection.status()).toBe(403);
     expect((await api.get("/api/twilio/config")).status()).toBe(200);
     const unavailableMessage = await api.post("/api/twilio/install-link", {
-      headers: { Origin: "http://localhost:3100" },
+      headers: { Origin: settingsTestOrigin() },
       data: { phone: testPhone },
     });
     expect(unavailableMessage.status()).toBe(503);
@@ -73,10 +74,7 @@ cloudTest(
       error: "Twilio messaging is not configured.",
     });
     await page.goto("/?view=Settings");
-    await page
-      .getByRole("navigation", { name: "Settings categories" })
-      .getByRole("button", { name: /Connections/ })
-      .click();
+    await selectSettingsSection(page, "Connected apps");
     const section = page.getByRole("region", {
       name: "Phone & texting",
       exact: true,
@@ -126,16 +124,10 @@ cloudTest(
     await expect(section.locator('input[type="password"]')).toHaveCount(0);
     await section.screenshot({ path: "artifacts/twilio-settings-light.png" });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page
-      .getByRole("navigation", { name: "Settings categories" })
-      .getByRole("button", { name: /Workspace/ })
-      .click();
+    await selectSettingsSection(page, "Appearance & app");
     await page.getByLabel("Color theme").selectOption("dark");
     await page.reload();
-    await page
-      .getByRole("navigation", { name: "Settings categories" })
-      .getByRole("button", { name: /Connections/ })
-      .click();
+    await selectSettingsSection(page, "Connected apps");
     await expect(section).toContainText("Connected · Active account");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await section.scrollIntoViewIfNeeded();
@@ -177,7 +169,7 @@ cloudTest(
     expect(
       (
         await api.post("/api/twilio/config", {
-          headers: { Origin: "http://localhost:3100" },
+          headers: { Origin: settingsTestOrigin() },
           data: { accountSid: "not-an-account", authToken: "not-a-token" },
         })
       ).status(),
@@ -185,7 +177,7 @@ cloudTest(
     expect(
       (
         await api.post("/api/twilio/install-link", {
-          headers: { Origin: "http://localhost:3100" },
+          headers: { Origin: settingsTestOrigin() },
           data: { phone: testPhone },
         })
       ).status(),

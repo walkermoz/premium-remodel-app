@@ -18,11 +18,7 @@ import {
   defaultMsaContractTerms,
   isMsaReviewPrompt,
 } from "./msa-draft";
-import {
-  msaGeneralTerms,
-  cancellationDeadline,
-  easternDate,
-} from "./msa-contract";
+import { cancellationDeadline, easternDate } from "./msa-contract";
 import { buildMsaPdf } from "./msa-pdf";
 import type {
   MsaAgreement,
@@ -33,9 +29,14 @@ import type {
 } from "./types";
 import type { AgreementField } from "./agreement-template-schema";
 import type { PacketRow, SignerRow } from "./agreement-packets";
+import type { LegalMsaTemplate } from "./legal-document-settings";
 
-export function msaPaperworkDefaults(quote: Quote, items: ScopeItem[]) {
-  const draft = msaPrefill(quote, items);
+export function msaPaperworkDefaults(
+  quote: Quote,
+  items: ScopeItem[],
+  legal?: LegalMsaTemplate | null,
+) {
+  const draft = msaPrefill(quote, items, legal);
   return {
     msa_payment_schedule: draft.paymentSchedule
       .map((step) => `${step.percent}% — ${step.milestone}`)
@@ -47,6 +48,7 @@ export function msaPaperworkDefaults(quote: Quote, items: ScopeItem[]) {
           defaultMsaContractTerms(
             quote,
             acceptedScopeSnapshot(items, quote.category),
+            legal,
           ),
       ).map(([key, value]) => [`msa_${key.toLowerCase()}`, value]),
     ),
@@ -205,6 +207,7 @@ export async function captureBuiltinDocument(
       photos,
       { ...business.profile, regional: business.regional },
       {
+        paymentTerms: business.quotePreferences.paymentTerms,
         showLineItemPrices:
           business.quotePreferences.showCustomerLineItemPrices,
       },
@@ -232,6 +235,13 @@ export async function captureBuiltinDocument(
       403,
       "This organization does not have the existing Premium Remodel MSA.",
     );
+  const business = await getBusinessConfigForOrganization(user.organizationId);
+  const legalTemplate = business.legalDocuments.msa;
+  if (!legalTemplate)
+    throw new HttpError(
+      409,
+      "Configure this organization’s MSA before preparing a new agreement.",
+    );
   const scope = acceptedScopeSnapshot(items, quote.category);
   const price = items.reduce((sum, item) => sum + item.estimate, 0);
   if (!quote.address.trim() || !Number.isFinite(price) || price <= 0)
@@ -253,7 +263,10 @@ export async function captureBuiltinDocument(
     paymentSchedule: [],
     permitResponsibility: "Owner obtains and pays",
     terms: {} as MsaContractTerms,
-    generalTerms: structuredClone(msaGeneralTerms),
+    generalTerms: structuredClone(legalTemplate.generalTerms),
+    legalTemplate: structuredClone(legalTemplate),
+    invoiceNumberPrefix: business.legalDocuments.invoice.numberPrefix,
+    invoiceNumber: `${business.legalDocuments.invoice.numberPrefix}${quote.quoteNumber || quote.id.slice(0, 8).toUpperCase()}`,
     estimatedStart: quote.startDate,
     estimatedCompletion: quote.endDate,
     termsSha256: "",

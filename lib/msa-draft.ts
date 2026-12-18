@@ -1,4 +1,10 @@
 import { isActiveScopeItem } from "./scope-archive";
+import {
+  originalMsaDefaultTerms,
+  defaultLegalDocumentSettings,
+  legalMsaPaymentSchedule,
+  type LegalMsaTemplate,
+} from "./legal-document-settings";
 import type {
   AcceptedScopeItem,
   MsaContractTerms,
@@ -35,20 +41,17 @@ export function acceptedScopeSnapshot(
 
 export const defaultMsaPermitResponsibility: MsaPermitResponsibility =
   "Owner obtains and pays";
-export const defaultMsaExclusions =
-  "No additional exclusions are listed. Included work is limited to the accepted quote.";
-export const defaultMsaAllowances = "No material allowances are included.";
-export const defaultMsaRetainage = "No separate retainage applies.";
-export const defaultMsaBuildersRisk =
-  "No builder’s risk insurance is required by default.";
-export const defaultMsaSiteAccess =
-  "Owner will provide reasonable site access, available utilities, and a clear work area.";
-export const defaultMsaPlans =
-  "The accepted quote and its scope of work are the controlling specifications when no separate plans are attached.";
+export const defaultMsaExclusions = originalMsaDefaultTerms.exclusions;
+export const defaultMsaAllowances = originalMsaDefaultTerms.allowances;
+export const defaultMsaRetainage = originalMsaDefaultTerms.retainage;
+export const defaultMsaBuildersRisk = originalMsaDefaultTerms.buildersRisk;
+export const defaultMsaSiteAccess = originalMsaDefaultTerms.siteAccess;
+export const defaultMsaPlans = originalMsaDefaultTerms.plans;
 export const defaultMsaDepositCollection =
   "After the owner signs the MSA, make the deposit payable online through Stripe or by offline check. Record payment before work begins; payment is not required at the moment of signing.";
-export const msaCancellationAddress =
-  "Premium Living Home Improvement LLC d/b/a Premium Remodel, 309 Amiable Loop, Cary, North Carolina 27519";
+export const msaCancellationAddress = defaultLegalDocumentSettings(
+  true,
+).msa!.cancellationRecipient.replace(/\n/g, ", ");
 
 export const msaExclusionsReviewPrompt =
   "Review exclusions stated in the accepted quote; no additional exclusions are added by default.";
@@ -104,6 +107,7 @@ function quotedAllowancesNeedReview(text: string) {
 export function defaultMsaContractTerms(
   project: Project | Quote,
   scope: AcceptedScopeItem[],
+  legal?: LegalMsaTemplate | null,
 ): MsaContractTerms {
   const quoteTextBlocks = [
     project.description,
@@ -116,45 +120,25 @@ export function defaultMsaContractTerms(
       removeExplicitNone(quoteText, "exclusions"),
     )
       ? msaExclusionsReviewPrompt
-      : defaultMsaExclusions,
+      : legal?.defaultTerms.exclusions || defaultMsaExclusions,
     allowances: quoteTextBlocks.some(quotedAllowancesNeedReview)
       ? msaAllowancesReviewPrompt
-      : defaultMsaAllowances,
-    retainage: defaultMsaRetainage,
-    buildersRisk: defaultMsaBuildersRisk,
-    siteAccess: defaultMsaSiteAccess,
-    plans: defaultMsaPlans,
+      : legal?.defaultTerms.allowances || defaultMsaAllowances,
+    retainage: legal?.defaultTerms.retainage || defaultMsaRetainage,
+    buildersRisk: legal?.defaultTerms.buildersRisk || defaultMsaBuildersRisk,
+    siteAccess: legal?.defaultTerms.siteAccess || defaultMsaSiteAccess,
+    plans: legal?.defaultTerms.plans || defaultMsaPlans,
   };
 }
 
 export function defaultMsaPaymentSchedule(
   project: Pick<Project, "category" | "name">,
+  legal?: LegalMsaTemplate | null,
 ): MsaPaymentStep[] {
-  const kind = `${project.category} ${project.name}`.toLowerCase();
-  const finish = kind.includes("kitchen")
-    ? "After cabinets, finishes, and tile are installed"
-    : kind.includes("bath")
-      ? "After waterproofing, tile, and bathroom finishes are installed"
-      : "After the primary finishes are installed";
-  return [
-    {
-      id: "deposit",
-      milestone: "Deposit after agreement signing and before work begins",
-      percent: 50,
-    },
-    {
-      id: "rough-ins",
-      milestone:
-        "After demolition and plumbing, electrical, and other mechanical rough-ins",
-      percent: 25,
-    },
-    { id: "finishes", milestone: finish, percent: 15 },
-    {
-      id: "final",
-      milestone: "After final walkthrough and substantial completion",
-      percent: 10,
-    },
-  ];
+  return legalMsaPaymentSchedule(
+    legal || defaultLegalDocumentSettings(true).msa!,
+    project,
+  );
 }
 
 export function msaPaymentAmounts(price: number, steps: MsaPaymentStep[]) {
@@ -206,6 +190,7 @@ export type MsaPrefill = {
 export function msaPrefill(
   project: Project | Quote,
   items: ScopeItem[],
+  legal?: LegalMsaTemplate | null,
 ): MsaPrefill {
   const currentItems = items.filter(
     (item) => item.projectId === project.id && isActiveScopeItem(item),
@@ -232,7 +217,7 @@ export function msaPrefill(
     (snapshotTotal > 0 ? snapshotTotal : null) ??
     (currentScope > 0 ? currentScope : null);
   const contractTerms =
-    project.msaContractTerms || defaultMsaContractTerms(project, scope);
+    project.msaContractTerms || defaultMsaContractTerms(project, scope, legal);
 
   const review = [
     "Confirm the legal owner and every person who must sign; the quote contact may not be the property owner.",
@@ -284,13 +269,15 @@ export function msaPrefill(
     scope,
     scopeSource: hasAcceptedScope ? "accepted quote" : "current scope",
     paymentSchedule:
-      project.msaPaymentSchedule || defaultMsaPaymentSchedule(project),
+      project.msaPaymentSchedule || defaultMsaPaymentSchedule(project, legal),
     scheduleSource: project.msaPaymentSchedule ? "saved" : "default",
     permitResponsibility:
-      project.msaPermitResponsibility || defaultMsaPermitResponsibility,
+      project.msaPermitResponsibility ||
+      legal?.permitResponsibility ||
+      defaultMsaPermitResponsibility,
     ...contractTerms,
     depositCollection: defaultMsaDepositCollection,
-    cancellationAddress: msaCancellationAddress,
+    cancellationAddress: legal?.cancellationRecipient || msaCancellationAddress,
     effectiveDate: "Set when the customer signs",
     companySigner: "Assigned when the MSA is sent",
     review,

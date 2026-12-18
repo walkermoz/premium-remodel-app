@@ -22,7 +22,7 @@ export default function AddressInput({
   onSuggestion?: (suggestion: AddressSuggestion) => void;
 }) {
   const id = useId();
-  const priority = useBusinessConfig()?.profile.addressPriority || "wake";
+  const priority = useBusinessConfig()?.profile.addressPriority || "nationwide";
   const [value, setValue] = useState(defaultValue);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);

@@ -1,0 +1,2483 @@
+{
+  "auditDate": "2026-12-18",
+  "baselineCommit": "503c9f5744b5cadf49afa539deac423b17732f1e",
+  "method": "Static read-only source tracing. Functional means stored and concrete consumer found, not production end-to-end certification. No production access or secrets read.",
+  "baselineBusinessFields": [
+    {
+      "path": "profile.name",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 225
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.profile",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/agreement-packets.ts",
+          "line": 494,
+          "excerpt": "name: business.profile.name,"
+        },
+        {
+          "file": "lib/lead-communication-log.ts",
+          "line": 38,
+          "excerpt": "name: business.profile.name,"
+        },
+        {
+          "file": "lib/lead-communication-log.ts",
+          "line": 62,
+          "excerpt": "body: websiteLeadSmsBody(business.profile.name, input.lead.project),"
+        },
+        {
+          "file": "lib/lead-email.ts",
+          "line": 111,
+          "excerpt": "name: businessConfig.profile.name,"
+        },
+        {
+          "file": "lib/lead-sms.ts",
+          "line": 41,
+          "excerpt": "body: websiteLeadSmsBody(config.profile.name, input.lead.project),"
+        },
+        {
+          "file": "lib/marketing-individual.server.ts",
+          "line": 318,
+          "excerpt": "\"X-Title\": config.profile.name,"
+        },
+        {
+          "file": "lib/marketing-individual.server.ts",
+          "line": 338,
+          "excerpt": "company: config.profile.name,"
+        },
+        {
+          "file": "lib/marketing.ts",
+          "line": 437,
+          "excerpt": "businessName: config.profile.name,"
+        },
+        {
+          "file": "lib/marketing.ts",
+          "line": 437,
+          "excerpt": "businessName: config.profile.name,"
+        },
+        {
+          "file": "lib/organization-lifecycle.ts",
+          "line": 119,
+          "excerpt": "displayName: config.profile.name || (organization.data.name as string),"
+        },
+        {
+          "file": "lib/paperwork.ts",
+          "line": 153,
+          "excerpt": "name: business.profile.name,"
+        }
+      ],
+      "recommendation": "Company > identity/branding; address priority under regional/address suggestions."
+    },
+    {
+      "path": "profile.website",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 234
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.profile",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/lead-communication-log.ts",
+          "line": 39,
+          "excerpt": "website: business.profile.website,"
+        },
+        {
+          "file": "lib/lead-email.ts",
+          "line": 112,
+          "excerpt": "website: businessConfig.profile.website,"
+        },
+        {
+          "file": "lib/marketing-individual.server.ts",
+          "line": 340,
+          "excerpt": "website: config.profile.website,"
+        },
+        {
+          "file": "lib/marketing.ts",
+          "line": 442,
+          "excerpt": "website: config.profile.website,"
+        },
+        {
+          "file": "lib/marketing.ts",
+          "line": 442,
+          "excerpt": "website: config.profile.website,"
+        },
+        {
+          "file": "lib/workflows/engine.ts",
+          "line": 1090,
+          "excerpt": "website: business.profile.website,"
+        },
+        {
+          "file": "lib/workflows/executors.ts",
+          "line": 772,
+          "excerpt": "website: businessConfig.profile.website,"
+        },
+        {
+          "file": "lib/workflows/intake-captcha.server.ts",
+          "line": 88,
+          "excerpt": "host = new URL(business.profile.website).hostname;"
+        },
+        {
+          "file": "lib/workflows/workflow-email.ts",
+          "line": 67,
+          "excerpt": "website: config.profile.website,"
+        },
+        {
+          "file": "app/api/leads/route.ts",
+          "line": 176,
+          "excerpt": "return `${new URL(business.profile.website).hostname.replace(/^www\\./, \"\")} consultation form`;"
+        },
+        {
+          "file": "app/api/media/blog/route.ts",
+          "line": 103,
+          "excerpt": "website: business.profile.website,"
+        },
+        {
+          "file": "app/api/workflows/inbound/[token]/route.ts",
+          "line": 180,
+          "excerpt": "if (business.profile.website) {"
+        }
+      ],
+      "recommendation": "Company > identity/branding; address priority under regional/address suggestions."
+    },
+    {
+      "path": "profile.email",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 245
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.profile",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/lead-communication-log.ts",
+          "line": 40,
+          "excerpt": "email: business.profile.email,"
+        },
+        {
+          "file": "lib/lead-email.ts",
+          "line": 113,
+          "excerpt": "email: businessConfig.profile.email || fromEmail || \"\","
+        },
+        {
+          "file": "lib/paperwork.ts",
+          "line": 155,
+          "excerpt": "email: business.profile.email,"
+        },
+        {
+          "file": "lib/workflows/engine.ts",
+          "line": 1088,
+          "excerpt": "email: business.profile.email,"
+        },
+        {
+          "file": "lib/workflows/executors.ts",
+          "line": 773,
+          "excerpt": "email: businessConfig.profile.email,"
+        },
+        {
+          "file": "lib/workflows/incidents.ts",
+          "line": 47,
+          "excerpt": "typeof profile.email === \"string\" &&"
+        },
+        {
+          "file": "lib/workflows/incidents.ts",
+          "line": 48,
+          "excerpt": "/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(profile.email),"
+        },
+        {
+          "file": "lib/workflows/workflow-email.ts",
+          "line": 68,
+          "excerpt": "email: config.profile.email || sender,"
+        },
+        {
+          "file": "app/api/auth/route.ts",
+          "line": 193,
+          "excerpt": "email: profile.email || \"\","
+        },
+        {
+          "file": "app/api/media/blog/route.ts",
+          "line": 106,
+          "excerpt": "email: business.profile.email,"
+        }
+      ],
+      "recommendation": "Company > identity/branding; address priority under regional/address suggestions."
+    },
+    {
+      "path": "profile.phone",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 246
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.profile",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/lead-communication-log.ts",
+          "line": 41,
+          "excerpt": "phone: business.profile.phone,"
+        },
+        {
+          "file": "lib/lead-email.ts",
+          "line": 114,
+          "excerpt": "phone: businessConfig.profile.phone,"
+        },
+        {
+          "file": "lib/marketing-individual.server.ts",
+          "line": 342,
+          "excerpt": "phone: config.profile.phone,"
+        },
+        {
+          "file": "lib/marketing.ts",
+          "line": 443,
+          "excerpt": "phone: config.profile.phone,"
+        },
+        {
+          "file": "lib/marketing.ts",
+          "line": 443,
+          "excerpt": "phone: config.profile.phone,"
+        },
+        {
+          "file": "lib/paperwork.ts",
+          "line": 156,
+          "excerpt": "phone: business.profile.phone,"
+        },
+        {
+          "file": "lib/workflows/engine.ts",
+          "line": 1089,
+          "excerpt": "phone: business.profile.phone,"
+        },
+        {
+          "file": "lib/workflows/executors.ts",
+          "line": 774,
+          "excerpt": "phone: businessConfig.profile.phone,"
+        },
+        {
+          "file": "lib/workflows/workflow-email.ts",
+          "line": 69,
+          "excerpt": "phone: config.profile.phone,"
+        },
+        {
+          "file": "app/api/media/blog/route.ts",
+          "line": 105,
+          "excerpt": "phone: business.profile.phone,"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 925,
+          "excerpt": "const contactPhone = quote.preparedByPhone || business.profile.phone;"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 1296,
+          "excerpt": "{quote.preparedByPhone || business.profile.phone}"
+        }
+      ],
+      "recommendation": "Company > identity/branding; address priority under regional/address suggestions."
+    },
+    {
+      "path": "profile.addressPriority",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 247
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.profile",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "partial_inconsistent",
+      "consumerEvidence": [
+        {
+          "file": "components/address-input.tsx",
+          "line": 25,
+          "excerpt": "const priority = useBusinessConfig()?.profile.addressPriority || \"wake\";"
+        },
+        {
+          "file": "components/settings-panel.tsx",
+          "line": 191,
+          "excerpt": "config.profile.addressPriority === \"wake\" && ("
+        }
+      ],
+      "recommendation": "Company > identity/branding; address priority under regional/address suggestions."
+    },
+    {
+      "path": "profile.logoUrl",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 248
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.profile",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/agreement-packets.ts",
+          "line": 495,
+          "excerpt": "logoUrl: business.profile.logoUrl,"
+        },
+        {
+          "file": "lib/business-logo.ts",
+          "line": 11,
+          "excerpt": "if (config.profile.logoUrl === \"/api/business-logo\") {"
+        },
+        {
+          "file": "lib/business-logo.ts",
+          "line": 18,
+          "excerpt": "if (config.profile.logoUrl === \"/images/logo.png\")"
+        },
+        {
+          "file": "lib/marketing.ts",
+          "line": 445,
+          "excerpt": "logoUrl: config.profile.logoUrl,"
+        },
+        {
+          "file": "lib/marketing.ts",
+          "line": 445,
+          "excerpt": "logoUrl: config.profile.logoUrl,"
+        },
+        {
+          "file": "lib/room-scans.ts",
+          "line": 171,
+          "excerpt": "businessConfig.profile.logoUrl === \"/api/business-logo\" ||"
+        },
+        {
+          "file": "lib/room-scans.ts",
+          "line": 172,
+          "excerpt": "businessConfig.profile.logoUrl === \"/images/logo.png\""
+        },
+        {
+          "file": "lib/room-scans.ts",
+          "line": 174,
+          "excerpt": ": businessConfig.profile.logoUrl,"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 873,
+          "excerpt": "business.profile.logoUrl === \"/api/business-logo\""
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 875,
+          "excerpt": ": business.profile.logoUrl;"
+        },
+        {
+          "file": "components/brand-asset-preview.tsx",
+          "line": 32,
+          "excerpt": "const primaryLogo = profile.logoUrl ? previewUrl(profile.logoUrl) : \"\";"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1502,
+          "excerpt": "{config.profile.logoUrl ? ("
+        }
+      ],
+      "recommendation": "Company > identity/branding; address priority under regional/address suggestions."
+    },
+    {
+      "path": "profile.logoDarkUrl",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 257
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.profile",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "components/brand-asset-preview.tsx",
+          "line": 33,
+          "excerpt": "const reversedLogo = profile.logoDarkUrl"
+        },
+        {
+          "file": "components/brand-asset-preview.tsx",
+          "line": 34,
+          "excerpt": "? previewUrl(profile.logoDarkUrl)"
+        },
+        {
+          "file": "components/brand-asset-preview.tsx",
+          "line": 130,
+          "excerpt": "{!profile.logoDarkUrl && ("
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1506,
+          "excerpt": "config.profile.logoDarkUrl ? \"brand-logo-default\" : undefined"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1511,
+          "excerpt": "{config.profile.logoDarkUrl && ("
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1514,
+          "excerpt": "src={config.profile.logoDarkUrl}"
+        }
+      ],
+      "recommendation": "Company > identity/branding; address priority under regional/address suggestions."
+    },
+    {
+      "path": "profile.logoMarkUrl",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 258
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.profile",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "components/brand-asset-preview.tsx",
+          "line": 36,
+          "excerpt": "const mark = profile.logoMarkUrl ? previewUrl(profile.logoMarkUrl) : \"\";"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1525,
+          "excerpt": "logoMarkUrl={config.profile.logoMarkUrl}"
+        }
+      ],
+      "recommendation": "Company > identity/branding; address priority under regional/address suggestions."
+    },
+    {
+      "path": "profile.bannerUrl",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 259
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.profile",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "app/api/client-quote/[token]/banner/route.ts",
+          "line": 15,
+          "excerpt": "if (config.profile.bannerUrl !== \"/api/business-branding/banner\")"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 877,
+          "excerpt": "business.profile.bannerUrl === \"/api/business-branding/banner\""
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 879,
+          "excerpt": ": business.profile.bannerUrl;"
+        },
+        {
+          "file": "components/brand-asset-preview.tsx",
+          "line": 37,
+          "excerpt": "const banner = profile.bannerUrl ? previewUrl(profile.bannerUrl) : \"\";"
+        }
+      ],
+      "recommendation": "Company > identity/branding; address priority under regional/address suggestions."
+    },
+    {
+      "path": "features.priceBook",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 262
+      },
+      "surface": "Derived/internal compatibility flags; no direct UI",
+      "storage": "remodel_business_config.features",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "partial_inconsistent",
+      "consumerEvidence": [
+        {
+          "file": "app/demo/page.tsx",
+          "line": 10,
+          "excerpt": "config.features.priceBook = true;"
+        },
+        {
+          "file": "app/api/pricebook/route.ts",
+          "line": 24,
+          "excerpt": "config.features.priceBook &&"
+        },
+        {
+          "file": "app/api/pricebook/assemblies/route.ts",
+          "line": 21,
+          "excerpt": "config.features.priceBook &&"
+        },
+        {
+          "file": "app/api/pricebook/assemblies/apply/route.ts",
+          "line": 26,
+          "excerpt": "!config.features.priceBook ||"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 2199,
+          "excerpt": "config.features.priceBook &&"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 2199,
+          "excerpt": "config.features.priceBook &&"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1799,
+          "excerpt": "{page === \"Price book\" && config.features.priceBook && ("
+        }
+      ],
+      "recommendation": "Internal derived compatibility layer; do not add editable duplicate controls."
+    },
+    {
+      "path": "features.payments",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 263
+      },
+      "surface": "Derived/internal compatibility flags; no direct UI",
+      "storage": "remodel_business_config.features",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "partial_inconsistent",
+      "consumerEvidence": [
+        {
+          "file": "app/api/client-quote/[token]/wallet/route.ts",
+          "line": 65,
+          "excerpt": "!business.features.payments ||"
+        },
+        {
+          "file": "app/api/client-quote/[token]/msa/deposit/route.ts",
+          "line": 52,
+          "excerpt": "!business.features.payments ||"
+        },
+        {
+          "file": "app/api/stripe/checkout/route.ts",
+          "line": 41,
+          "excerpt": "!business.features.payments ||"
+        },
+        {
+          "file": "app/api/stripe/checkout/route.ts",
+          "line": 41,
+          "excerpt": "!business.features.payments ||"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 384,
+          "excerpt": "business.features.payments &&"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 741,
+          "excerpt": "!business.features.payments ||"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 384,
+          "excerpt": "business.features.payments &&"
+        }
+      ],
+      "recommendation": "Internal derived compatibility layer; do not add editable duplicate controls."
+    },
+    {
+      "path": "features.doorKnocking",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 264
+      },
+      "surface": "Derived/internal compatibility flags; no direct UI",
+      "storage": "remodel_business_config.features",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "partial_inconsistent",
+      "consumerEvidence": [],
+      "recommendation": "Internal derived compatibility layer; do not add editable duplicate controls."
+    },
+    {
+      "path": "features.imageGeneration",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 265
+      },
+      "surface": "Derived/internal compatibility flags; no direct UI",
+      "storage": "remodel_business_config.features",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "partial_inconsistent",
+      "consumerEvidence": [],
+      "recommendation": "Internal derived compatibility layer; do not add editable duplicate controls."
+    },
+    {
+      "path": "features.media",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 266
+      },
+      "surface": "Derived/internal compatibility flags; no direct UI",
+      "storage": "remodel_business_config.features",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "partial_inconsistent",
+      "consumerEvidence": [],
+      "recommendation": "Internal derived compatibility layer; do not add editable duplicate controls."
+    },
+    {
+      "path": "features.agreements",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 267
+      },
+      "surface": "Derived/internal compatibility flags; no direct UI",
+      "storage": "remodel_business_config.features",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "hardcoded_override",
+      "consumerEvidence": [
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 367,
+          "excerpt": "if (!agreement || !business.features.agreements)"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 1001,
+          "excerpt": "hasMsa={business.features.agreements && Boolean(view.msa)}"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 1001,
+          "excerpt": "hasMsa={business.features.agreements && Boolean(view.msa)}"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 638,
+          "excerpt": "!config.features.agreements ||"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 691,
+          "excerpt": "(!configuredStages.length && config.features.agreements);"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 706,
+          "excerpt": "config.features.agreements &&"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 706,
+          "excerpt": "config.features.agreements &&"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 1496,
+          "excerpt": "activeItems.length && config.features.agreements ? ("
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 1496,
+          "excerpt": "activeItems.length && config.features.agreements ? ("
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 1821,
+          "excerpt": "paperworkEnabled: config.features.agreements,"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 2697,
+          "excerpt": "{config.features.agreements && ("
+        }
+      ],
+      "recommendation": "Internal derived compatibility layer; do not add editable duplicate controls."
+    },
+    {
+      "path": "features.twilio",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 268
+      },
+      "surface": "Derived/internal compatibility flags; no direct UI",
+      "storage": "remodel_business_config.features",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 2416,
+          "excerpt": "twilioEnabled={config.features.twilio}"
+        }
+      ],
+      "recommendation": "Internal derived compatibility layer; do not add editable duplicate controls."
+    },
+    {
+      "path": "modules.priceBook",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 271
+      },
+      "surface": "Business > Modules",
+      "storage": "remodel_business_config.modules",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/workspace-tab-access.ts",
+          "line": 46,
+          "excerpt": "if (tab === \"Price book\") return config.modules.priceBook;"
+        }
+      ],
+      "recommendation": "Advanced workspace modules; maintain separate role permissions and tab visibility."
+    },
+    {
+      "path": "modules.payments",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 272
+      },
+      "surface": "Business > Modules",
+      "storage": "remodel_business_config.modules",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/organization-connections.server.ts",
+          "line": 81,
+          "excerpt": "const stripeState: OrganizationConnectionState = !config.modules.payments"
+        },
+        {
+          "file": "lib/organization-connections.server.ts",
+          "line": 90,
+          "excerpt": "const stripeDetail = !config.modules.payments"
+        },
+        {
+          "file": "app/api/onboarding/status/route.ts",
+          "line": 95,
+          "excerpt": "enabled: config.modules.payments,"
+        },
+        {
+          "file": "app/api/onboarding/status/route.ts",
+          "line": 95,
+          "excerpt": "enabled: config.modules.payments,"
+        },
+        {
+          "file": "components/settings-panel.tsx",
+          "line": 228,
+          "excerpt": "{hasCapability(\"payments.manage\") && config.modules.payments && ("
+        }
+      ],
+      "recommendation": "Advanced workspace modules; maintain separate role permissions and tab visibility."
+    },
+    {
+      "path": "modules.doorKnocking",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 273
+      },
+      "surface": "Business > Modules",
+      "storage": "remodel_business_config.modules",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/workspace-tab-access.ts",
+          "line": 45,
+          "excerpt": "if (tab === \"Door knocking\") return config.modules.doorKnocking;"
+        }
+      ],
+      "recommendation": "Advanced workspace modules; maintain separate role permissions and tab visibility."
+    },
+    {
+      "path": "modules.imageGeneration",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 274
+      },
+      "surface": "Business > Modules",
+      "storage": "remodel_business_config.modules",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/organization-connections.server.ts",
+          "line": 113,
+          "excerpt": "const imageGenerationEnabled = config.modules.imageGeneration;"
+        },
+        {
+          "file": "lib/workspace-tab-access.ts",
+          "line": 47,
+          "excerpt": "if (tab === \"Generate\") return config.modules.imageGeneration;"
+        }
+      ],
+      "recommendation": "Advanced workspace modules; maintain separate role permissions and tab visibility."
+    },
+    {
+      "path": "modules.media",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 275
+      },
+      "surface": "Business > Modules",
+      "storage": "remodel_business_config.modules",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/organization-connections.server.ts",
+          "line": 114,
+          "excerpt": "const aiToolsEnabled = imageGenerationEnabled || config.modules.media;"
+        },
+        {
+          "file": "lib/workspace-tab-access.ts",
+          "line": 48,
+          "excerpt": "if (tab === \"Media\") return config.modules.media;"
+        }
+      ],
+      "recommendation": "Advanced workspace modules; maintain separate role permissions and tab visibility."
+    },
+    {
+      "path": "modules.automations",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 276
+      },
+      "surface": "Business > Modules",
+      "storage": "remodel_business_config.modules",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/organization-connections.server.ts",
+          "line": 112,
+          "excerpt": "const automationsEnabled = config.modules.automations;"
+        },
+        {
+          "file": "lib/workspace-tab-access.ts",
+          "line": 49,
+          "excerpt": "if (tab === \"Automation\") return config.modules.automations;"
+        },
+        {
+          "file": "app/api/onboarding/status/route.ts",
+          "line": 99,
+          "excerpt": "enabled: config.modules.automations,"
+        }
+      ],
+      "recommendation": "Advanced workspace modules; maintain separate role permissions and tab visibility."
+    },
+    {
+      "path": "modules.agreements",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 277
+      },
+      "surface": "Business > Modules",
+      "storage": "remodel_business_config.modules",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/paperwork.ts",
+          "line": 1191,
+          "excerpt": "if (!config.modules.agreements)"
+        },
+        {
+          "file": "app/api/onboarding/status/route.ts",
+          "line": 104,
+          "excerpt": "enabled: config.modules.agreements,"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 1509,
+          "excerpt": ") : activeItems.length && config.modules.agreements ? ("
+        },
+        {
+          "file": "components/settings-panel.tsx",
+          "line": 166,
+          "excerpt": "{canManageAgreements && config.modules.agreements && ("
+        }
+      ],
+      "recommendation": "Advanced workspace modules; maintain separate role permissions and tab visibility."
+    },
+    {
+      "path": "compliance.legalName",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 280
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.compliance",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/paperwork.ts",
+          "line": 154,
+          "excerpt": "legalName: business.compliance.legalName || business.profile.name,"
+        }
+      ],
+      "recommendation": "Customer consent fields with phone/email communications; check fields with Payments."
+    },
+    {
+      "path": "compliance.smsProgramName",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 281
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.compliance",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 574,
+          "excerpt": "business.compliance.smsProgramName || business.profile.name"
+        }
+      ],
+      "recommendation": "Customer consent fields with phone/email communications; check fields with Payments."
+    },
+    {
+      "path": "compliance.privacyUrl",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 282
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.compliance",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "app/api/leads/route.ts",
+          "line": 163,
+          "excerpt": "business.compliance.privacyUrl &&"
+        },
+        {
+          "file": "app/api/leads/route.ts",
+          "line": 275,
+          "excerpt": "privacyUrl: business.compliance.privacyUrl,"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 576,
+          "excerpt": "privacyUrl={business.compliance.privacyUrl}"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 580,
+          "excerpt": "business.compliance.privacyUrl &&"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1848,
+          "excerpt": "privacyUrl: config.compliance.privacyUrl,"
+        }
+      ],
+      "recommendation": "Customer consent fields with phone/email communications; check fields with Payments."
+    },
+    {
+      "path": "compliance.termsUrl",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 283
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.compliance",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "app/api/leads/route.ts",
+          "line": 164,
+          "excerpt": "business.compliance.termsUrl,"
+        },
+        {
+          "file": "app/api/leads/route.ts",
+          "line": 276,
+          "excerpt": "termsUrl: business.compliance.termsUrl,"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 577,
+          "excerpt": "termsUrl={business.compliance.termsUrl}"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 581,
+          "excerpt": "business.compliance.termsUrl,"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1849,
+          "excerpt": "termsUrl: config.compliance.termsUrl,"
+        }
+      ],
+      "recommendation": "Customer consent fields with phone/email communications; check fields with Payments."
+    },
+    {
+      "path": "compliance.smsPolicyVersion",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 284
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.compliance",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "app/api/leads/route.ts",
+          "line": 162,
+          "excerpt": "business.compliance.smsPolicyVersion &&"
+        },
+        {
+          "file": "app/api/leads/route.ts",
+          "line": 274,
+          "excerpt": "policyVersion: business.compliance.smsPolicyVersion,"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 579,
+          "excerpt": "business.compliance.smsPolicyVersion &&"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1847,
+          "excerpt": "version: config.compliance.smsPolicyVersion,"
+        }
+      ],
+      "recommendation": "Customer consent fields with phone/email communications; check fields with Payments."
+    },
+    {
+      "path": "compliance.helpEmail",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 285
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.compliance",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "unused_dead",
+      "consumerEvidence": [],
+      "recommendation": "Customer consent fields with phone/email communications; check fields with Payments."
+    },
+    {
+      "path": "compliance.helpPhone",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 286
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.compliance",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "unused_dead",
+      "consumerEvidence": [],
+      "recommendation": "Customer consent fields with phone/email communications; check fields with Payments."
+    },
+    {
+      "path": "compliance.checkPayee",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 287
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.compliance",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/agreement-packets.ts",
+          "line": 498,
+          "excerpt": "checkPayee: business.compliance.checkPayee,"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 476,
+          "excerpt": "{business.compliance.checkPayee && ("
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 480,
+          "excerpt": "Make the check payable to {business.compliance.checkPayee}"
+        }
+      ],
+      "recommendation": "Customer consent fields with phone/email communications; check fields with Payments."
+    },
+    {
+      "path": "compliance.checkMailingAddress",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 288
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.compliance",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/agreement-packets.ts",
+          "line": 499,
+          "excerpt": "checkMailingAddress: business.compliance.checkMailingAddress,"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 482,
+          "excerpt": "{business.compliance.checkMailingAddress"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 484,
+          "excerpt": "business.compliance.checkMailingAddress +"
+        }
+      ],
+      "recommendation": "Customer consent fields with phone/email communications; check fields with Payments."
+    },
+    {
+      "path": "regional.country",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 291
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.regional",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "hardcoded_constraint",
+      "consumerEvidence": [],
+      "recommendation": "Company > region/service area. Validate locale/timezone; explicitly state supported US/USD constraint."
+    },
+    {
+      "path": "regional.currency",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 292
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.regional",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "hardcoded_constraint",
+      "consumerEvidence": [
+        {
+          "file": "lib/paperwork.ts",
+          "line": 161,
+          "excerpt": "currency: business.regional.currency,"
+        },
+        {
+          "file": "lib/quote-flow-instances.ts",
+          "line": 1483,
+          "excerpt": "currency: business.regional.currency,"
+        },
+        {
+          "file": "app/api/stripe/checkout/route.ts",
+          "line": 124,
+          "excerpt": "currency: business.regional.currency,"
+        },
+        {
+          "file": "app/api/stripe/webhook/route.ts",
+          "line": 160,
+          "excerpt": "if (session.currency !== business.regional.currency.toLowerCase())"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 85,
+          "excerpt": "currency: business.regional.currency,"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 1096,
+          "excerpt": "currency={business.regional.currency}"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 2411,
+          "excerpt": "currency={config.regional.currency}"
+        },
+        {
+          "file": "components/regional-format-context.tsx",
+          "line": 49,
+          "excerpt": "currency: regional.currency,"
+        },
+        {
+          "file": "components/regional-format-context.tsx",
+          "line": 49,
+          "excerpt": "currency: regional.currency,"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 166,
+          "excerpt": "currency: config.regional.currency,"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 169,
+          "excerpt": "[config.regional.currency, config.regional.locale],"
+        }
+      ],
+      "recommendation": "Company > region/service area. Validate locale/timezone; explicitly state supported US/USD constraint."
+    },
+    {
+      "path": "regional.locale",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 293
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.regional",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "partial_inconsistent",
+      "consumerEvidence": [
+        {
+          "file": "lib/paperwork.ts",
+          "line": 160,
+          "excerpt": "locale: business.regional.locale,"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 83,
+          "excerpt": "return new Intl.NumberFormat(business.regional.locale, {"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 97,
+          "excerpt": ": new Intl.DateTimeFormat(business.regional.locale, {"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 542,
+          "excerpt": "locale={business.regional.locale}"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 542,
+          "excerpt": "locale={business.regional.locale}"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 1251,
+          "excerpt": "{new Intl.DateTimeFormat(business.regional.locale, {"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 1272,
+          "excerpt": "today={new Intl.DateTimeFormat(business.regional.locale, {"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 542,
+          "excerpt": "locale={business.regional.locale}"
+        },
+        {
+          "file": "app/room-scan/[token]/browser-room-scan.tsx",
+          "line": 59,
+          "excerpt": "new Intl.DateTimeFormat(business.regional.locale, {"
+        },
+        {
+          "file": "components/quote-signing-panel.tsx",
+          "line": 156,
+          "excerpt": "locale={regional.locale}"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 2410,
+          "excerpt": "locale={config.regional.locale}"
+        },
+        {
+          "file": "components/regional-format-context.tsx",
+          "line": 47,
+          "excerpt": "return new Intl.NumberFormat(regional.locale, {"
+        }
+      ],
+      "recommendation": "Company > region/service area. Validate locale/timezone; explicitly state supported US/USD constraint."
+    },
+    {
+      "path": "regional.timezone",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 297
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.regional",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "partial_inconsistent",
+      "consumerEvidence": [
+        {
+          "file": "lib/paperwork.ts",
+          "line": 162,
+          "excerpt": "timezone: business.regional.timezone,"
+        },
+        {
+          "file": "lib/task-sms-reminders.server.ts",
+          "line": 55,
+          "excerpt": "timeZone: business.regional.timezone,"
+        },
+        {
+          "file": "app/api/door-knocking/route.ts",
+          "line": 118,
+          "excerpt": "data.quoteDate < workToday(new Date(), business.regional.timezone)"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 101,
+          "excerpt": "timeZone: business.regional.timezone,"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 543,
+          "excerpt": "timeZone={business.regional.timezone}"
+        }
+      ],
+      "recommendation": "Company > region/service area. Validate locale/timezone; explicitly state supported US/USD constraint."
+    },
+    {
+      "path": "regional.serviceArea",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 310
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.regional",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/marketing-individual.server.ts",
+          "line": 341,
+          "excerpt": "serviceArea: config.regional.serviceArea,"
+        },
+        {
+          "file": "app/api/media/blog/route.ts",
+          "line": 104,
+          "excerpt": "serviceArea: business.regional.serviceArea,"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1885,
+          "excerpt": "serviceArea={config.regional.serviceArea}"
+        }
+      ],
+      "recommendation": "Company > region/service area. Validate locale/timezone; explicitly state supported US/USD constraint."
+    },
+    {
+      "path": "quotePreferences.showInternalCosts",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 314
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.quote_preferences",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 1830,
+          "excerpt": "className={`quote-overview-metrics${config.quotePreferences.showInternalCosts ? \"\" : \" quote-overview-metrics-solo\"}`}"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 1837,
+          "excerpt": "{config.quotePreferences.showInternalCosts && ("
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 1837,
+          "excerpt": "{config.quotePreferences.showInternalCosts && ("
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 1830,
+          "excerpt": "config.quotePreferences.showInternalCosts"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 2600,
+          "excerpt": "showInternalCosts={config.quotePreferences.showInternalCosts}"
+        }
+      ],
+      "recommendation": "Quotes defaults; payment provider alongside Payments connection."
+    },
+    {
+      "path": "quotePreferences.showPriceBookPicker",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 315
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.quote_preferences",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "app/demo/page.tsx",
+          "line": 11,
+          "excerpt": "config.quotePreferences.showPriceBookPicker = true;"
+        },
+        {
+          "file": "app/api/pricebook/route.ts",
+          "line": 25,
+          "excerpt": "config.quotePreferences.showPriceBookPicker &&"
+        },
+        {
+          "file": "app/api/pricebook/assemblies/route.ts",
+          "line": 22,
+          "excerpt": "config.quotePreferences.showPriceBookPicker &&"
+        },
+        {
+          "file": "app/api/pricebook/assemblies/apply/route.ts",
+          "line": 27,
+          "excerpt": "!config.quotePreferences.showPriceBookPicker ||"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 2200,
+          "excerpt": "config.quotePreferences.showPriceBookPicker"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 2200,
+          "excerpt": "config.quotePreferences.showPriceBookPicker"
+        }
+      ],
+      "recommendation": "Quotes defaults; payment provider alongside Payments connection."
+    },
+    {
+      "path": "quotePreferences.showCustomerLineItemPrices",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 316
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.quote_preferences",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/paperwork-builtins.ts",
+          "line": 209,
+          "excerpt": "business.quotePreferences.showCustomerLineItemPrices,"
+        },
+        {
+          "file": "lib/quote-email.ts",
+          "line": 229,
+          "excerpt": "business.quotePreferences.showCustomerLineItemPrices,"
+        },
+        {
+          "file": "app/api/client-quote/[token]/pdf/route.ts",
+          "line": 29,
+          "excerpt": "showLineItemPrices: business.quotePreferences.showCustomerLineItemPrices,"
+        },
+        {
+          "file": "app/api/quotes/[id]/pdf/route.ts",
+          "line": 80,
+          "excerpt": "business.quotePreferences.showCustomerLineItemPrices,"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 903,
+          "excerpt": "business.quotePreferences.showCustomerLineItemPrices,"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 2523,
+          "excerpt": "config.quotePreferences.showCustomerLineItemPrices,"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 2523,
+          "excerpt": "config.quotePreferences.showCustomerLineItemPrices,"
+        }
+      ],
+      "recommendation": "Quotes defaults; payment provider alongside Payments connection."
+    },
+    {
+      "path": "quotePreferences.paymentProvider",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 317
+      },
+      "surface": "Business settings",
+      "storage": "remodel_business_config.quote_preferences",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/organization-connections.server.ts",
+          "line": 80,
+          "excerpt": "const stripeSelected = config.quotePreferences.paymentProvider === \"stripe\";"
+        },
+        {
+          "file": "app/api/client-quote/[token]/wallet/route.ts",
+          "line": 66,
+          "excerpt": "business.quotePreferences.paymentProvider !== \"stripe\" ||"
+        },
+        {
+          "file": "app/api/client-quote/[token]/msa/deposit/route.ts",
+          "line": 53,
+          "excerpt": "business.quotePreferences.paymentProvider !== \"stripe\" ||"
+        },
+        {
+          "file": "app/api/onboarding/status/route.ts",
+          "line": 94,
+          "excerpt": "selectedProvider: config.quotePreferences.paymentProvider,"
+        },
+        {
+          "file": "app/api/onboarding/status/route.ts",
+          "line": 111,
+          "excerpt": "config.quotePreferences.paymentProvider === \"manual\" ||"
+        },
+        {
+          "file": "app/api/stripe/checkout/route.ts",
+          "line": 42,
+          "excerpt": "business.quotePreferences.paymentProvider !== \"stripe\""
+        },
+        {
+          "file": "app/api/stripe/checkout/route.ts",
+          "line": 75,
+          "excerpt": "business.quotePreferences.paymentProvider !== \"stripe\" ||"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 385,
+          "excerpt": "business.quotePreferences.paymentProvider === \"stripe\" &&"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 742,
+          "excerpt": "business.quotePreferences.paymentProvider !== \"stripe\" ||"
+        },
+        {
+          "file": "app/client/[token]/quote/page.tsx",
+          "line": 385,
+          "excerpt": "business.quotePreferences.paymentProvider === \"stripe\" &&"
+        }
+      ],
+      "recommendation": "Quotes defaults; payment provider alongside Payments connection."
+    },
+    {
+      "path": "navigation",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 320
+      },
+      "surface": "Business > Tab access by role",
+      "storage": "remodel_business_config.navigation",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "redundant_derived",
+      "consumerEvidence": [
+        {
+          "file": "lib/business-config.ts",
+          "line": 194,
+          "excerpt": "navigation: navigationFromRoles(roleNavigation),"
+        }
+      ],
+      "recommendation": "Derive union internally; no editable duplicate."
+    },
+    {
+      "path": "roleNavigation",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 327
+      },
+      "surface": "Business > Tab access by role",
+      "storage": "remodel_business_config.role_navigation",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/workspace-tab-access.ts",
+          "line": 44,
+          "excerpt": "if (!config.roleNavigation[group].includes(tab)) return false;"
+        },
+        {
+          "file": "app/api/business-config/route.ts",
+          "line": 41,
+          "excerpt": "changed(current.roleNavigation, input.roleNavigation) ||"
+        },
+        {
+          "file": "components/role-tab-access-editor.tsx",
+          "line": 44,
+          "excerpt": "roleNavigation,"
+        },
+        {
+          "file": "components/role-tab-access-editor.tsx",
+          "line": 48,
+          "excerpt": "roleNavigation: BusinessConfig[\"roleNavigation\"];"
+        },
+        {
+          "file": "components/role-tab-access-editor.tsx",
+          "line": 50,
+          "excerpt": "onChange: (next: BusinessConfig[\"roleNavigation\"]) => void;"
+        },
+        {
+          "file": "components/role-tab-access-editor.tsx",
+          "line": 57,
+          "excerpt": "const configuredPages = roleNavigation[selectedRole];"
+        },
+        {
+          "file": "components/role-tab-access-editor.tsx",
+          "line": 73,
+          "excerpt": "onChange({ ...roleNavigation, [selectedRole]: mergedPages });"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 204,
+          "excerpt": ": (config.roleNavigation[user.group].find((tab) =>"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 346,
+          "excerpt": "config.roleNavigation[user.group].includes("
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 204,
+          "excerpt": ": (config.roleNavigation[user.group].find((tab) =>"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1378,
+          "excerpt": "config.roleNavigation[user.group].indexOf(a.name as NavigationPage) -"
+        },
+        {
+          "file": "components/workspace-app.tsx",
+          "line": 1379,
+          "excerpt": "config.roleNavigation[user.group].indexOf(b.name as NavigationPage),"
+        }
+      ],
+      "recommendation": "Team & access, role-specific tab visibility/order."
+    },
+    {
+      "path": "rolePermissions",
+      "schema": {
+        "file": "lib/business-config-schema.ts",
+        "line": 347
+      },
+      "surface": "Business > Permissions",
+      "storage": "remodel_business_config.role_permissions",
+      "writeEndpoint": "PUT /api/business-config",
+      "classification": "functional_consumed",
+      "consumerEvidence": [
+        {
+          "file": "lib/organization-permissions.ts",
+          "line": 46,
+          "excerpt": "return config.rolePermissions[user.group].includes(capability);"
+        },
+        {
+          "file": "lib/organization-permissions.ts",
+          "line": 46,
+          "excerpt": "config.rolePermissions[user.group].includes(capability);"
+        },
+        {
+          "file": "app/api/business-config/route.ts",
+          "line": 42,
+          "excerpt": "changed(current.rolePermissions, input.rolePermissions)"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 583,
+          "excerpt": "config.rolePermissions[user.group].includes(\"agreements.mark_in_person\");"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 586,
+          "excerpt": "config.rolePermissions[user.group].includes(\"agreements.sign_on_behalf\");"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 583,
+          "excerpt": "config.rolePermissions[user.group].includes("
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 594,
+          "excerpt": "config.rolePermissions[user.group].includes(\"quote_flows.override\");"
+        },
+        {
+          "file": "components/quotes-panel.tsx",
+          "line": 2704,
+          "excerpt": "config.rolePermissions[user.group].includes(\"agreements.manage\")"
+        },
+        {
+          "file": "components/settings-panel.tsx",
+          "line": 50,
+          "excerpt": "config.rolePermissions[user.group].includes(capability);"
+        },
+        {
+          "file": "components/settings-panel.tsx",
+          "line": 164,
+          "excerpt": "capabilities={config.rolePermissions[user.group]}"
+        }
+      ],
+      "recommendation": "Team & access, role capabilities beside role navigation."
+    }
+  ],
+  "baselineSettingsSurfaces": [
+    {
+      "id": "get_started",
+      "surface": "Get started (default for connection managers)",
+      "fields": [
+        "company/brand readiness",
+        "connection readiness",
+        "test email recipient",
+        "test SMS phone"
+      ],
+      "storage": "No parallel config; checklist derived from business config and connection status; tests send only when requested",
+      "ui": "components/business-onboarding.tsx:247",
+      "api": [
+        "GET /api/onboarding/status",
+        "POST /api/onboarding/test-email",
+        "POST /api/onboarding/test-sms"
+      ],
+      "classification": "functional_consumed",
+      "recommendation": "One-time dismissible checklist, not default settings landing every visit."
+    },
+    {
+      "id": "paperwork_templates",
+      "surface": "Business > Agreement library (outside seven tabs)",
+      "fields": [
+        "template name",
+        "description",
+        "uploaded PDF or authored document content.title/blocks[].id/type/text",
+        "signerRoles[].id/label/partyType/order/required/nameBinding/emailBinding",
+        "fields[].id/label/type/required/bindingKey/signerRoleId/page/x/y/width/height/placeholder",
+        "paperwork.enabled",
+        "paperwork.documentKind",
+        "paperwork.contexts",
+        "paperwork.audience",
+        "paperwork.completion",
+        "paperwork.inPerson",
+        "paperwork.portal",
+        "paperwork.email",
+        "paperwork.autoAttach",
+        "draft/publish/archive/version"
+      ],
+      "storage": "remodel_agreement_templates + remodel_agreement_template_versions, organization_id scoped; uploaded files tenant storage",
+      "ui": "components/agreement-templates-settings.tsx:362",
+      "api": [
+        "/api/agreement-templates",
+        "/api/agreement-templates/upload",
+        "/api/agreement-templates/[id]",
+        "/api/agreement-templates/[id]/publish",
+        "/api/agreement-templates/[id]/restore"
+      ],
+      "runtime": [
+        "lib/agreement-templates.ts:97",
+        "lib/paperwork.ts:273",
+        "lib/paperwork.ts:697",
+        "lib/paperwork.ts:1118",
+        "lib/agreement-packets.ts:888",
+        "lib/paperwork-actions.ts:66"
+      ],
+      "classification": "partial_inconsistent",
+      "notes": [
+        "Arbitrary forms/signatures/variables are actually configured and consumed for quote paperwork. Do not claim generic organization custom-field support from this narrower feature.",
+        "Schema contexts allows project/customer, but production consumers only check quote context. UI currently quote-only; generic scope is not fully implemented.",
+        "Legacy Premium MSA is tenant-specific and hidden in library unless including archived; preserve existing signed documents."
+      ],
+      "recommendation": "Dedicated Documents & forms settings page with simple reusable template management; keep advanced field positioning inside editor, no gated quote-flow steps."
+    },
+    {
+      "id": "data_ownership",
+      "surface": "Business > Data and ownership (outside tabs)",
+      "fields": [
+        "export data",
+        "transfer owner to selected member",
+        "archive/delete organization confirmation"
+      ],
+      "ui": "components/organization-lifecycle-settings.tsx:178",
+      "storage": "organizations, memberships, tenant export/lifecycle functions",
+      "api": [
+        "/api/organization-lifecycle",
+        "/api/organization-lifecycle/export"
+      ],
+      "classification": "functional_consumed",
+      "recommendation": "Admin > Data & ownership, destructive actions collapsed."
+    },
+    {
+      "id": "appearance",
+      "surface": "Workspace > Appearance",
+      "fields": ["theme: system/light/dark"],
+      "ui": "components/theme-controls.tsx:84",
+      "storage": "browser localStorage via lib/theme.ts; not synced per account",
+      "api": [],
+      "classification": "functional_consumed",
+      "recommendation": "My preferences; label browser-specific scope."
+    },
+    {
+      "id": "install",
+      "surface": "Workspace > Install app",
+      "fields": ["install action / platform instructions"],
+      "ui": "components/pwa-install.tsx",
+      "storage": "browser app install state",
+      "api": [],
+      "classification": "utility_not_setting",
+      "recommendation": "My preferences / help utility."
+    },
+    {
+      "id": "overview_alerts",
+      "surface": "Workspace > Overview alerts",
+      "fields": [
+        "message",
+        "audiences[]",
+        "duration amount/unit (minutes, hours, days, weeks)",
+        "edit message/expiresAt",
+        "delete"
+      ],
+      "ui": "components/workspace-alert-settings.tsx:96",
+      "storage": "workspace alert records via parent save/remove; tenant remodel_records",
+      "api": ["/api/workspace"],
+      "runtime": [
+        "components/workspace-app.tsx:1931",
+        "app/api/workspace/route.ts:365"
+      ],
+      "classification": "functional_consumed",
+      "recommendation": "Announcement management belongs on Overview, with settings shortcut at most. Time-bounded operational data not enduring preference."
+    },
+    {
+      "id": "history",
+      "surface": "Workspace > Workspace history",
+      "fields": ["read-only audit filters/paging"],
+      "ui": "components/workspace-history-settings.tsx:112",
+      "storage": "remodel_audit_events tenant-scoped",
+      "api": ["GET /api/audit"],
+      "classification": "utility_not_setting",
+      "recommendation": "Admin > Activity log."
+    },
+    {
+      "id": "generation",
+      "surface": "Workspace > Generate",
+      "fields": ["defaultModel"],
+      "ui": "components/generation-settings.tsx:86",
+      "storage": "remodel_settings.generation_default_model organization_id-scoped (lib/generation-server.ts:57,72)",
+      "api": ["GET/PATCH /api/generate/config"],
+      "runtime": ["app/api/generate/route.ts:73"],
+      "classification": "functional_consumed",
+      "notes": [
+        "Actual image model catalog filtered from provider response + supported local catalog. Company default works. OpenRouter key is platform-owned env secret, not business preference."
+      ],
+      "recommendation": "Advanced > AI tools; show only when image-generation module enabled and capability granted."
+    },
+    {
+      "id": "address_info",
+      "surface": "Workspace > Address suggestions",
+      "fields": ["read-only priority region"],
+      "ui": "components/settings-panel.tsx:190",
+      "storage": "Duplicate display of profile.addressPriority",
+      "api": [],
+      "classification": "redundant_ui",
+      "recommendation": "Remove read-only duplicate. Keep address preference once with business location."
+    },
+    {
+      "id": "company_gmail",
+      "surface": "Connections > Company email",
+      "fields": ["connect mailbox", "disconnect", "connection status"],
+      "ui": "components/google-mail-settings.tsx:96",
+      "storage": "remodel_google_mail_connections tenant-scoped encrypted refresh token; platform OAuth client/encryption env",
+      "api": [
+        "/api/google-mail",
+        "/api/google-mail/connect",
+        "/api/google-mail/callback"
+      ],
+      "runtime": ["lib/google-mail.ts:183", "lib/quote-email.ts"],
+      "classification": "functional_consumed",
+      "notes": [
+        "Signature fetched from Gmail settings for plain marketing emails, not editable in company settings. Current email format selected per campaign. Add company communications defaults without removing per-campaign override.",
+        "When platform setup missing, UI dumps OAuth IDs/environment variable instructions/production callback URL at ordinary business user. Infrastructure setup should be separated from tenant experience."
+      ],
+      "recommendation": "Communications > Sender accounts; business email defaults/signature should live alongside accounts, without raw platform credentials."
+    },
+    {
+      "id": "reviews",
+      "surface": "Connections > Google reviews",
+      "fields": [
+        "connect business profile",
+        "disconnect",
+        "read connection status"
+      ],
+      "ui": "components/google-business-settings.tsx:82",
+      "storage": "remodel_google_business_connections organization_id scoped",
+      "api": [
+        "/api/google-business",
+        "/api/google-business/connect",
+        "/api/google-business/locations"
+      ],
+      "runtime": ["lib/google-business.ts:131"],
+      "classification": "functional_consumed",
+      "notes": [
+        "Location choice is in Analytics, so settings redirects to another tab. Clear account/location status plus choose location in settings would complete setup."
+      ],
+      "recommendation": "Integrations > Google Business Profile; manage actual location during setup, reviews remain Analytics."
+    },
+    {
+      "id": "phone",
+      "surface": "Connections > Phone & texting",
+      "fields": [
+        "Twilio accountSid",
+        "authToken",
+        "connect",
+        "disconnect",
+        "company numbers read-only",
+        "account status"
+      ],
+      "ui": "components/twilio-settings.tsx:205",
+      "storage": "remodel_twilio_connections encrypted tenant credentials; original organization uses platform-managed credentials",
+      "api": ["GET/POST/DELETE /api/twilio/config"],
+      "runtime": [
+        "lib/twilio-connection-store.ts:71",
+        "app/api/twilio/config/route.ts:35"
+      ],
+      "classification": "functional_consumed",
+      "notes": [
+        "Original organization connection deliberately platform-managed and cannot disconnect through tenant UI. Company number list is status, not editable sender selection. Provider-side HELP text not controlled by helpEmail/helpPhone fields."
+      ],
+      "recommendation": "Communications > Phone; retain provider admin credentials in protected advanced connection, business number and notification recipients easy to see."
+    },
+    {
+      "id": "card_payments",
+      "surface": "Connections > Card payments",
+      "fields": [
+        "connect Stripe account",
+        "refresh status",
+        "onboarding link",
+        "disconnect"
+      ],
+      "ui": "components/stripe-payment-settings.tsx:143",
+      "storage": "remodel_payment_connections organization_id scoped provider=stripe",
+      "api": ["GET/PUT/POST/DELETE /api/stripe/connect"],
+      "runtime": [
+        "lib/stripe-connect.ts:137",
+        "app/api/stripe/checkout/route.ts:41"
+      ],
+      "classification": "functional_consumed",
+      "recommendation": "Billing & payments with payment method/default check instructions, avoiding split between Compliance/Quotes/Connections."
+    },
+    {
+      "id": "workflow_secrets",
+      "surface": "Connections > Workflow secrets",
+      "fields": ["name", "description", "secret value", "rotate", "delete"],
+      "ui": "components/organization-secrets-settings.tsx:238",
+      "storage": "remodel_organization_secrets ciphertext, per-tenant AAD; secrets never returned after write",
+      "api": ["GET/PUT/DELETE /api/organization-secrets"],
+      "runtime": ["lib/organization-secrets.ts:224"],
+      "classification": "functional_consumed",
+      "recommendation": "Advanced > Developer & workflow credentials, not main business setup. Secrets cannot become plain business-config JSON."
+    },
+    {
+      "id": "api_keys",
+      "surface": "Connections > Advanced connections > Developer API access",
+      "fields": [
+        "name",
+        "expiresAt (preset/custom)",
+        "scopes[]",
+        "create/revoke",
+        "copy once secret"
+      ],
+      "ui": "components/api-keys-settings.tsx:187",
+      "storage": "remodel_api_keys tenant-scoped hashes, prefix, metadata",
+      "api": ["GET/POST/DELETE /api/admin/api-keys"],
+      "runtime": ["lib/api-keys.ts:140"],
+      "classification": "functional_consumed",
+      "notes": [
+        "Available scopes are currently only leads.read and six granular lead write actions (lib/api-key-types.ts:1)."
+      ],
+      "recommendation": "Advanced > Developer access, keep collapsed and capability-gated."
+    },
+    {
+      "id": "security",
+      "surface": "My account > Account security",
+      "fields": ["current password", "new password", "confirm password"],
+      "ui": "components/settings-panel.tsx:295",
+      "storage": "auth account/password + session revocation via /api/auth",
+      "api": ["POST /api/auth action=password"],
+      "classification": "functional_consumed",
+      "recommendation": "My account > Security; never tenant-wide."
+    },
+    {
+      "id": "calendar",
+      "surface": "My account > Google Calendar",
+      "fields": [
+        "connect/reconnect/import personal events permission",
+        "sync now",
+        "open Google Calendar",
+        "disconnect",
+        "read-only account/calendar/last sync/error"
+      ],
+      "ui": "components/google-calendar-settings.tsx:129",
+      "storage": "remodel_google_calendar_connections organization_id/profile_id scoped encrypted tokens, imported_events and mappings; platform OAuth/encryption env",
+      "api": [
+        "/api/google-calendar",
+        "/api/google-calendar/connect",
+        "/api/google-calendar/callback",
+        "/api/google-calendar/events",
+        "/api/google-calendar/worker"
+      ],
+      "runtime": ["lib/google-calendar.ts:370", "lib/google-calendar.ts:1052"],
+      "classification": "partial_inconsistent",
+      "notes": [
+        "Per-person integration; private imported Google events must stay private. Fixed workTimeZone currently ignores business timezone. Five-minute backup scheduler is infrastructure policy; timed assignment busy behavior is app behavior, not working hours."
+      ],
+      "recommendation": "My account > Calendar connections, compact sync status and private-import scope; advanced troubleshooting collapsed."
+    },
+    {
+      "id": "obsolete_quote_flow",
+      "surface": "Demo route only, no production Settings UI",
+      "fields": ["QuoteFlowTemplatesSettings editor"],
+      "ui": "app/demo/quote-flow/page.tsx:1",
+      "api": ["/api/quote-flow-templates"],
+      "classification": "obsolete_demo_only",
+      "notes": [
+        "Production SettingsPanel includes quote_flows.manage when deciding whether Business category appears, but never renders this editor; users with only this capability see empty Business content. User previously rejected gated step-by-step quote flows."
+      ],
+      "recommendation": "Remove stale capability-driven empty navigation; do not restore gated workflows."
+    }
+  ],
+  "baselineFindings": [
+    {
+      "id": "dead-help-fields",
+      "severity": "high",
+      "summary": "Compliance help email/phone saved but not consumed; misleading HELP-response description",
+      "evidence": [
+        "components/business-settings.tsx:722",
+        "components/business-settings.tsx:783",
+        "app/api/twilio/inbound/route.ts:87"
+      ]
+    },
+    {
+      "id": "unsafe-locale",
+      "severity": "high",
+      "summary": "Unvalidated locale setting can break Intl-based rendering; schema fix/test being added in this change",
+      "evidence": [
+        "lib/business-config-schema.ts:293",
+        "components/workspace-app.tsx:164",
+        "app/client/[token]/quote/page.tsx:83"
+      ]
+    },
+    {
+      "id": "timezone-gap",
+      "severity": "high",
+      "summary": "Calendar uses fixed workTimeZone rather than saved regional.timezone",
+      "evidence": [
+        "lib/google-calendar.ts:334",
+        "lib/google-calendar.ts:455",
+        "lib/business-config.ts:86"
+      ]
+    },
+    {
+      "id": "missing-settings",
+      "severity": "medium",
+      "summary": "Previously discussed working hours, general custom fields, invoice defaults, message templates and global portal visibility are absent in current main, not verified functional settings",
+      "evidence": [
+        "components/settings-panel.tsx",
+        "lib/business-config-schema.ts"
+      ],
+      "note": "Working hours when implemented must be display-only; never suppress automations."
+    },
+    {
+      "id": "communication-defaults-missing",
+      "severity": "high",
+      "summary": "Email format and sign-off are campaign data, signature fetched from Gmail; no company-level defaults surface/schema",
+      "evidence": [
+        "components/marketing-individual-panel.tsx:373",
+        "components/marketing-individual-panel.tsx:799",
+        "lib/marketing-individual.server.ts:204",
+        "lib/marketing.ts:394"
+      ]
+    },
+    {
+      "id": "settings-is-operational-data",
+      "severity": "medium",
+      "summary": "Settings mixes persistent configuration with alerts, audit log, installer, one-time onboarding and infrastructure setup, obscuring normal business choices",
+      "evidence": [
+        "components/settings-panel.tsx:148",
+        "components/settings-panel.tsx:181",
+        "components/google-mail-settings.tsx:138"
+      ]
+    }
+  ],
+  "tenantFindings": [
+    {
+      "id": "CALENDAR_TIMEZONE",
+      "severity": "high",
+      "kind": "ignored_setting",
+      "status": "implemented_and_regression_tested",
+      "evidence": [
+        "lib/business-config-schema.ts:293 accepts organization timezone",
+        "lib/work.ts:6 hardcodes America/New_York",
+        "lib/google-calendar.ts:334,455,461 creates and exports in fixed zone",
+        "lib/google-calendar-import.ts:79,91 converts Google instants into fixed zone"
+      ],
+      "impact": "A non-Eastern organization sees dates/times using saved regional settings but its Google events are created/interpreted as Eastern.",
+      "fix": "Thread saved organization timezone through calendar creation, exported event bodies, inbound reconciliation, and private overlay conversion. Preserve assignment-based busy rules and personal-event ownership."
+    },
+    {
+      "id": "QUOTE_TERMS",
+      "severity": "high",
+      "kind": "business_policy_hardcode",
+      "status": "implemented_and_regression_tested",
+      "evidence": [
+        "lib/quote-pdf.ts:34-37 changeOrderTerms/paymentTerms",
+        "lib/quote-pdf.ts:598 unconditional payment policy",
+        "app/client/[token]/quote/page.tsx:1236",
+        "app/api/client-quote/[token]/sign/route.ts:113"
+      ],
+      "impact": "Every business is told payment is collected before scheduling; editing payment provider/check instructions does not change this policy. Quote acceptance hashes that global text.",
+      "fix": "Persist quotePreferences.paymentTerms with current wording as compatibility default; use it for fresh quote PDFs, portal terms and acceptance snapshots. Do not rewrite frozen signed paperwork."
+    },
+    {
+      "id": "PUBLIC_TENANT_RESOLUTION",
+      "severity": "high",
+      "kind": "tenant_fallback_architecture",
+      "status": "unfixed",
+      "evidence": [
+        "app/api/leads/route.ts:31-42 hardcoded Premium domains and developer Vercel preview patterns",
+        "app/api/leads/route.ts:146-148 public non-portal intake defaults to SUPABASE_ORGANIZATION_ID",
+        "app/api/client-access/request/route.ts:38-39 omitted organizationId defaults to first company"
+      ],
+      "impact": "General website intake is still first-company specific; another tenant cannot simply configure its website profile to receive leads. This is a routing/authorization boundary, not an arbitrary URL input.",
+      "fix": "Introduce tenant-owned public intake source IDs and verified origin registrations. Resolve organization before loading config; never infer writable tenant from editable display name or freely trusted request origin. Retain existing default endpoint as explicit legacy source."
+    },
+    {
+      "id": "LOGO_PDF_URL",
+      "severity": "medium",
+      "kind": "accepted_setting_ignored",
+      "status": "unfixed",
+      "evidence": [
+        "lib/business-config-schema.ts:253-260 accepts relative/HTTPS logo URLs",
+        "lib/business-logo.ts:11-26 only loads /api/business-logo or /images/logo.png"
+      ],
+      "impact": "A valid custom logo URL can render on the web but produce logo-free quote/current-quote PDFs.",
+      "fix": "Prefer managed organization-scoped asset references for PDF use; constrain UI to supported uploads or safely load normalized managed assets. Do not enable unrestricted server fetches."
+    },
+    {
+      "id": "PROJECT_CATEGORY_LIST",
+      "severity": "medium",
+      "kind": "business_taxonomy_hardcode",
+      "status": "unfixed",
+      "evidence": [
+        "lib/types.ts:147-155 remodeling category list",
+        "components/entity-form.tsx:460-462,592-594 fixed category options/default Kitchen"
+      ],
+      "impact": "Unrelated service businesses inherit kitchen/bathroom categories and cannot edit available project types through settings.",
+      "fix": "Add organization-owned project type IDs/labels/default while preserving historical string labels for existing records. Seed current list only for Premium; offer editable starter categories for new tenants."
+    },
+    {
+      "id": "MSA_LEGAL_ASSET",
+      "severity": "high",
+      "kind": "intentionally_tenant_specific_legal_template",
+      "status": "preserve_guard_and_move_to_tenant_asset",
+      "evidence": [
+        "lib/msa-contract.ts:12-13 legal entity and address",
+        "lib/msa-pdf.ts:348 NC license109080",
+        "lib/msa-general-terms.json NC-specific terms",
+        "lib/agreements.ts:6-17 first-organization gate",
+        "lib/paperwork-builtins.ts:225-234 requires organization template registration"
+      ],
+      "impact": "The MSA is Premium's NC legal contract rather than a universal business template. Replacing company text alone would create misleading contracts for another business.",
+      "fix": "Keep existing legal template/version and executed records immutable and tenant-restricted. Store legal entity/license/jurisdiction/source version inside an explicit tenant-owned template; onboard other tenants with uploaded/configured templates, not silent Premium defaults."
+    },
+    {
+      "id": "MSA_DEFAULT_POLICY",
+      "severity": "medium",
+      "kind": "business_policy_defaults",
+      "status": "unfixed",
+      "evidence": [
+        "lib/msa-draft.ts:36-51 permit, insurance, access, check policy defaults",
+        "lib/msa-draft.ts:130-156 fixed50/25/15/10 milestones",
+        "lib/paperwork-builtins.ts:38-55 prefill uses quote values or these defaults",
+        "lib/msa-permits.ts:3-12 literal Premium permit labels"
+      ],
+      "impact": "Per-quote edits are supported and saved, but default business payment schedule/terms remain coded rather than organization settings.",
+      "fix": "Keep defaults under the tenant's paperwork template/payment terms settings; preserve per-quote overrides and frozen snapshots. Existing Premium terms must remain unchanged until explicitly edited."
+    },
+    {
+      "id": "INVOICE_MODEL",
+      "severity": "medium",
+      "kind": "missing_setting_and_legacy_architecture",
+      "status": "unfixed",
+      "evidence": [
+        "lib/client-invoice.ts:17-18 requires signed MsaAgreement",
+        "lib/client-invoice.ts:19-35 derives deposit from first MSA payment row",
+        "app/client/[token]/quote/page.tsx:606-611 derives invoice identifier from quote number"
+      ],
+      "impact": "Portal invoice defaults/numbering/due terms are not a configurable invoice object; current invoice is computed from Premium's signed MSA and project scope. Other tenants' custom paperwork does not supply that object automatically.",
+      "fix": "Separate invoice issuance and balance ledger from legal-template type; design invoice defaults only once consumed by issued invoices. Do not expose nonfunctional settings prematurely."
+    },
+    {
+      "id": "PORTAL_VISIBILITY",
+      "severity": "medium",
+      "kind": "missing_control",
+      "status": "unfixed",
+      "evidence": [
+        "lib/business-config-schema.ts:225-365 no portal visibility config",
+        "lib/client-project-schedule.ts:52-58 scopes respect customerVisible; ordinary task rows are published by schedule serializer",
+        "app/client/[token]/quote/page.tsx:198 invoices tab configured statically; payment features gated separately"
+      ],
+      "impact": "Existing per-scope/document visibility exists, but no company-wide portal section visibility or task-level visibility setting was found. Previously discussed settings should not be represented as currently functional.",
+      "fix": "Define explicit customer-safe serializer + section visibility controls, with clear per-record overrides. Keep personal Google events private and excluded from customer schedules."
+    },
+    {
+      "id": "REGIONAL_PARTIAL",
+      "severity": "medium",
+      "kind": "partial_setting_consumption",
+      "status": "calendar_and_project_dates_fixed_remaining_formatters_documented",
+      "evidence": [
+        "lib/business-config-schema.ts:290-292 US/USD literal, locale editable",
+        "lib/project-timing.ts:9 defaults project dates to workToday fixed Eastern; app/api/workspace/route.ts:215 does not pass timezone",
+        "lib/schemas.ts:331 completion validation uses workToday()",
+        "lib/document-signing.ts:153-156 binding display fixed en-US/USD",
+        "lib/quote-import.ts:75 combined schedules fixed en-US/USD"
+      ],
+      "impact": "Timezone/locale settings affect many visible components but not every date validation/signing/import path. Currency/country are currently US-only product support, not free configurability.",
+      "fix": "Workspace API, demo saves, and Google-linked project validation now share an organization-local today through schemasForDate; invoice/signing-display en-US/USD formatter limitations remain documented, US/USD is the supported currency. NC legal dates unchanged."
+    },
+    {
+      "id": "ADDRESS_PROVIDER",
+      "severity": "low",
+      "kind": "limited_product_capability",
+      "status": "missing_context_fallback_fixed_regional_provider_capability_preserved",
+      "evidence": [
+        "lib/address-search.ts:11-20 Wake GIS and regional coordinates",
+        "components/address-input.tsx:27 missing context falls back to wake",
+        "lib/business-config.ts:33 new non-Premium organizations default nationwide"
+      ],
+      "impact": "Tenant address priority can select Wake versus nationwide and is consumed; fallback without provider unexpectedly biases Wake. No configurable arbitrary service-area geocoding provider exists.",
+      "fix": "Use nationwide safe fallback; offer optional regional provider only when relevant. Do not expose GIS endpoints in ordinary business setup."
+    },
+    {
+      "id": "INSTALL_HOST",
+      "severity": "medium",
+      "kind": "platform_constant",
+      "status": "unfixed",
+      "evidence": ["lib/install-link.ts:1 fixed servicebuddy-ui.vercel.app"],
+      "impact": "App install messages cannot follow deployment/custom dashboard host even though name is business-configured.",
+      "fix": "Resolve trusted canonical app host at server boundary and pass URL; expose verified custom domains under platform/advanced connections if supported, not ordinary profile website."
+    }
+  ],
+  "scopeRules": [
+    "Premium-specific identity defaults are scoped to original organization, not automatically proof of cross-tenant leakage. Explicit one-time seeding/migration preferable to runtime identity-dependent business defaults.",
+    "US/USD support restriction is product capability; label limitation honestly. Do not expose impossible currency editor.",
+    "Provider OAuth client secrets, encryption keys, cron secrets and platform OpenRouter account stay server infrastructure configuration. Business settings expose connect/status, not environment secrets.",
+    "Working hours are portal display information only, never automation sending windows.",
+    "Retain existing documents, signatures and historical data; avoid modifying signed records."
+  ],
+  "communicationsAudit": {
+    "audit": "Organization communications configuration",
+    "baseline": "origin/main 503c9f5",
+    "scope": "Read-only source audit followed by parent-authorized implementation in isolated worktree. No production data, credentials, sends or signing used.",
+    "ownership": {
+      "organization": [
+        "Business profile/contact details and logo",
+        "Default email format",
+        "Plain signature fallback",
+        "Quote compose defaults",
+        "Paperwork invitations",
+        "Default website acknowledgements",
+        "Paperwork invitation recipient.* tokens identify actual signer; quote/lead customer.* identify customer"
+      ],
+      "sender": [
+        "Connected Gmail mailbox",
+        "Gmail-authored signature for plain marketing"
+      ],
+      "campaign": [
+        "Sender account",
+        "Sender print name/closing",
+        "Email format override",
+        "Approved subject/body"
+      ],
+      "workflow": [
+        "Customized subject/body/presentation override",
+        "Built-in untouched lead actions follow current organization defaults"
+      ],
+      "delivery": [
+        "Historical sender/signature/format snapshot; do not inherit subsequent signature changes"
+      ]
+    },
+    "findings": [
+      {
+        "id": "COM-01",
+        "priority": "P1",
+        "classification": "Configured controls ignored in compatibility executor",
+        "baseline_evidence": [
+          "lib/workflows/executors.ts:696-718 interpolates subject/body",
+          "lib/workflows/executors.ts:724-730 passes neither value to sendWebsiteLeadAcknowledgement",
+          "lib/workflows/executors.ts:898-905 rebuilds SMS from websiteLeadSmsBody"
+        ],
+        "impact": "Historical templateKey acknowledgement nodes could display editable configured copy yet deliver hardcoded copy. Current freshly seeded nodes did not have this templateKey, so not all workflows were affected.",
+        "fix_status": "fixed",
+        "fix": "Legacy email now passes resolved subject/body and presentation; legacy SMS honors rendered node body. Untouched stock actions have live organization-default binding, and customized graphs retain saved copy.",
+        "verification": "communications-settings.spec.ts stock/live binding versus customized saved node; workflow-engine.spec.ts"
+      },
+      {
+        "id": "COM-02",
+        "priority": "P1",
+        "classification": "Missing central persisted communication preferences",
+        "baseline_evidence": [
+          "lib/business-config-schema.ts:225-360 lacks communications object",
+          "components/quotes-panel.tsx:1747 quote subject literal",
+          "components/quotes-panel.tsx:1757 quote body literal",
+          "lib/paperwork.ts:936-939 fixed invitation subject/body/presentation"
+        ],
+        "impact": "Company-specific preferred email content and default format could not be managed from Settings; quote edits applied only to one composer.",
+        "fix_status": "fixed",
+        "fix": "Persisted remodel_business_config.communications JSON with backward-compatible defaults, purpose-specific variable validation, quote composer defaults, paperwork invitation/progression, lead acknowledgements and new campaign default format consumers. New organizations get neutral project wording; original organization retains remodel wording.",
+        "verification": "Two fictional businesses render independent identity/content; schema rejects unknown, cross-purpose or malformed variables and CRLF subjects. Existing templates and campaign selections remain saved overrides."
+      },
+      {
+        "id": "COM-03",
+        "priority": "P1",
+        "classification": "A new settings field could otherwise be a false knob for existing workflows",
+        "baseline_evidence": [
+          "lib/workflows/store.ts:394 seed snapshots persisted once",
+          "lib/workflows/store.ts:createSeed skips existing versions"
+        ],
+        "impact": "Only changing a new seed default would not update an existing untouched published lead acknowledgement.",
+        "fix_status": "fixed",
+        "fix": "templateSource/business-settings plus immutable templateDefaults provenance. Runtime resolves untouched built-ins against current org settings. Safe legacy matching requires known confirmation action ID and exact original subject/body/presentation; edited actions keep own values. Workflow editor displays resolved current text, source note and Settings link; first edit snapshots effective content and marks explicit custom source.",
+        "verification": "Tests simulate stored node, change company settings, assert live values; edited stored body stays customized."
+      },
+      {
+        "id": "COM-04",
+        "priority": "P2",
+        "classification": "Signature scope unclear and no app-owned fallback",
+        "baseline_evidence": [
+          "components/google-mail-settings.tsx:113 and179 describe Gmail signature permission",
+          "lib/marketing.ts:394-405 signature fetched for text preview",
+          "lib/marketing.ts:539-552 snapshots signature before send",
+          "lib/marketing-signature.ts:12 ignores signature for branded",
+          "lib/marketing-message.ts:30-32 ignored text-only signature unless html existed"
+        ],
+        "impact": "Signature support was limited to plain marketing; quote/paperwork did not share a configurable fallback, and text-only fallback content would disappear from actual MIME.",
+        "fix_status": "fixed",
+        "fix": "Organization plainSignature fallback. Gmail signature wins for plain marketing; configured fallback used when signature absent/unavailable. Snapshot remains delivery-owned. Plain quote/lead/paperwork/workflow messages consume fallback. MIME and preview include text-only fallback without stripping approved sender closing or appending an identical full signature twice. Exact already-pasted rich signature tail is rendered only once in HTML as well as text.",
+        "verification": "MIME payload decoded and compared with preview text; Matthew Magner closing retained; priority and exact duplicate checks pass."
+      },
+      {
+        "id": "COM-05",
+        "priority": "P2",
+        "classification": "Partial-update defaults and permission boundaries",
+        "baseline_evidence": [
+          "app/api/business-config/route.ts PUT grouped all profile edits under business.manage",
+          "Zod4 businessConfigSchema.partial().parse({}) synthesizes communications defaults"
+        ],
+        "impact": "A naive PATCH could reset saved format/templates on an unrelated edit; branding-only editors could not save brand fields through the config route.",
+        "fix_status": "fixed",
+        "fix": "API helper merges raw submitted section fields with current configuration before full schema validation. Explicit capability calculation separates branding, business/communications, compliance and permissions.",
+        "verification": "Sparse signature-only patch retains custom text format/subject/body. Empty patch is identity. Logo-only requires branding.manage; name/communication changes business.manage; legal settings compliance.manage."
+      },
+      {
+        "id": "COM-06",
+        "priority": "P3",
+        "classification": "Intentional original-organization compatibility",
+        "baseline_evidence": [
+          "lib/msa-email.ts:31 fixed Premium Remodel From",
+          "lib/google-mail.ts:26 contact@premiumremodel.com constant",
+          "app/api/msa/[projectId]/send/route.ts:91 requirePremiumAgreement",
+          "lib/agreements.ts:6-16 original organization gate",
+          "lib/msa-contract.ts:12-13 legal entity/address",
+          "lib/msa-draft.ts:51 cancellation address",
+          "lib/msa-permits.ts:5-12 legacy legal enum values"
+        ],
+        "impact": "Legacy legal renderer and email sender remain specific to original business. They are tenant-restricted, not evidence that new organizations receive Premium contracts.",
+        "fix_status": "retained compatibility debt",
+        "recommendation": "Move legal template data into versioned org-owned template source before generalizing. Do not replace legal company strings in signed/frozen documents. Separately retire legacy email sender in favor of organization mailbox resolver when retiring legacy flow."
+      },
+      {
+        "id": "COM-07",
+        "priority": "P3",
+        "classification": "Demo-only hardcoded assets",
+        "baseline_evidence": [
+          "components/marketing-individual-panel.tsx:490-520 demo-only preview",
+          "components/marketing-panel.tsx:258-275 demo-only preview"
+        ],
+        "impact": "Premium website/phone/logo literals here only affect demo preview branches; live previews use organization profile via lib/marketing.ts:375-445.",
+        "fix_status": "audited, not production contamination",
+        "recommendation": "Use fictional demo identity consistently during separate demo-data cleanup."
+      },
+      {
+        "id": "COM-08",
+        "priority": "P3",
+        "classification": "Original-organization Discord compatibility",
+        "baseline_evidence": [
+          "lib/discord-leads.ts:69-77 bot/title/footer literals",
+          "lib/workflows/store.ts:364-400 original organization seed gate",
+          "lib/workflows/executors.ts:1140 original organization gate for legacy HTTPS sender",
+          "lib/workflows/seeds.ts:340 generic versus legacy body"
+        ],
+        "impact": "Premium Discord labels/destination are part of migration compatibility. Generic organizations seed disabled custom HTTPS notification with own organization values.",
+        "fix_status": "retained compatibility debt",
+        "recommendation": "Continue using custom HTTPS template/organization secret for new organizations. Avoid surfacing platform destination as a company preference."
+      },
+      {
+        "id": "COM-09",
+        "priority": "P3",
+        "classification": "Product-owned shared visual template",
+        "baseline_evidence": [
+          "lib/email-template.ts:56 fixed link color",
+          "lib/email-template.ts:82 fixed CTA color",
+          "lib/email-template.ts:90 fixed Arial/shared layout"
+        ],
+        "impact": "Business identity is tenant-owned, but branded email layout/colors/font are currently standard ServiceBuddy presentation.",
+        "fix_status": "intentionally shared product design",
+        "recommendation": "Expose one theme/brand accent only if needed, not every padding/font knob. Central template implementation is useful standardization."
+      },
+      {
+        "id": "COM-10",
+        "priority": "P3",
+        "classification": "Additional messages with fixed product copy",
+        "baseline_evidence": [
+          "lib/client-access-email.ts:41-49 portal sign-in transactional copy",
+          "lib/task-sms-message.ts:21-29 schedule reminder wording",
+          "lib/workflows/incidents.ts:93 internal incident message"
+        ],
+        "impact": "These are organization-branded but their copy is currently product-owned. Not every fixed system/security message needs a tenant setting.",
+        "fix_status": "documented",
+        "recommendation": "Keep security/expiry/incident invariants centrally controlled. Consider a schedule-reminder template in later phase if business demand justifies it. Do not make legal compliance suffixes user-disableable."
+      },
+      {
+        "id": "COM-11",
+        "priority": "P2",
+        "classification": "Duplicate module/feature state could diverge",
+        "baseline_evidence": [
+          "lib/business-config.ts read returned saved features independently of saved modules; writes alone reconciled flags"
+        ],
+        "impact": "An old inconsistent saved row could show enabled module settings but consumers read a stale compatibility feature flag.",
+        "fix_status": "fixed",
+        "fix": "Canonical merged module settings now derive priceBook/payments/doorKnocking/imageGeneration/media mirrors on reads and writes. Server-owned legacy agreement and Twilio gates remain server-derived.",
+        "verification": "Regression tests simulate all five stale true feature flags with disabled canonical modules and prove returned derived flags are false."
+      }
+    ],
+    "verified_paths": {
+      "quote": "quotes-panel compose -> quote-email send -> renderQuoteEmail -> Gmail connected org mailbox; profile and comm settings consumed",
+      "paperwork": "startPaperwork and agreement packet/next-signer routes -> configured templates -> sendWorkflowEmail -> connected org Gmail",
+      "lead": "workflow saved ordinary node / legacy templateKey / retry -> configured subject/body and profile; stock resolver follows current settings",
+      "sms": "workflow configured body / lead acknowledgement helper -> org Twilio connection and existing consent policy; all-hour automation behavior unchanged",
+      "marketing": "campaign saved sender_name/email_format + org profile + live sender Gmail signature for unsent plain email -> frozen delivery snapshot",
+      "client_access": "org profile/mailbox lookup -> branded private-link message (central security copy)",
+      "legacy_msa": "original-organization gated legal path, documented unchanged"
+    },
+    "tests": {
+      "passed": "57 pure tests across communications-settings (including real in-memory PostgreSQL migration persistence), email-template, marketing-format, marketing-signoff, organization-connections and workflow-engine",
+      "typecheck": "Passed final combined-tree npx tsc --noEmit --pretty false",
+      "lint": "Passed scoped communications/backend ESLint",
+      "blocked_test": "Existing gmail-signature.spec.ts Playwright import fails in current shared node_modules sanitizer/htmlparser2 ESM/CJS transform. New communication tests verify signature priority/MIME without relying on that package load.",
+      "not_performed": [
+        "Production DB migration",
+        "External email/SMS sends",
+        "Gmail OAuth mutation",
+        "Final signatures"
+      ]
+    }
+  },
+  "validation": {
+    "productionBuild": "Passed Next production compilation and type checking.",
+    "lint": "Repository-wide ESLint passed.",
+    "focusedRegressionSuite": "109 tests: communications persistence/isolation, patch merge/permissions, calendar, terms/signing, PDF, settings editor/navigation and generation authorization.",
+    "settingsBrowserRegressions": "28 passed, 5 opt-in database integration tests skipped.",
+    "productionModeOfflineTest": "Passed manifest/icons/offline privacy.",
+    "knownBaselineFailure": "MapLibre sample-map popup assertion fails before entering Settings on both this branch and the prior PR141 production build d1de1f3. Assertion retained; no map code changed.",
+    "notPerformed": [
+      "Production database migration",
+      "Live email/SMS sends",
+      "Final contract signatures",
+      "Live OAuth changes"
+    ]
+  }
+}
