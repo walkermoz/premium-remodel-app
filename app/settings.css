@@ -156,6 +156,98 @@
 .settings-field-stack > .button {
   align-self: flex-start;
 }
+.project-type-editor {
+  min-width: 0;
+  font-size: 12px;
+}
+.project-type-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.project-type-editor ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.project-type-editor li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 7px 3px 13px;
+}
+.project-type-editor li + li {
+  border-top: 1px solid var(--line);
+}
+.project-type-editor li label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.project-type-editor input[type="radio"] {
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+.project-type-editor label small {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: var(--blue-soft);
+  color: var(--blue);
+  font-size: 10px;
+  font-weight: 600;
+}
+.project-type-editor li > input[type="text"] {
+  min-width: 0;
+  margin: 3px 0;
+}
+.project-type-editor li > small {
+  grid-column: 1 / -1;
+  color: var(--red);
+  margin-bottom: 6px;
+}
+.project-type-editor .icon-button {
+  width: 34px;
+  height: 34px;
+}
+.project-type-editor p {
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+@media (max-width: 760px) {
+  .project-type-editor li {
+    padding: 0 3px 0 10px;
+  }
+  .project-type-editor li label {
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 44px;
+    padding: 6px 0;
+  }
+  .project-type-editor .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+}
 .settings-save-bar {
   display: flex;
   align-items: center;

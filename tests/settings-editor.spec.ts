@@ -267,3 +267,55 @@ test("portal hours, schedule publishing and requests survive the real editor sav
   );
   await expect(page.getByLabel("Allow new service requests")).not.toBeChecked();
 });
+
+test("project type rows support editing, default selection and removal on mobile", async ({
+  page,
+}) => {
+  const { patches } = await mountSettings(page);
+  const list = page.getByRole("list", { name: "Project types" });
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  await expect(
+    list.getByRole("button", { name: "Remove General" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Add project type" }).click();
+  const input = page.getByRole("textbox", { name: "Project type name" });
+  await input.fill(" general ");
+  await expect(list.getByRole("alert")).toContainText("already exists");
+  await expect(
+    list.getByRole("button", { name: "Done editing" }),
+  ).toBeDisabled();
+  await input.fill("Commercial");
+  await input.press("Enter");
+  await list.getByRole("radio", { name: "Set Commercial as default" }).check();
+  await list.getByRole("button", { name: "Rename Commercial" }).click();
+  await input.fill(" Commercial projects ");
+  await list.getByRole("button", { name: "Done editing" }).click();
+  const selected = list.getByRole("radio", {
+    name: "Set Commercial projects as default",
+  });
+  await expect(selected).toBeChecked();
+  await page.setViewportSize({ width: 375, height: 800 });
+  await list.screenshot({ path: "output/settings/types-mobile.png" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  expect(
+    await list.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  await page.getByRole("button", { name: "Add project type" }).click();
+  await input.fill("Discard");
+  await input.press("Escape");
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await list.getByRole("button", { name: "Remove General" }).click();
+  await expect(selected).toBeChecked();
+  const refresh = page.waitForResponse("http://settings.test/fixture-config");
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await refresh;
+  await expect(selected).toBeChecked();
+  expect(patches).toEqual([
+    {
+      projectTypes: {
+        options: ["Commercial projects"],
+        defaultType: "Commercial projects",
+      },
+    },
+  ]);
+});
