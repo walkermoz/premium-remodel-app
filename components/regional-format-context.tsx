@@ -50,6 +50,14 @@ export function useRegionalFormat() {
           ...options,
         }).format(value);
       },
+      projectMoney(value: number) {
+        return new Intl.NumberFormat(regional.locale, {
+          style: "currency",
+          currency: regional.currency,
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 2,
+        }).format(value);
+      },
       cents(value: number, options?: Intl.NumberFormatOptions) {
         return new Intl.NumberFormat(regional.locale, {
           style: "currency",
@@ -68,11 +76,15 @@ export function useRegionalFormat() {
           year: "numeric",
         },
       ) {
+        // A calendar day has no offset. Only instants should change with the workspace zone.
+        const dayOnly =
+          typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
         const date = new Date(value);
         if (Number.isNaN(date.getTime())) return "—";
         return new Intl.DateTimeFormat(regional.locale, {
           timeZone: regional.timezone,
           ...options,
+          ...(dayOnly ? { timeZone: "UTC" } : {}),
         }).format(date);
       },
       dateTime(

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { FileUp, Trash2 } from "lucide-react";
-import { projectMoney } from "@/lib/project-finances";
+import { useRegionalFormat } from "./regional-format-context";
 import {
   importedQuoteSchema,
   suggestedCombinedName,
@@ -23,6 +23,7 @@ export default function QuoteImportDialog({
     options: { combine: boolean; combinedName: string },
   ) => Promise<void>;
 }) {
+  const { projectMoney } = useRegionalFormat();
   const types = useBusinessConfig()?.projectTypes || defaultProjectTypes;
   const input = useRef<HTMLInputElement>(null);
   const [drafts, setDrafts] = useState<ImportedQuote[]>([]);

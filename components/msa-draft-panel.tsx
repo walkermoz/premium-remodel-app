@@ -17,8 +17,7 @@ import type {
   Quote,
   ScopeItem,
 } from "@/lib/types";
-import { dateLabel } from "@/lib/utils";
-import { projectMoney } from "@/lib/project-finances";
+import { useRegionalFormat } from "./regional-format-context";
 import { makeMsaPreview } from "@/lib/msa-preview";
 import MsaDocument from "./msa-document";
 import MsaPermitSelect from "./msa-permit-select";
@@ -61,6 +60,7 @@ export default function MsaDraftPanel({
   compact?: boolean;
   onEditCustomer?: () => void;
 }) {
+  const { projectMoney, date: dateLabel } = useRegionalFormat();
   const { capability: mailCapability, loading: mailConnectionLoading } =
     useOrganizationConnection("google_mail", demo);
   const mailReady = connectionIsReady(mailCapability);

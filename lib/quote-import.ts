@@ -45,11 +45,14 @@ export function importedSectionName(draft: ImportedQuote) {
 
 export function suggestedCombinedName(drafts: ImportedQuote[]) {
   const client = drafts[0]?.client || "Imported";
-  const bathrooms = drafts.map(
-    (draft) => importedSectionName(draft).match(/^Bathroom\s+(\d+)$/i)?.[1],
-  );
-  if (drafts.length > 1 && bathrooms.every(Boolean))
-    return `${client} — Bathrooms ${bathrooms.join(" & ")} Quote`;
+  const titles = drafts.map(importedSectionName);
+  const combined = client + " — " + titles.join(" & ") + " Quote";
+  if (
+    titles.length > 1 &&
+    new Set(titles).size === titles.length &&
+    combined.length <= 250
+  )
+    return combined;
   return `${client} — Combined Quote`;
 }
 
@@ -199,14 +202,19 @@ export function parseInvestmentBreakdown(
   );
   const client = clientAddress?.[1].trim() || "";
   const address = clientAddress?.[2].trim() || "";
-  const bathroom =
-    fileName.match(/Bathroom[ _-]*(\d+)/i)?.[1] ||
-    text.match(/BATHROOM\s+(\d+)\s*\|/i)?.[1] ||
-    "";
   const category = resolveProjectType(
     `${fileName} ${text.slice(0, 400)}`,
     projectTypes,
   );
+  // Numbered rooms, units or visits come from the source label, never a fixed trade.
+  const escaped = category.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
+  const numbered = new RegExp(
+    "(?:^|[^\\p{L}\\p{N}])" + escaped + "[ _-]+(\\d{1,4})(?!\\d)",
+    "iu",
+  );
+  const number =
+    fileName.match(numbered)?.[1] || text.slice(0, 400).match(numbered)?.[1];
+  const title = number ? category + " " + number : category;
   const overview =
     summary
       .match(
@@ -221,7 +229,7 @@ export function parseInvestmentBreakdown(
       ?.trim() || "";
   return importedQuoteSchema.parse({
     fileName,
-    name: `${client || "Imported"} — ${category === "Bathroom" && bathroom ? `Bathroom ${bathroom}` : category} Quote`,
+    name: `${client || "Imported"} — ${title} Quote`,
     client,
     address,
     category,

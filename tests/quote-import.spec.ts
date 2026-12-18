@@ -64,7 +64,7 @@ cloudTest(
     await dialog.getByRole("button", { name: "Import 1 quote" }).click();
     await expect(
       page.getByRole("heading", {
-        name: "Sample Client — Bathrooms 1 & 2 Remodel",
+        name: "Sample Client — Bathroom 1 & Bathroom 2 Quote",
       }),
     ).toBeVisible();
     const workspace = await (await page.request.get("/api/workspace")).json();

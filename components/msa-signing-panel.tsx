@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import type { SigningDocumentView } from "@/lib/document-signing";
 import type { Quote } from "@/lib/types";
-import { projectMoney } from "@/lib/project-finances";
+import { useRegionalFormat } from "./regional-format-context";
 import { makeMsaPreview } from "@/lib/msa-preview";
 import DocumentSigningPanel from "./document-signing-panel";
 import PaperworkActionBar from "./paperwork-action-bar";
@@ -34,6 +34,7 @@ export default function MsaSigningPanel({
   demo?: boolean;
   compact?: boolean;
 }) {
+  const { projectMoney } = useRegionalFormat();
   const [signerTitle, setSignerTitle] = useState("");
   const [staffSignature, setStaffSignature] = useState<SignatureFieldValue>({
     signedName: signerName,

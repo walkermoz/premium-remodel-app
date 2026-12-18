@@ -9,7 +9,11 @@ import {
   validateProjectType,
 } from "../lib/project-types";
 import { quotePrefillFromLead } from "../lib/leads";
-import { importedQuoteSchema } from "../lib/quote-import";
+import {
+  importedQuoteSchema,
+  parseInvestmentBreakdown,
+  suggestedCombinedName,
+} from "../lib/quote-import";
 import type { Lead } from "../lib/types";
 
 const custom = { options: ["Heating", "Tune-up"], defaultType: "Tune-up" };
@@ -27,7 +31,16 @@ test("project type configuration validates unique labels and an available defaul
     options: ["General"],
     defaultType: "General",
   });
-  expect(premiumProjectTypes.options).toContain("Garage & ADU");
+  expect(premiumProjectTypes.options).toEqual(
+    expect.arrayContaining([
+      "Garage & ADU",
+      "Deck",
+      "Roofing",
+      "Siding",
+      "Windows",
+      "Addition",
+    ]),
+  );
 });
 
 test("removed labels remain editable and filterable only for historical work", () => {
@@ -127,4 +140,28 @@ test("new quote and project forms use configured defaults while existing removed
     "Tune-up",
     "Legacy roof",
   ]);
+});
+
+test("numbered import titles use the configured type for any trade", () => {
+  const proposal = [
+    "Jordan | 123 Example Street",
+    "INVESTMENT BREAKDOWN",
+    "Labor and construction costs Amount",
+    "Service $100",
+    "TOTAL LABOR AND CONSTRUCTION COSTS $100",
+    "OWNER ACCEPTANCE",
+  ].join("\n");
+  for (const category of ["Heating", "Bathroom", "Tune-up", "AC (central)"]) {
+    const settings = { options: [category], defaultType: category };
+    const drafts = [1, 2].map((n) =>
+      parseInvestmentBreakdown(
+        [proposal],
+        category + "_" + n + ".pdf",
+        settings,
+      ),
+    );
+    expect(suggestedCombinedName(drafts)).toBe(
+      "Jordan — " + category + " 1 & " + category + " 2 Quote",
+    );
+  }
 });
