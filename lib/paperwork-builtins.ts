@@ -205,6 +205,7 @@ export async function captureBuiltinDocument(
       photos,
       { ...business.profile, regional: business.regional },
       {
+        paymentTerms: business.quotePreferences.paymentTerms,
         showLineItemPrices:
           business.quotePreferences.showCustomerLineItemPrices,
       },

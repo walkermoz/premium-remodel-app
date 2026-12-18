@@ -1,4 +1,5 @@
 import "server-only";
+import { plainSignatureFallback } from "./communications-settings";
 import {
   marketingDeliveryGreeting,
   withMarketingGreeting,
@@ -171,10 +172,15 @@ async function signatureForSender(
   token: string,
   email: string,
   fetcher: typeof fetch = fetch,
+  fallback = "",
 ) {
   try {
-    return await fetchGmailSignature(token, email, fetcher);
+    return plainSignatureFallback(
+      await fetchGmailSignature(token, email, fetcher),
+      fallback,
+    );
   } catch (error) {
+    if (fallback.trim()) return { html: "", text: fallback.trim() };
     if (error instanceof GmailSignatureError)
       throw new HttpError(error.status, error.message);
     throw error;
@@ -229,6 +235,7 @@ export async function suppressContact(user: WorkspaceUser, email: string) {
 
 export async function createCampaign(user: WorkspaceUser, input: unknown) {
   const parsed = campaignSchema.parse(input);
+  const config = await getBusinessConfig(user);
   const ids = [...new Set(parsed.contactIds)];
   const admin = supabaseAdmin();
   const contactRows = [] as Array<{ id: string; data: Contact }>;
@@ -293,6 +300,7 @@ export async function createCampaign(user: WorkspaceUser, input: unknown) {
       organization_id: user.organizationId,
       subject: parsed.subject,
       body: parsed.body,
+      email_format: config.communications.defaultEmailFormat,
       created_by: user.id,
     })
     .select("id")
@@ -401,7 +409,12 @@ export async function previewMarketingEmail(
         user.organizationId,
         senderEmail,
       );
-      return signatureForSender(await sender.accessToken(), sender.email);
+      return signatureForSender(
+        await sender.accessToken(),
+        sender.email,
+        fetch,
+        config.communications.plainSignature,
+      );
     },
   });
   const subject =
@@ -538,7 +551,12 @@ export async function sendNextCampaignEmail(
   let signature: GmailSignature | null = null;
   if (campaign.data.email_format === "text") {
     preparedToken = await sender.accessToken();
-    signature = await signatureForSender(preparedToken, sender.email, fetcher);
+    signature = await signatureForSender(
+      preparedToken,
+      sender.email,
+      fetcher,
+      config.communications.plainSignature,
+    );
   }
   const delivery = await admin
     .from("remodel_marketing_deliveries")

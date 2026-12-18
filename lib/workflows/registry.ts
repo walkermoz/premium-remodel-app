@@ -131,6 +131,14 @@ const connectionFailureBehaviorSchema = z
   .default("block");
 
 const sendEmailSchema = z.object({
+  templateSource: z.enum(["business-settings", "custom"]).optional(),
+  templateDefaults: z
+    .object({
+      subject: z.string(),
+      body: z.string(),
+      presentation: z.enum(["plain", "business"]),
+    })
+    .optional(),
   enabled: z.boolean().default(true),
   connectionFailureBehavior: connectionFailureBehaviorSchema,
   /** Historical versions only; new workflows use ordinary presentation and tracking config. */
@@ -148,6 +156,8 @@ const sendEmailSchema = z.object({
 });
 
 const sendSmsSchema = z.object({
+  templateSource: z.enum(["business-settings", "custom"]).optional(),
+  templateDefaults: z.object({ body: z.string() }).optional(),
   enabled: z.boolean().default(true),
   connectionFailureBehavior: connectionFailureBehaviorSchema,
   templateKey: z.string().trim().max(120).optional(),

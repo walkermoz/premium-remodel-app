@@ -27,6 +27,7 @@ import {
   preparePaperworkText,
 } from "./paperwork-document-variables";
 import { sendWorkflowEmail } from "./workflows/workflow-email";
+import { renderCommunicationTemplate } from "./communications-settings";
 import { readClientQuoteSource } from "./client-quote";
 import { ensureEmailedQuoteLink } from "./client-quote-link";
 import { createClientEmailToken } from "./client-portal";
@@ -930,12 +931,30 @@ export async function startPaperwork(
         "Add the current recipient email before notifying them.",
       );
     try {
+      const business = await getBusinessConfigForOrganization(
+        user.organizationId,
+      );
+      const values = {
+        "business.name": business.profile.name,
+        "recipient.name": current.name,
+        "recipient.firstName": current.name.trim().split(/\s+/)[0] || "there",
+        "paperwork.name": record.packet.template_snapshot.name,
+      };
       await sendWorkflowEmail({
         organizationId: user.organizationId,
         recipient: current.email,
-        subject: `Paperwork to complete: ${record.packet.template_snapshot.name}`,
-        body: `Hello ${current.name},\n\nYour ${record.packet.template_snapshot.name} is ready to review and complete. Use the secure button below to open your paperwork.`,
-        presentation: "business",
+        subject: renderCommunicationTemplate(
+          business.communications.paperworkSubjectTemplate,
+          values,
+        ),
+        body: renderCommunicationTemplate(
+          business.communications.paperworkBodyTemplate,
+          values,
+        ),
+        presentation:
+          business.communications.defaultEmailFormat === "text"
+            ? "plain"
+            : "business",
         action: {
           label: "Review and complete paperwork",
           url:

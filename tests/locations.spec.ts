@@ -1,3 +1,4 @@
+import { selectSettingsSection } from "./settings-section-helper";
 import { test, expect } from "@playwright/test";
 import {
   appInstallMessage,
@@ -125,10 +126,7 @@ test("sample map supports selection, persistent sharing controls, stop and mobil
   await page
     .getByRole("button", { name: "Use on your phone", exact: true })
     .click();
-  await page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("button", { name: /Workspace/ })
-    .click();
+  await selectSettingsSection(page, "Appearance & app");
   await expect(
     page.getByRole("region", { name: "Install ServiceBuddy" }),
   ).toContainText("Add to Home Screen");

@@ -82,7 +82,7 @@ import {
   withDispositionChange,
 } from "@/lib/leads";
 import QuotesPanel, { QuoteDetail } from "./quotes-panel";
-import { schemas } from "@/lib/schemas";
+import { schemas, schemasForDate } from "@/lib/schemas";
 import {
   buildManualLeadRecords,
   type ManualLeadInput,
@@ -449,8 +449,10 @@ export default function WorkspaceApp({
       let entity: Entity;
       let relatedActivity: Activity | null = null;
       if (demo) {
+        const today = workToday(new Date(), config.regional.timezone);
+        const recordSchemas = schemasForDate(today);
         if (kind === "project")
-          data = projectDates(data, existing as Project | undefined);
+          data = projectDates(data, existing as Project | undefined, today);
         if (kind === "scope")
           data = preserveScopeCosts(data, existing as ScopeItem | undefined);
         if (kind !== "attachment") {
@@ -462,7 +464,7 @@ export default function WorkspaceApp({
           )
             throw new Error("Enter an email address or phone number.");
           const legacyLead = kind === "lead" ? { ...data } : null;
-          const parsed = schemas[kind].safeParse(
+          const parsed = recordSchemas[kind].safeParse(
             legacyLead
               ? {
                   ...data,
@@ -1839,6 +1841,7 @@ export default function WorkspaceApp({
               )}
               {page === "Automation" && (
                 <AutomationPanel
+                  communications={config.communications}
                   leads={workspace.leads}
                   demo={demo}
                   businessName={config.profile.name}

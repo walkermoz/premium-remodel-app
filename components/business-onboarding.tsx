@@ -7,7 +7,7 @@ import type {
   OrganizationConnectionId,
 } from "@/lib/organization-connections.types";
 
-type Section = "business" | "connections" | "workspace" | "account";
+import type { SettingsSection as Section } from "@/lib/settings-navigation";
 type Status = {
   organizationId: string;
   canCreateBusiness: boolean;
@@ -286,10 +286,12 @@ export default function BusinessOnboarding({
             detail={
               identityReady
                 ? "Logo and public contact details are in place."
-                : `Add ${identityMissing.join(", ")} in Business settings.`
+                : `Add ${identityMissing.join(", ")} in Company or Branding.`
             }
-            action="Edit business"
-            onAction={() => onNavigate("business")}
+            action="Edit company"
+            onAction={() =>
+              onNavigate(identityMissing.includes("logo") ? "brand" : "company")
+            }
           />
           <Step
             number="03"
@@ -383,7 +385,7 @@ export default function BusinessOnboarding({
             }
             detail={
               !status?.modules?.payments.enabled
-                ? "Optional. Payments are disabled for this business and can be enabled in Business modules."
+                ? "Optional. Payments are disabled for this business and can be enabled in Enabled features."
                 : status?.payments.selectedProvider === "manual"
                   ? "Manual payments are selected. Stripe can be enabled after the platform connects an account."
                   : status?.payments.stripeConnected
@@ -391,7 +393,7 @@ export default function BusinessOnboarding({
                       ? "Stripe is connected but needs additional account verification before collecting card payments."
                       : status.payments.enabled
                         ? "Stripe is connected for this business."
-                        : "Stripe is connected. Enable payment links in Business settings to use it."
+                        : "Stripe is connected. Enable Payments in Enabled features to use it."
                     : "Stripe is selected but this business has no Stripe account configured yet."
             }
             action={
@@ -402,7 +404,7 @@ export default function BusinessOnboarding({
             onAction={() =>
               status?.modules?.payments.enabled
                 ? openConnection("connections", "connection-stripe")
-                : onNavigate("business")
+                : onNavigate("modules")
             }
           />
           <Step
@@ -430,7 +432,7 @@ export default function BusinessOnboarding({
             onAction={() =>
               status?.modules?.automations.enabled
                 ? window.location.assign("/?view=Automation")
-                : onNavigate("business")
+                : onNavigate("modules")
             }
           />
           <Step
@@ -455,7 +457,11 @@ export default function BusinessOnboarding({
                 ? "Agreement library"
                 : "Manage modules"
             }
-            onAction={() => onNavigate("business")}
+            onAction={() =>
+              onNavigate(
+                status?.modules?.agreements.enabled ? "paperwork" : "modules",
+              )
+            }
           />
           <Step
             number="10"
@@ -482,7 +488,7 @@ export default function BusinessOnboarding({
             }
             action="Generation settings"
             onAction={() =>
-              openConnection("workspace", "connection-openrouter")
+              openConnection("generation", "connection-openrouter")
             }
           />
           <Step
@@ -505,7 +511,7 @@ export default function BusinessOnboarding({
               "Optional. Store protected webhook URLs and headers for workflow HTTPS requests."
             }
             action="Manage secrets"
-            onAction={() => openConnection("connections", "connection-secrets")}
+            onAction={() => openConnection("developer", "connection-secrets")}
           />
         </ol>
       )}

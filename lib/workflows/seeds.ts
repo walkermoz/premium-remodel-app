@@ -4,6 +4,12 @@ import {
   type WorkflowDefinition,
   type WorkflowOperand,
 } from "./schema";
+import {
+  communicationsDefaults,
+  premiumCommunicationsDefaults,
+  leadWorkflowTemplate,
+  type CommunicationsSettings,
+} from "../communications-settings";
 
 const ref = (path: string): WorkflowOperand => ({ kind: "reference", path });
 const literal = (value: string | number | boolean | null): WorkflowOperand => ({
@@ -62,6 +68,7 @@ const genericLeadRequestBody = JSON.stringify(
 );
 
 export type WebsiteLeadSeedOptions = {
+  communications?: CommunicationsSettings;
   name?: string;
   sourceLabel?: string;
   initialStage?: "New" | "Follow-up";
@@ -87,6 +94,11 @@ export function websiteLeadWorkflowSeed(
     options.teamNotificationMode !== "disabled_custom_https";
   const inboundWebhook = options.triggerMode === "inbound_webhook";
   const smsRecipients = options.smsRecipients || [];
+  const communications =
+    options.communications ||
+    (options.compatibilityMode === "premium_legacy"
+      ? premiumCommunicationsDefaults
+      : communicationsDefaults);
   return workflowDefinitionSchema.parse({
     graph: {
       schemaVersion: 1,
@@ -242,16 +254,28 @@ export function websiteLeadWorkflowSeed(
           kind: "action",
           name: "Send confirmation email",
           config: {
+            templateSource: "business-settings",
+            templateDefaults: {
+              subject: leadWorkflowTemplate(communications.leadSubjectTemplate),
+              body: leadWorkflowTemplate(communications.leadBodyTemplate),
+              presentation:
+                communications.defaultEmailFormat === "text"
+                  ? "plain"
+                  : "business",
+            },
             enabled: options.sendAcknowledgement ?? true,
-            presentation: "business",
+            presentation:
+              communications.defaultEmailFormat === "text"
+                ? "plain"
+                : "business",
             resultTracking: {
               objectType: "lead",
               objectId: ref("outputs.leadResult.id"),
               field: "emailAcknowledgement",
             },
             recipient: ref("event.payload.email"),
-            subject: "We received your remodel request",
-            body: "Hi {{event.payload.firstName}},\n\nThanks for reaching out to {{organization.name}}. We received your remodel request and will review the details before following up about next steps.\n\nIf there is anything else we should know, you can reply directly to this email.\n\nThanks,\n{{organization.name}} Team",
+            subject: leadWorkflowTemplate(communications.leadSubjectTemplate),
+            body: leadWorkflowTemplate(communications.leadBodyTemplate),
             missingValueBehavior: "blank",
           },
           outgoing: [
@@ -292,6 +316,10 @@ export function websiteLeadWorkflowSeed(
           kind: "action",
           name: "Send confirmation text",
           config: {
+            templateSource: "business-settings",
+            templateDefaults: {
+              body: leadWorkflowTemplate(communications.leadSmsTemplate),
+            },
             enabled: options.sendSmsAcknowledgement ?? true,
             resultTracking: {
               objectType: "lead",
@@ -301,7 +329,7 @@ export function websiteLeadWorkflowSeed(
             recipient: ref("outputs.contactResult.contact.phone"),
             contactId: ref("outputs.contactResult.contact.id"),
             category: "appointment",
-            body: "{{organization.name}}: We received your {{event.payload.project}} request. A member of our team will be in touch soon to schedule a visit. STOP to opt out; HELP for help.",
+            body: leadWorkflowTemplate(communications.leadSmsTemplate),
             missingValueBehavior: "fallback",
             fallbackValue: "remodeling",
           },

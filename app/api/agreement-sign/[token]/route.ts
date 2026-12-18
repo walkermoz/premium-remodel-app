@@ -13,6 +13,8 @@ import {
 } from "@/lib/auth";
 import { z } from "zod";
 import { sendWorkflowEmail } from "@/lib/workflows/workflow-email";
+import { getBusinessConfigForOrganization } from "@/lib/business-config";
+import { renderCommunicationTemplate } from "@/lib/communications-settings";
 import {
   paperworkCustomerPortalPath,
   requirePaperworkSender,
@@ -93,6 +95,16 @@ export async function POST(
           nextSigningUrl = signingUrl;
       } else if (result.notifyNext) {
         try {
+          const business = await getBusinessConfigForOrganization(
+            result.organizationId,
+          );
+          const values = {
+            "business.name": business.profile.name,
+            "recipient.name": result.nextSigner.name,
+            "recipient.firstName":
+              result.nextSigner.name.trim().split(/\s+/)[0] || "there",
+            "paperwork.name": result.agreementName,
+          };
           const portalPath = result.portalPublished
             ? await paperworkCustomerPortalPath(
                 result.organizationId,
@@ -103,9 +115,18 @@ export async function POST(
           await sendWorkflowEmail({
             organizationId: result.organizationId,
             recipient: result.nextSigner.email,
-            subject: `Signature requested: ${result.agreementName}`,
-            body: `Hello ${result.nextSigner.name},\n\nIt is your turn to review and sign ${result.agreementName}.`,
-            presentation: "business",
+            subject: renderCommunicationTemplate(
+              business.communications.paperworkSubjectTemplate,
+              values,
+            ),
+            body: renderCommunicationTemplate(
+              business.communications.paperworkBodyTemplate,
+              values,
+            ),
+            presentation:
+              business.communications.defaultEmailFormat === "text"
+                ? "plain"
+                : "business",
             action: {
               label: "Review and sign agreement",
               url: portalPath ? `${origin}${portalPath}` : signingUrl,

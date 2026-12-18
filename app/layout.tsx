@@ -7,6 +7,7 @@ import "./paperwork.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./team-map.css";
 import "./checkboxes.css";
+import "./settings.css";
 import { ThemeController } from "@/components/theme-controls";
 import { themeInitScript } from "@/lib/theme";
 export const metadata: Metadata = {

@@ -125,6 +125,8 @@ export async function POST(
           organizationId: user.organizationId,
           recipientEmail: contact.email,
           firstName: contact.firstName,
+          customerName: contact.name,
+          project: lead.project,
         });
       else if (step === "sms")
         result = await sendWebsiteLeadSmsAcknowledgement({

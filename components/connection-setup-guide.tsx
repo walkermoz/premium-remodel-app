@@ -13,12 +13,8 @@ export default function ConnectionSetupGuide({
   resources?: Resource[];
   platform?: boolean;
 }) {
-  return (
-    <div className="connection-setup-guide">
-      <div className="connection-setup-guide-heading">
-        <strong>{title}</strong>
-        {platform && <span>One-time platform setup</span>}
-      </div>
+  const instructions = (
+    <>
       <ol>
         {steps.map((step) => (
           <li key={step}>{step}</li>
@@ -37,6 +33,28 @@ export default function ConnectionSetupGuide({
             </a>
           ))}
         </div>
+      )}
+    </>
+  );
+  return (
+    <div className="connection-setup-guide">
+      <div className="connection-setup-guide-heading">
+        <strong>{title}</strong>
+        {platform && <span>One-time platform setup</span>}
+      </div>
+      {platform ? (
+        <>
+          <p className="footnote">
+            Your ServiceBuddy administrator needs to enable this connection.
+            Once it is available, connect your account here.
+          </p>
+          <details className="connection-platform-instructions">
+            <summary>Platform administrator instructions</summary>
+            {instructions}
+          </details>
+        </>
+      ) : (
+        instructions
       )}
     </div>
   );

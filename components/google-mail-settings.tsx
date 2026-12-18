@@ -27,7 +27,7 @@ export default function GoogleMailSettings({ demo }: { demo: boolean }) {
       window.history.replaceState(
         null,
         "",
-        `${window.location.pathname}?${params.toString()}`,
+        `${window.location.pathname}?${params.toString()}${window.location.hash}`,
       );
     }
     const noticeTimer = window.setTimeout(() => {
@@ -111,7 +111,7 @@ export default function GoogleMailSettings({ demo }: { demo: boolean }) {
             steps={[
               "Choose the Google account that sends this business’s quote emails.",
               "Approve email sending and Gmail settings access for your signature. The app does not read the inbox.",
-              "Send a test email from Get started to confirm delivery.",
+              "Send a test email from Setup checklist to confirm delivery.",
             ]}
           />
         ) : (
@@ -177,7 +177,7 @@ export default function GoogleMailSettings({ demo }: { demo: boolean }) {
                   title="What happens next"
                   steps={[
                     "Google asks for email sending and Gmail settings access so plain emails can include your signature.",
-                    "Return here and use Get started to send a test email to yourself.",
+                    "Return here and use Setup checklist to send a test email to yourself.",
                   ]}
                 />
               </>

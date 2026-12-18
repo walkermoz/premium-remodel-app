@@ -3,7 +3,13 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import sharp from "sharp";
-import { buildQuotePdf, quotePdfFileName } from "../lib/quote-pdf";
+import {
+  buildQuotePdf,
+  quotePdfFileName,
+  quotePaymentTerms,
+  quotePaymentTermsError,
+  paymentTerms,
+} from "../lib/quote-pdf";
 import { UNGROUPED_SCOPE_PROJECT_ID } from "../lib/scope-projects";
 import type { Quote, ScopeItem } from "../lib/types";
 import { fillQuotePdfAcceptance } from "../lib/quote-pdf-acceptance";
@@ -125,6 +131,93 @@ function scopeItem(index: number): ScopeItem {
     status: "To do",
   };
 }
+
+test("quote payment terms use company defaults and preserve accepted wording", async () => {
+  const customTerms =
+    "Payment is due after each agreed milestone. Contact our office for details.";
+  const bytes = await buildQuotePdf(
+    quote,
+    [scopeItem(0)],
+    null,
+    [],
+    premiumBusiness,
+    { paymentTerms: customTerms },
+  );
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const document = await getDocument({ data: new Uint8Array(bytes) }).promise;
+  const text = (await (await document.getPage(1)).getTextContent()).items
+    .flatMap((item) => ("str" in item ? [item.str] : []))
+    .join(" ");
+  expect(text).toContain(customTerms);
+  expect(text).not.toContain("Payment will be collected prior to scheduling");
+  expect(quotePaymentTerms({}, "")).toBe("");
+  const acceptance = {
+    signedName: "Customer",
+    signedAt: timestamp,
+    signatureStrokes: [],
+    linkId: quote.id,
+    quoteUpdatedAt: timestamp,
+    quoteSnapshotSha256: "0".repeat(64),
+    agreementText: "I accept",
+  };
+  expect(quotePaymentTerms({ quoteAcceptance: acceptance }, customTerms)).toBe(
+    paymentTerms,
+  );
+  expect(
+    quotePaymentTerms(
+      {
+        quoteAcceptance: {
+          ...acceptance,
+          paymentTerms: "Previously accepted wording",
+        },
+      },
+      customTerms,
+    ),
+  ).toBe("Previously accepted wording");
+});
+
+test("an open signing view must review changed payment terms before submission", () => {
+  const reviewed = "Deposit due after signing.";
+  const changed = "Payment due after each milestone.";
+  expect(quotePaymentTermsError(reviewed, reviewed)).toBeNull();
+  expect(quotePaymentTermsError(reviewed, changed)).toBe(
+    "The quote payment terms changed. Refresh and review the updated terms before signing.",
+  );
+  expect(quotePaymentTermsError(undefined, changed)).toContain(
+    "Refresh and review",
+  );
+  expect(quotePaymentTermsError(undefined, paymentTerms)).toBeNull();
+  expect(quotePaymentTermsError("", "")).toBeNull();
+});
+
+test("long configured payment terms paginate before the signature section", async () => {
+  const terms =
+    "Payment milestone details are confirmed with the customer. ".repeat(80);
+  const bytes = await buildQuotePdf(
+    quote,
+    [scopeItem(0)],
+    null,
+    [],
+    premiumBusiness,
+    { paymentTerms: terms },
+  );
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const document = await getDocument({ data: new Uint8Array(bytes) }).promise;
+  expect(document.numPages).toBeGreaterThan(1);
+  for (let number = 1; number <= document.numPages; number++) {
+    const content = await (await document.getPage(number)).getTextContent();
+    for (const item of content.items) {
+      if ("str" in item && item.str.includes("Payment milestone"))
+        expect(item.transform[5]).toBeGreaterThan(65);
+    }
+  }
+  const last = await (
+    await document.getPage(document.numPages)
+  ).getTextContent();
+  expect(
+    last.items.flatMap((item) => ("str" in item ? [item.str] : [])).join(" "),
+  ).toContain("CUSTOMER ACCEPTANCE");
+});
 
 test("archived scope is excluded from the customer PDF and its price total", async () => {
   const bytes = await buildQuotePdf(

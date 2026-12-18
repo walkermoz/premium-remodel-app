@@ -23,5 +23,7 @@ test("disabled modules are enforced beyond navigation visibility", () => {
   expect(permissions).toContain('"workflows.manage": "automations"');
   expect(permissions).toContain('"agreements.manage": "agreements"');
   expect(permissions).toContain('"payments.manage": "payments"');
-  expect(permissions).toContain("Enable it in Business modules first.");
+  expect(permissions).toContain(
+    "Enable it in Settings > Enabled features first.",
+  );
 });

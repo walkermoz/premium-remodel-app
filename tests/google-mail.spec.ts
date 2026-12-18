@@ -1,3 +1,7 @@
+import {
+  settingsTestOrigin,
+  selectSettingsSection,
+} from "./settings-section-helper";
 import { test, expect } from "@playwright/test";
 import { test as databaseTest, password } from "./supabase-fixture";
 import { randomUUID } from "node:crypto";
@@ -8,7 +12,11 @@ const cloudTest =
 cloudTest(
   "disconnecting a Gmail sender preserves the same account's connected calendar",
   async ({ company, request }) => {
-    const headers = { Origin: "http://localhost:3100" };
+    const headers = {
+      get Origin() {
+        return settingsTestOrigin();
+      },
+    };
     expect(
       (
         await request.post("/api/auth", {
@@ -72,10 +80,7 @@ test("sample settings never attempt a company Gmail connection", async ({
     if (request.url().includes("/api/google-mail")) requests++;
   });
   await page.goto("/demo?view=Settings");
-  await page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("button", { name: /Connections/ })
-    .click();
+  await selectSettingsSection(page, "Connected apps");
   const section = page.getByRole("region", { name: "Company email" });
   await expect(section).toContainText("Connect in three steps");
   await expect(section).toContainText(
@@ -94,7 +99,7 @@ test("company Gmail and quote send routes require a workspace login", async ({
       await request.post(
         "/api/quotes/00000000-0000-4000-8000-000000000000/email",
         {
-          headers: { Origin: "http://localhost:3100" },
+          headers: { Origin: settingsTestOrigin() },
           data: {},
         },
       )

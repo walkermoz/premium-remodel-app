@@ -38,7 +38,12 @@ export async function sendWebsiteLeadSmsAcknowledgement(input: {
     const sent = await sendWebsiteLeadSms(input.organizationId, {
       leadId: input.lead.id,
       to: phone,
-      body: websiteLeadSmsBody(config.profile.name, input.lead.project),
+      body: websiteLeadSmsBody(
+        config.profile.name,
+        input.lead.project,
+        config.communications,
+        input.lead.name,
+      ),
     });
     return {
       status: "sent",

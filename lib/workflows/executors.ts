@@ -11,6 +11,7 @@ import {
 import { sendWebsiteLeadAcknowledgement } from "../lead-email";
 import { renderLeadAcknowledgement } from "../email-template";
 import { websiteLeadSmsBody } from "../lead-sms-copy";
+import { resolveLeadWorkflowMessage } from "../communications-settings";
 import {
   applySmsComplianceEvent,
   sendCustomerSms,
@@ -689,22 +690,26 @@ handlers.set("communication.sendEmail", async (input) => {
   );
   const missing = String(input.node.config.missingValueBehavior || "skip") as
     "blank" | "fallback" | "skip" | "error";
+  const currentBusiness = await getBusinessConfigForOrganization(
+    input.organizationId,
+  );
+  const configuredMessage = resolveLeadWorkflowMessage(
+    input.node,
+    currentBusiness.communications,
+    "email",
+  );
   const subject = interpolateWorkflowText(
-    String(input.node.config.subject || ""),
+    configuredMessage.subject,
     input.context,
     {
       missing,
       fallback: String(input.node.config.fallbackValue || ""),
     },
   );
-  const body = interpolateWorkflowText(
-    String(input.node.config.body || ""),
-    input.context,
-    {
-      missing,
-      fallback: String(input.node.config.fallbackValue || ""),
-    },
-  );
+  const body = interpolateWorkflowText(configuredMessage.body, input.context, {
+    missing,
+    fallback: String(input.node.config.fallbackValue || ""),
+  });
   if (subject.skipped || body.skipped) {
     if (tracksDelivery)
       await recordWebsiteLeadDelivery(input, "emailAcknowledgement", {
@@ -726,6 +731,14 @@ handlers.set("communication.sendEmail", async (input) => {
       organizationId: input.organizationId,
       recipientEmail: recipient,
       firstName: String(input.event.payload.firstName || ""),
+      customerName: String(
+        input.event.payload.name || input.event.payload.firstName || "",
+      ),
+      project: String(input.event.payload.project || ""),
+      subject: subject.value,
+      body: body.value,
+      emailFormat:
+        configuredMessage.presentation === "plain" ? "text" : "branded",
     });
     if (sent.status === "failed") {
       await recordWebsiteLeadDelivery(input, "emailAcknowledgement", {
@@ -764,9 +777,18 @@ handlers.set("communication.sendEmail", async (input) => {
         contactId,
         channel: "email",
         recipient,
-        subject: "We received your remodel request",
+        subject: subject.value,
         body: renderLeadAcknowledgement({
           firstName,
+          customerName: String(input.event.payload.name || firstName),
+          project: String(input.event.payload.project || ""),
+          communications: {
+            ...businessConfig.communications,
+            defaultEmailFormat:
+              configuredMessage.presentation === "plain" ? "text" : "branded",
+            leadSubjectTemplate: subject.value,
+            leadBodyTemplate: body.value,
+          },
           business: {
             name: businessConfig.profile.name,
             website: businessConfig.profile.website,
@@ -806,8 +828,7 @@ handlers.set("communication.sendEmail", async (input) => {
       recipient,
       subject: subject.value,
       body: body.value,
-      presentation:
-        input.node.config.presentation === "business" ? "business" : "plain",
+      presentation: configuredMessage.presentation,
       ...(contactId ? { contactId } : {}),
       idempotencyKey: input.idempotencyKey,
     });
@@ -895,17 +916,39 @@ handlers.set("communication.sendSms", async (input) => {
   const missing = String(input.node.config.missingValueBehavior || "skip") as
     "blank" | "fallback" | "skip" | "error";
   let body: string;
+  const currentBusiness = await getBusinessConfigForOrganization(
+    input.organizationId,
+  );
+  const configuredMessage = resolveLeadWorkflowMessage(
+    input.node,
+    currentBusiness.communications,
+    "sms",
+  );
   if (input.node.config.templateKey === "website-lead-acknowledgement") {
     const business = await getBusinessConfigForOrganization(
       input.organizationId,
     );
-    body = websiteLeadSmsBody(
-      business.profile.name,
-      String(input.event.payload.project || ""),
+    const rendered = interpolateWorkflowText(
+      configuredMessage.body,
+      input.context,
+      { missing, fallback: String(input.node.config.fallbackValue || "") },
     );
+    if (rendered.skipped)
+      return {
+        status: "skipped",
+        summary: "SMS skipped because a required value is missing.",
+      };
+    body =
+      rendered.value ||
+      websiteLeadSmsBody(
+        business.profile.name,
+        String(input.event.payload.project || ""),
+        business.communications,
+        String(input.event.payload.name || ""),
+      );
   } else {
     const rendered = interpolateWorkflowText(
-      String(input.node.config.body || ""),
+      configuredMessage.body,
       input.context,
       {
         missing,

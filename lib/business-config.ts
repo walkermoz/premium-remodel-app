@@ -14,6 +14,11 @@ import { premiumAgreementEnabled } from "./agreements";
 import { isOriginalOrganization } from "./original-organization";
 import { hasTwilioConnection } from "./twilio-connection-store";
 import { workspaceGroups } from "./types";
+import { featuresFromModules } from "./business-config-update";
+import {
+  communicationsDefaults,
+  premiumCommunicationsDefaults,
+} from "./communications-settings";
 export { businessConfigSchema } from "./business-config-schema";
 export type { BusinessConfig } from "./business-config-schema";
 
@@ -87,10 +92,15 @@ export function defaultBusinessConfig(
       serviceArea: premium ? "Wake County, North Carolina" : "",
     },
     quotePreferences: {
+      paymentTerms:
+        "This quote is an estimate of the services described above, not an invoice. Payment will be collected prior to scheduling of services.",
       showInternalCosts: true,
       showPriceBookPicker: premium,
       showCustomerLineItemPrices: !premium,
       paymentProvider: premium ? "stripe" : "manual",
+    },
+    communications: {
+      ...(premium ? premiumCommunicationsDefaults : communicationsDefaults),
     },
     navigation: [...navigationPages],
     roleNavigation: defaultRoleNavigation(),
@@ -117,7 +127,7 @@ export async function getBusinessConfigForOrganization(
     admin
       .from("remodel_business_config")
       .select(
-        "profile,features,modules,compliance,regional,quote_preferences,navigation,role_navigation,role_permissions",
+        "profile,features,modules,compliance,regional,quote_preferences,communications,navigation,role_navigation,role_permissions",
       )
       .eq("organization_id", organizationId)
       .maybeSingle(),
@@ -179,14 +189,20 @@ export async function getBusinessConfigForOrganization(
   return businessConfigSchema.parse({
     profile: { ...defaults.profile, ...saved.data.profile },
     features: {
-      ...defaults.features,
-      ...saved.data.features,
+      ...featuresFromModules(
+        { ...defaults.features, ...saved.data.features },
+        modules,
+      ),
       agreements: premiumAgreementEnabled(organizationId),
       twilio: twilioConnected,
     },
     modules,
     compliance: { ...defaults.compliance, ...saved.data.compliance },
     regional: { ...defaults.regional, ...saved.data.regional },
+    communications: {
+      ...defaults.communications,
+      ...saved.data.communications,
+    },
     quotePreferences: {
       ...defaults.quotePreferences,
       ...saved.data.quote_preferences,
@@ -209,11 +225,7 @@ export async function saveBusinessConfig(
   // The current Premium MSA execution path remains tenant-restricted. The
   // separate agreement module activates the organization's own library.
   config.features.agreements = premiumAgreementEnabled(user.organizationId);
-  config.features.priceBook = config.modules.priceBook;
-  config.features.payments = config.modules.payments;
-  config.features.doorKnocking = config.modules.doorKnocking;
-  config.features.imageGeneration = config.modules.imageGeneration;
-  config.features.media = config.modules.media;
+  config.features = featuresFromModules(config.features, config.modules);
   config.features.twilio = await hasTwilioConnection(user.organizationId);
   const { error } = await supabaseAdmin()
     .from("remodel_business_config")
@@ -226,6 +238,7 @@ export async function saveBusinessConfig(
       compliance: config.compliance,
       regional: config.regional,
       quote_preferences: config.quotePreferences,
+      communications: config.communications,
       navigation: config.navigation,
       role_navigation: config.roleNavigation,
       role_permissions: config.rolePermissions,

@@ -14,6 +14,7 @@ import { getBusinessConfig } from "@/lib/business-config";
 import { requireOrganizationCapability } from "@/lib/organization-permissions";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import { sendWorkflowEmail } from "@/lib/workflows/workflow-email";
+import { renderCommunicationTemplate } from "@/lib/communications-settings";
 
 export const runtime = "nodejs";
 
@@ -93,12 +94,27 @@ export async function POST(request: Request) {
         continue;
       }
       try {
+        const values = {
+          "business.name": business.profile.name,
+          "recipient.name": signer.name,
+          "recipient.firstName": signer.name.trim().split(/\s+/)[0] || "there",
+          "paperwork.name": packet.name,
+        };
         await sendWorkflowEmail({
           organizationId: user.organizationId,
           recipient: signer.email,
-          subject: `Signature requested: ${business.profile.name} agreement`,
-          body: `Hello ${signer.name},\n\n${business.profile.name} sent you an agreement to review and sign.`,
-          presentation: "business",
+          subject: renderCommunicationTemplate(
+            business.communications.paperworkSubjectTemplate,
+            values,
+          ),
+          body: renderCommunicationTemplate(
+            business.communications.paperworkBodyTemplate,
+            values,
+          ),
+          presentation:
+            business.communications.defaultEmailFormat === "text"
+              ? "plain"
+              : "business",
           action: {
             label: "Review and sign agreement",
             url: signingUrl,

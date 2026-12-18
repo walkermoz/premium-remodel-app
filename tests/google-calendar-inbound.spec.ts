@@ -100,6 +100,55 @@ test("Google instants are converted to Eastern time across DST and midnight", ()
     googleEventSchedule({ ...timed(), start: { dateTime: "not-a-date" } }),
   ).toThrow();
 });
+test("organization timezone controls imports, including DST and date boundaries", async () => {
+  const event = {
+    ...timed(),
+    start: { dateTime: "2026-07-10T01:00:00Z" },
+    end: { dateTime: "2026-07-10T02:00:00Z" },
+  };
+  expect(googleEventSchedule(event, "America/Los_Angeles")).toEqual({
+    date: "2026-07-09",
+    endDate: "2026-07-09",
+    startTime: "18:00",
+    endTime: "19:00",
+  });
+  expect(googleEventSchedule(event, "Asia/Tokyo")).toEqual({
+    date: "2026-07-10",
+    endDate: "2026-07-10",
+    startTime: "10:00",
+    endTime: "11:00",
+  });
+  expect(googleEventSchedule(timed(), "America/Los_Angeles").startTime).toBe(
+    "07:00",
+  );
+  const imported = await pullGoogleCalendarEvents(
+    "primary",
+    "personal",
+    async () => ({ items: [event] }),
+    new Date("2026-07-01T00:00:00Z"),
+    "Asia/Tokyo",
+  );
+  expect(imported[0].startTime).toBe("10:00");
+  expect(imported[0].calendar).toBe("personal");
+});
+test("a settings timezone change cannot move work as though Google was edited", () => {
+  const { entry, previous } = linked();
+  expect(
+    shouldImportSchedule(entry, timed(), previous, "America/Los_Angeles"),
+  ).toBe(false);
+  expect(schedulePatch(entry, timed(), "America/Los_Angeles")).toMatchObject({
+    startTime: "07:00",
+    endTime: "07:15",
+  });
+  expect(
+    shouldImportSchedule(
+      entry,
+      timed(),
+      { ...previous, timeZone: "America/Los_Angeles" },
+      "America/Los_Angeles",
+    ),
+  ).toBe(true);
+});
 test("Google exclusive all-day ends become inclusive work dates without DST shifts", () => {
   const event = {
     id: "all-day",

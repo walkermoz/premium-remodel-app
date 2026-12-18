@@ -63,6 +63,6 @@ export async function requireOrganizationCapability(
   if (moduleKey && !config.modules[moduleKey])
     throw new HttpError(
       409,
-      `${moduleLabels[moduleKey]} is disabled for this business. Enable it in Business modules first.`,
+      `${moduleLabels[moduleKey]} is disabled for this business. Enable it in Settings > Enabled features first.`,
     );
 }

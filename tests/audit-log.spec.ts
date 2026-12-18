@@ -1,10 +1,18 @@
+import {
+  settingsTestOrigin,
+  selectSettingsSection,
+} from "./settings-section-helper";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { demoWorkspace } from "../lib/demo";
 import { test, expect, password } from "./supabase-fixture";
 
 const cloudTest = process.env.RUN_SUPABASE_TESTS === "1" ? test : test.skip;
-const headers = { Origin: "http://localhost:3100" };
+const headers = {
+  get Origin() {
+    return settingsTestOrigin();
+  },
+};
 
 cloudTest(
   "workspace history records durable create, update, and delete events for administrators",
@@ -109,10 +117,7 @@ cloudTest(
     expect(stored.data?.[2].after_data).toBeNull();
 
     await page.goto("/?view=Settings");
-    await page
-      .getByRole("navigation", { name: "Settings categories" })
-      .getByRole("button", { name: /Workspace/ })
-      .click();
+    await selectSettingsSection(page, "Activity history");
     const historySection = page.getByRole("region", {
       name: "Workspace history",
     });
@@ -130,10 +135,7 @@ cloudTest(
     });
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await page
-      .getByRole("navigation", { name: "Settings categories" })
-      .getByRole("button", { name: /Workspace/ })
-      .click();
+    await selectSettingsSection(page, "Activity history");
     await expect(historySection).toContainText("Workspace Owner");
     await historySection.scrollIntoViewIfNeeded();
     const historyBox = await historySection.boundingBox();

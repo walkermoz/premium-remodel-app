@@ -11,6 +11,8 @@ import {
 import { createClientEmailToken } from "@/lib/client-portal";
 import { ensureEmailedQuoteLink } from "@/lib/client-quote-link";
 import { readClientQuoteSource } from "@/lib/client-quote";
+import { getBusinessConfig } from "@/lib/business-config";
+import { quotePaymentTerms } from "@/lib/quote-pdf";
 import { cancellationDeadline, easternDate } from "@/lib/msa-contract";
 import { preparedMsaMatchesQuote } from "@/lib/msa-quote-match";
 import { findRecord, getWorkspace, updateRecord } from "@/lib/repository";
@@ -96,12 +98,17 @@ export async function POST(
     if (!source) throw new HttpError(409, "Refresh the quote before signing.");
     const onsitePath = quoteAlreadySigned ? "?view=msa&onsite=1" : "?onsite=1";
     const transactionDate = easternDate(new Date());
+    const business = await getBusinessConfig(user);
     return Response.json(
       {
         url: `${appOrigin(request)}/client/${token}/quote${onsitePath}`,
         transactionDate,
         cancellationDeadline: cancellationDeadline(transactionDate),
         quoteUpdatedAt: source.pdfQuote.updatedAt,
+        paymentTerms: quotePaymentTerms(
+          source.pdfQuote,
+          business.quotePreferences.paymentTerms,
+        ),
       },
       { headers: { "Cache-Control": "private, no-store" } },
     );

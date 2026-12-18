@@ -36,6 +36,28 @@ export const changeOrderTerms =
 export const paymentTerms =
   "This quote is an estimate of the services described above, not an invoice. Payment will be collected prior to scheduling of services.";
 
+export function quotePaymentTerms(
+  quote: Pick<Quote, "quoteAcceptance">,
+  configured?: string,
+) {
+  // Existing signatures accepted the original wording; never change their
+  // displayed contract when the business edits its defaults later.
+  return quote.quoteAcceptance
+    ? (quote.quoteAcceptance.paymentTerms ?? paymentTerms)
+    : (configured ?? paymentTerms);
+}
+
+export function quotePaymentTermsError(
+  reviewedTerms: string | undefined,
+  currentTerms: string,
+) {
+  // Older open clients did not submit terms because they displayed the single
+  // original policy. They may accept only that same policy until refreshed.
+  return (reviewedTerms ?? paymentTerms) === currentTerms
+    ? null
+    : "The quote payment terms changed. Refresh and review the updated terms before signing.";
+}
+
 function safeText(value: unknown) {
   return String(value ?? "")
     .replace(/[\u2010-\u2015\u2212]/g, "-")
@@ -336,7 +358,7 @@ export async function buildQuotePdf(
   logoBytes: Uint8Array | null,
   photos: (QuotePhoto & { bytes: Uint8Array })[],
   business: QuotePdfBusiness,
-  display: { showLineItemPrices?: boolean } = {},
+  display: { showLineItemPrices?: boolean; paymentTerms?: string } = {},
 ) {
   const priceDisplay = resolveQuotePriceDisplay(
     quote,
@@ -595,7 +617,20 @@ export async function buildQuotePdf(
   }
   cursor = drawParagraph(page, changeOrderTerms, cursor, regular);
   cursor += 12;
-  cursor = drawParagraph(page, paymentTerms, cursor, regular, 8.4, 12, 450);
+  for (const line of wrap(
+    quotePaymentTerms(quote, display.paymentTerms),
+    regular,
+    8.4,
+    450,
+  )) {
+    if (cursor + 12 > 714) {
+      page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+      pages.push(page);
+      cursor = 54;
+    }
+    drawTop(page, line, LEFT, cursor, regular, 8.4);
+    cursor += 12;
+  }
   cursor += 12;
   if (cursor > 650) {
     page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);

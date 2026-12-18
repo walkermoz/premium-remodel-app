@@ -358,6 +358,7 @@ export async function createAgreementPacket(user: WorkspaceUser, raw: unknown) {
 
   return {
     id: packetId,
+    name: version.name,
     status: "sent" as const,
     deliveryMode: input.deliveryMode,
     firstSigners: signerRows

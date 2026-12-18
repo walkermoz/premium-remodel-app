@@ -9,7 +9,7 @@ import {
   signatureMethodSchema,
   signatureStrokesSchema,
 } from "@/lib/quote-signature";
-import { changeOrderTerms, paymentTerms } from "@/lib/quote-pdf";
+import { changeOrderTerms, quotePaymentTermsError } from "@/lib/quote-pdf";
 import { acceptedScopeSnapshot } from "@/lib/msa-draft";
 import { preparedMsaMatchesQuote } from "@/lib/msa-quote-match";
 import { supabaseAdmin } from "@/lib/supabase/server";
@@ -22,6 +22,7 @@ export const runtime = "nodejs";
 const signInput = z.object({
   signedName: z.string().trim().min(2).max(100),
   quoteUpdatedAt: z.iso.datetime(),
+  paymentTerms: z.string().max(5000).optional(),
   signatureMethod: signatureMethodSchema.default("drawn"),
   signatureStrokes: signatureStrokesSchema,
   acceptedTerms: z.literal(true),
@@ -96,6 +97,14 @@ export async function POST(
       .split(",")[0]
       .trim()
       .slice(0, 80);
+    const business = await getBusinessConfigForOrganization(
+      source.organizationId,
+    );
+    const termsError = quotePaymentTermsError(
+      input.paymentTerms,
+      business.quotePreferences.paymentTerms,
+    );
+    if (termsError) throw new HttpError(409, termsError);
     const acceptance: QuoteAcceptance = {
       signedName: input.signedName,
       signedAt: now,
@@ -110,12 +119,13 @@ export async function POST(
             items: source.view.items,
             total: source.view.total,
             changeOrderTerms,
-            paymentTerms,
+            paymentTerms: business.quotePreferences.paymentTerms,
           }),
         )
         .digest("hex"),
       agreementText:
         "I agree to this quote and the terms above, and I intend my electronic signature to accept it.",
+      paymentTerms: business.quotePreferences.paymentTerms,
       ip,
       userAgent: (request.headers.get("user-agent") || "").slice(0, 300),
     };
@@ -124,9 +134,6 @@ export async function POST(
       preparedMsa?.status === "prepared" &&
       !preparedMsaMatchesQuote(source.currentQuote, source.pdfItems)
     ) {
-      const business = await getBusinessConfigForOrganization(
-        source.organizationId,
-      );
       throw new HttpError(
         409,
         `The agreement no longer matches this quote. Ask ${business.profile.name} to update it before signing.`,

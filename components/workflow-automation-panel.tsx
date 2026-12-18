@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import {
   AlertCircle,
@@ -37,6 +38,11 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  communicationsDefaults,
+  resolveLeadWorkflowMessage,
+  type CommunicationsSettings,
+} from "@/lib/communications-settings";
 import {
   smsComplianceWorkflowSeed,
   websiteLeadWorkflowSeed,
@@ -1165,6 +1171,7 @@ export default function WorkflowAutomationPanel({
   website,
   smsPolicy,
   canManage,
+  communications = communicationsDefaults,
 }: {
   leads: Lead[];
   demo: boolean;
@@ -1176,6 +1183,7 @@ export default function WorkflowAutomationPanel({
     termsUrl: string;
   };
   canManage: boolean;
+  communications?: CommunicationsSettings;
 }) {
   const { date, dateTime } = useRegionalFormat();
   const [workflows, setWorkflows] = useState<WorkflowSummary[]>([]);
@@ -1568,6 +1576,16 @@ export default function WorkflowAutomationPanel({
   const selectedNode = detail?.draft.graph.nodes.find(
     (node) => node.id === selectedNodeId,
   );
+  const effectiveCommunication =
+    selectedNode &&
+    (selectedNode.type === "action.sendEmail" ||
+      selectedNode.type === "action.sendSms")
+      ? resolveLeadWorkflowMessage(
+          selectedNode,
+          communications,
+          selectedNode.type === "action.sendEmail" ? "email" : "sms",
+        )
+      : null;
   const detailId = detail?.id;
   const webhookConfigured =
     webhookState.workflowId === detail?.id && webhookState.configured;
@@ -1797,6 +1815,23 @@ export default function WorkflowAutomationPanel({
           ...definition.graph.nodes[index],
           ...patch,
         };
+    });
+  }
+
+  function customizeCommunication(field: "subject" | "body", value: string) {
+    if (!selectedNode || !effectiveCommunication) return;
+    updateNode({
+      config: {
+        ...selectedNode.config,
+        subject: effectiveCommunication.subject,
+        body: effectiveCommunication.body,
+        ...(selectedNode.type === "action.sendEmail"
+          ? { presentation: effectiveCommunication.presentation }
+          : {}),
+        templateSource: "custom",
+        templateDefaults: undefined,
+        [field]: value,
+      },
     });
   }
 
@@ -4857,6 +4892,18 @@ export default function WorkflowAutomationPanel({
                 {(selectedNode.type === "action.sendEmail" ||
                   selectedNode.type === "action.sendSms") && (
                   <div className="workflow-schedule-editor">
+                    {effectiveCommunication?.usesBusinessDefaults && (
+                      <p className="generation-note">
+                        This action uses the current company message shown below
+                        from{" "}
+                        <Link href="/?view=Settings#communications">
+                          Email &amp; text settings
+                        </Link>
+                        . Editing its subject or message creates a custom
+                        workflow message; company changes will then stop
+                        updating this action.
+                      </p>
+                    )}
                     <label className="workflow-checkbox-row">
                       <input
                         type="checkbox"
@@ -4889,16 +4936,14 @@ export default function WorkflowAutomationPanel({
                       <label className="workflow-field">
                         <span>Subject</span>
                         <input
-                          value={String(selectedNode.config.subject || "")}
+                          value={effectiveCommunication?.subject || ""}
                           disabled={!editable}
                           placeholder="You can use {{contact.firstName}}"
                           onChange={(event) =>
-                            updateNode({
-                              config: {
-                                ...selectedNode.config,
-                                subject: event.target.value,
-                              },
-                            })
+                            customizeCommunication(
+                              "subject",
+                              event.target.value,
+                            )
                           }
                         />
                       </label>
@@ -4934,16 +4979,11 @@ export default function WorkflowAutomationPanel({
                           : "Message"}
                       </span>
                       <textarea
-                        value={String(selectedNode.config.body || "")}
+                        value={effectiveCommunication?.body || ""}
                         disabled={!editable}
                         placeholder="Use {{contact.firstName}} to insert workflow values."
                         onChange={(event) =>
-                          updateNode({
-                            config: {
-                              ...selectedNode.config,
-                              body: event.target.value,
-                            },
-                          })
+                          customizeCommunication("body", event.target.value)
                         }
                       />
                     </label>

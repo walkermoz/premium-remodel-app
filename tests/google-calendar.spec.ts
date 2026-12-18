@@ -1,7 +1,15 @@
+import {
+  settingsTestOrigin,
+  selectSettingsSection,
+} from "./settings-section-helper";
 import { test, expect, password } from "./supabase-fixture";
 
 const cloudTest = process.env.RUN_SUPABASE_TESTS === "1" ? test : test.skip;
-const origin = { Origin: "http://localhost:3100" };
+const origin = {
+  get Origin() {
+    return settingsTestOrigin();
+  },
+};
 
 test("Google Calendar sample settings do not contact a live account", async ({
   page,
@@ -11,10 +19,7 @@ test("Google Calendar sample settings do not contact a live account", async ({
     if (request.url().includes("/api/google-calendar")) requests++;
   });
   await page.goto("/demo?view=Settings");
-  await page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("button", { name: /My account/ })
-    .click();
+  await selectSettingsSection(page, "My account");
   const section = page.getByRole("region", {
     name: "Google Calendar",
     exact: true,
@@ -65,10 +70,7 @@ cloudTest(
     });
 
     await page.goto("/?view=Settings");
-    await page
-      .getByRole("navigation", { name: "Settings categories" })
-      .getByRole("button", { name: /My account/ })
-      .click();
+    await selectSettingsSection(page, "My account");
     const section = page.getByRole("region", {
       name: "Google Calendar",
       exact: true,
@@ -92,10 +94,7 @@ cloudTest(
       });
     });
     await page.reload();
-    await page
-      .getByRole("navigation", { name: "Settings categories" })
-      .getByRole("button", { name: /My account/ })
-      .click();
+    await selectSettingsSection(page, "My account");
     await expect(section).toContainText("Connect Google Calendar");
     await expect(
       section.getByRole("link", { name: "Connect Google Calendar" }),

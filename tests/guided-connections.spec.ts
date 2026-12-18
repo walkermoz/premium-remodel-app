@@ -1,9 +1,10 @@
+import { selectSettingsSection } from "./settings-section-helper";
 import { expect, test } from "@playwright/test";
 
 test("setup checklist opens the matching connection guidance", async ({
   page,
 }) => {
-  await page.goto("/demo?view=Settings");
+  await page.goto("/demo?view=Settings#setup");
   await expect(
     page.getByRole("heading", { name: "Get your business ready" }),
   ).toBeVisible();
@@ -13,10 +14,7 @@ test("setup checklist opens the matching connection guidance", async ({
   await expect(reviews).toBeVisible();
   await expect(reviews).toContainText("Connect in three steps");
 
-  await page
-    .getByRole("navigation", { name: "Settings categories" })
-    .getByRole("button", { name: /Get started/ })
-    .click();
+  await selectSettingsSection(page, "Setup checklist");
   await page.getByRole("button", { name: "Connect phone" }).click();
   await expect(
     page.getByRole("region", { name: "Phone & texting" }),

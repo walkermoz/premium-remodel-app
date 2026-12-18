@@ -40,6 +40,8 @@ export interface QuoteAcceptance {
   quoteUpdatedAt: string;
   quoteSnapshotSha256: string;
   agreementText: string;
+  /** Exact quote payment wording accepted, independent of later settings edits. */
+  paymentTerms?: string;
   ip?: string;
   userAgent?: string;
 }

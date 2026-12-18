@@ -62,6 +62,7 @@ export async function createIndividualCampaign(
   input: unknown,
 ) {
   const parsed = individualInputSchema.parse(input);
+  const config = await getBusinessConfig(user);
   if (!process.env.OPENROUTER_API_KEY)
     throw new HttpError(
       409,
@@ -89,6 +90,7 @@ export async function createIndividualCampaign(
       subject: parsed.name,
       body: parsed.brief,
       sender_name: parsed.senderName || null,
+      email_format: config.communications.defaultEmailFormat,
       mode: "individual",
       created_by: user.id,
     })

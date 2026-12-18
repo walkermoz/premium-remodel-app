@@ -47,7 +47,7 @@ import type { BusinessConfig } from "@/lib/business-config-schema";
 import { supabaseAdmin } from "@/lib/supabase/server";
 import MsaDocument from "@/components/msa-document";
 import { savedPaymentMethods } from "@/lib/client-wallet";
-import { changeOrderTerms, paymentTerms } from "@/lib/quote-pdf";
+import { changeOrderTerms, quotePaymentTerms } from "@/lib/quote-pdf";
 import {
   customerQuoteSectionName,
   UNGROUPED_SCOPE_PROJECT_ID,
@@ -1233,7 +1233,12 @@ export default async function ClientQuotePage({
                 <h2 id="terms-title">Notes &amp; payment</h2>
                 {quote.quoteNotes && <p>{quote.quoteNotes}</p>}
                 <p>{changeOrderTerms}</p>
-                <p>{paymentTerms}</p>
+                <p>
+                  {quotePaymentTerms(
+                    source.pdfQuote,
+                    business.quotePreferences.paymentTerms,
+                  )}
+                </p>
               </section>
 
               {onsite && !approved && (
@@ -1276,6 +1281,10 @@ export default async function ClientQuotePage({
                       timeZone: business.regional.timezone,
                     }).format(new Date())}
                     quoteUpdatedAt={quote.updatedAt}
+                    paymentTerms={quotePaymentTerms(
+                      source.pdfQuote,
+                      business.quotePreferences.paymentTerms,
+                    )}
                     approved={approved}
                     acceptance={view.acceptance}
                     businessName={business.profile.name}

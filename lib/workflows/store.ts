@@ -9,6 +9,7 @@ import {
 } from "../automation-config";
 import { supabaseAdmin } from "../supabase/server";
 import { isOriginalOrganization } from "../original-organization";
+import { getBusinessConfigForOrganization } from "../business-config";
 import { configuredDiscordLeadWebhook } from "../discord-leads";
 import { ensureSystemOrganizationSecret } from "../organization-secrets";
 import { redactWorkflowValue } from "./redaction";
@@ -362,6 +363,7 @@ async function migrateSeededPremiumWebhookToVault(
 
 export async function ensureSeededWorkflows(organizationId: string) {
   const original = isOriginalOrganization(organizationId);
+  const business = await getBusinessConfigForOrganization(organizationId);
   let teamNotificationUrlSecretId: string | undefined;
   if (original) {
     const webhook = configuredDiscordLeadWebhook();
@@ -393,6 +395,7 @@ export async function ensureSeededWorkflows(organizationId: string) {
       "Capture website inquiries as Contacts and Leads, then follow up with the Contact and team.",
     definition: websiteLeadWorkflowSeed({
       ...legacy,
+      communications: business.communications,
       teamNotificationMode: original
         ? "legacy_discord"
         : "disabled_custom_https",

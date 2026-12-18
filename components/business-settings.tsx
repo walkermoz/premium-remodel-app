@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import CommunicationsSettingsEditor from "./communications-settings-editor";
 import BrandAssetPreview, {
   type BrandPreviewKind,
 } from "./brand-asset-preview";
@@ -65,52 +66,53 @@ const roleLabels: Record<WorkspaceGroup, string> = {
   doorknocker: "Door knocker",
 };
 
-type BusinessTab =
+export type BusinessTab =
   | "brand"
   | "details"
   | "modules"
   | "compliance"
   | "quotes"
   | "access"
-  | "permissions";
-const businessTabs: { id: BusinessTab; label: string }[] = [
-  { id: "brand", label: "Brand" },
-  { id: "details", label: "Business details" },
-  { id: "modules", label: "Modules" },
-  { id: "compliance", label: "Compliance & region" },
-  { id: "quotes", label: "Quotes & payments" },
-  { id: "access", label: "Tab access by role" },
-  { id: "permissions", label: "Permissions" },
-];
+  | "communications";
 
 export default function BusinessSettings({
   initial,
   admin,
   demo,
   capabilities,
+  activeTab,
+  onDirtyChange,
 }: {
   initial: BusinessConfig;
   admin: boolean;
   demo: boolean;
   capabilities: OrganizationCapability[];
+  activeTab: BusinessTab;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const canBrand = capabilities.includes("branding.manage");
   const canBusiness = capabilities.includes("business.manage");
   const canCompliance = capabilities.includes("compliance.manage");
   const canPermissions = capabilities.includes("permissions.manage");
-  const visibleTabs = businessTabs.filter((tab) => {
-    if (tab.id === "brand") return canBrand;
-    if (tab.id === "details" || tab.id === "modules" || tab.id === "quotes")
-      return canBusiness;
-    if (tab.id === "compliance") return canCompliance || canBusiness;
-    return canPermissions;
-  });
   const [config, setConfig] = useState(initial);
+  const [savedConfig, setSavedConfig] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [activeTab, setActiveTab] = useState<BusinessTab>(
-    visibleTabs[0]?.id || "details",
-  );
+  const changedSections = Object.keys(config).filter(
+    (key) =>
+      JSON.stringify(config[key as keyof BusinessConfig]) !==
+      JSON.stringify(savedConfig[key as keyof BusinessConfig]),
+  ) as (keyof BusinessConfig)[];
+  const dirty = changedSections.length > 0;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => {
+    if (!dirty || demo) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, demo]);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [previewAsset, setPreviewAsset] = useState<BrandPreviewKind | null>(
     null,
@@ -156,10 +158,6 @@ export default function BusinessSettings({
           ? { [key]: enabled }
           : {}),
       },
-      quotePreferences:
-        key === "payments" && !enabled
-          ? { ...current.quotePreferences, paymentProvider: "manual" }
-          : current.quotePreferences,
     }));
   }
   function togglePermission(
@@ -204,7 +202,12 @@ export default function BusinessSettings({
         "logo-mark": "logoMarkUrl",
         banner: "bannerUrl",
       } as const;
-      updateProfile(field[asset], asset === "logo" ? body.logoUrl : body.url);
+      const assetUrl = asset === "logo" ? body.logoUrl : body.url;
+      updateProfile(field[asset], assetUrl);
+      setSavedConfig((current) => ({
+        ...current,
+        profile: { ...current.profile, [field[asset]]: assetUrl },
+      }));
       setPreviewVersion(Date.now());
     } catch (cause) {
       setError(
@@ -231,6 +234,10 @@ export default function BusinessSettings({
         banner: "bannerUrl",
       } as const;
       updateProfile(field[asset], "");
+      setSavedConfig((current) => ({
+        ...current,
+        profile: { ...current.profile, [field[asset]]: "" },
+      }));
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Could not remove image.",
@@ -253,13 +260,17 @@ export default function BusinessSettings({
       if (demo)
         throw new Error("Business settings are available in a real workspace.");
       const response = await fetch("/api/business-config", {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(config),
+        body: JSON.stringify(
+          Object.fromEntries(changedSections.map((key) => [key, config[key]])),
+        ),
       });
       const data = await response.json();
       if (!response.ok)
         throw new Error(data.error || "Could not save business settings.");
+      setConfig(data);
+      setSavedConfig(data);
       window.location.reload();
     } catch (cause) {
       setError(
@@ -272,28 +283,17 @@ export default function BusinessSettings({
   }
   return (
     <div className="business-settings-panel">
-      <div className="business-settings-heading">
-        <div>
-          <h2>Business setup</h2>
-          <p>
-            Brand assets, company information, quoting, and workspace access.
-          </p>
-        </div>
-      </div>
-      <nav className="settings-subnav" aria-label="Business settings">
-        {visibleTabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            aria-current={activeTab === tab.id ? "page" : undefined}
-            className={activeTab === tab.id ? "active" : ""}
-            onClick={() => setActiveTab(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </nav>
       <form className="settings-form" onSubmit={save}>
+        {activeTab === "communications" && canBusiness && (
+          <CommunicationsSettingsEditor
+            value={config.communications}
+            businessName={config.profile.name}
+            disabled={busy}
+            onChange={(communications) =>
+              setConfig((current) => ({ ...current, communications }))
+            }
+          />
+        )}
         {activeTab === "brand" && (
           <div className="business-settings-content">
             <div className="business-panel-intro">
@@ -537,6 +537,16 @@ export default function BusinessSettings({
                 />
               </label>
               <label>
+                Legal business name
+                <input
+                  value={config.compliance.legalName}
+                  disabled={!canCompliance}
+                  onChange={(event) =>
+                    updateCompliance("legalName", event.target.value)
+                  }
+                />
+              </label>
+              <label>
                 Website
                 <input
                   type="url"
@@ -581,6 +591,48 @@ export default function BusinessSettings({
                   <option value="wake">Wake County first</option>
                 </select>
               </label>
+            </div>
+            <div className="settings-field-group">
+              <div>
+                <strong>Regional defaults</strong>
+                <span>
+                  Used for display and Google Calendar synchronization. This
+                  version supports United States businesses and USD.
+                </span>
+              </div>
+              <div className="form-grid">
+                <label>
+                  Language & region
+                  <input
+                    value={config.regional.locale}
+                    disabled={!canBusiness}
+                    onChange={(event) =>
+                      updateRegional("locale", event.target.value)
+                    }
+                  />
+                </label>
+                <label>
+                  Time zone
+                  <input
+                    value={config.regional.timezone}
+                    disabled={!canBusiness}
+                    onChange={(event) =>
+                      updateRegional("timezone", event.target.value)
+                    }
+                    placeholder="America/New_York"
+                  />
+                </label>
+                <label>
+                  Service area
+                  <input
+                    value={config.regional.serviceArea}
+                    disabled={!canBusiness}
+                    onChange={(event) =>
+                      updateRegional("serviceArea", event.target.value)
+                    }
+                  />
+                </label>
+              </div>
             </div>
           </div>
         )}
@@ -708,35 +760,76 @@ export default function BusinessSettings({
                 <option value="manual">Manual payments only</option>
               </select>
             </label>
+            <label>
+              Quote payment terms
+              <textarea
+                rows={4}
+                maxLength={5000}
+                value={config.quotePreferences.paymentTerms}
+                disabled={!canBusiness}
+                onChange={(event) =>
+                  setConfig((current) => ({
+                    ...current,
+                    quotePreferences: {
+                      ...current.quotePreferences,
+                      paymentTerms: event.target.value,
+                    },
+                  }))
+                }
+              />
+              <small className="footnote">
+                Printed on unsigned quote PDFs. Signed documents keep their
+                saved copy.
+              </small>
+            </label>
+            <div className="settings-field-group">
+              <div>
+                <strong>Checks</strong>
+                <span>Default instructions for customers paying offline.</span>
+              </div>
+              <div className="form-grid">
+                <label>
+                  Make checks payable to
+                  <input
+                    value={config.compliance.checkPayee}
+                    disabled={!canCompliance}
+                    onChange={(event) =>
+                      updateCompliance("checkPayee", event.target.value)
+                    }
+                  />
+                </label>
+                <label>
+                  Check mailing address
+                  <input
+                    value={config.compliance.checkMailingAddress}
+                    disabled={!canCompliance}
+                    onChange={(event) =>
+                      updateCompliance(
+                        "checkMailingAddress",
+                        event.target.value,
+                      )
+                    }
+                  />
+                </label>
+              </div>
+            </div>
           </div>
         )}
         {activeTab === "compliance" && (
           <div className="business-settings-content">
             <div className="business-panel-intro">
-              <h3>Compliance & region</h3>
-              <p>
-                Organization-owned legal, messaging, check-payment, and regional
-                defaults used throughout this workspace.
-              </p>
+              <h3>Messaging policies</h3>
+              <p>Consent and policy information for customer messages.</p>
             </div>
             <div className="settings-field-group">
               <div>
                 <strong>Customer communication</strong>
                 <span>
-                  Used in consent records, HELP responses, and notices.
+                  Used in consent records and public communication policies.
+                  HELP and opt-out replies are managed by your SMS provider.
                 </span>
               </div>
               <div className="form-grid">
-                <label>
-                  Legal business name
-                  <input
-                    value={config.compliance.legalName}
-                    disabled={!canCompliance}
-                    onChange={(event) =>
-                      updateCompliance("legalName", event.target.value)
-                    }
-                  />
-                </label>
                 <label>
                   SMS program name
                   <input
@@ -780,107 +873,6 @@ export default function BusinessSettings({
                     placeholder="2026-10-21"
                   />
                 </label>
-                <label>
-                  Compliance help email
-                  <input
-                    type="email"
-                    value={config.compliance.helpEmail}
-                    disabled={!canCompliance}
-                    onChange={(event) =>
-                      updateCompliance("helpEmail", event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  Compliance help phone
-                  <input
-                    value={config.compliance.helpPhone}
-                    disabled={!canCompliance}
-                    onChange={(event) =>
-                      updateCompliance("helpPhone", event.target.value)
-                    }
-                  />
-                </label>
-              </div>
-            </div>
-            <div className="settings-field-group">
-              <div>
-                <strong>Checks</strong>
-                <span>Default instructions for customers paying offline.</span>
-              </div>
-              <div className="form-grid">
-                <label>
-                  Make checks payable to
-                  <input
-                    value={config.compliance.checkPayee}
-                    disabled={!canCompliance}
-                    onChange={(event) =>
-                      updateCompliance("checkPayee", event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  Check mailing address
-                  <input
-                    value={config.compliance.checkMailingAddress}
-                    disabled={!canCompliance}
-                    onChange={(event) =>
-                      updateCompliance(
-                        "checkMailingAddress",
-                        event.target.value,
-                      )
-                    }
-                  />
-                </label>
-              </div>
-            </div>
-            <div className="settings-field-group">
-              <div>
-                <strong>Regional defaults</strong>
-                <span>
-                  Used for dates, money, scheduling, and service context.
-                </span>
-              </div>
-              <div className="form-grid">
-                <label>
-                  Country
-                  <input value="United States" readOnly />
-                </label>
-                <label>
-                  Currency
-                  <input value="USD" readOnly />
-                </label>
-                <label>
-                  Locale
-                  <input
-                    value={config.regional.locale}
-                    disabled={!canBusiness}
-                    onChange={(event) =>
-                      updateRegional("locale", event.target.value)
-                    }
-                  />
-                </label>
-                <label>
-                  Time zone
-                  <input
-                    value={config.regional.timezone}
-                    disabled={!canBusiness}
-                    onChange={(event) =>
-                      updateRegional("timezone", event.target.value)
-                    }
-                    placeholder="America/New_York"
-                  />
-                </label>
-                <label>
-                  Service area
-                  <input
-                    value={config.regional.serviceArea}
-                    disabled={!canBusiness}
-                    onChange={(event) =>
-                      updateRegional("serviceArea", event.target.value)
-                    }
-                  />
-                </label>
               </div>
             </div>
           </div>
@@ -907,7 +899,7 @@ export default function BusinessSettings({
             />
           </div>
         )}
-        {activeTab === "permissions" && (
+        {activeTab === "access" && (
           <div className="business-settings-content">
             <div className="business-panel-intro">
               <h3>Permissions by role</h3>
@@ -973,10 +965,22 @@ export default function BusinessSettings({
             {error}
           </div>
         )}
-        {admin && visibleTabs.length > 0 && (
-          <button className="button primary" disabled={busy}>
-            {busy ? "Saving…" : "Save business settings"}
-          </button>
+        {admin && activeTab !== "brand" && (
+          <div className="settings-save-bar">
+            <span>
+              {demo
+                ? "Preview only"
+                : dirty
+                  ? "Unsaved changes"
+                  : "All changes saved"}
+            </span>
+            <button
+              className="button primary"
+              disabled={busy || !dirty || demo}
+            >
+              {busy ? "Saving…" : "Save changes"}
+            </button>
+          </div>
         )}
       </form>
       {previewAsset && (

@@ -34,6 +34,7 @@ export const quoteAcceptanceSchema = z.object({
   quoteUpdatedAt: z.iso.datetime(),
   quoteSnapshotSha256: z.string().regex(/^[a-f0-9]{64}$/),
   agreementText: z.string().min(1).max(500),
+  paymentTerms: z.string().max(5000).optional(),
   ip: z.string().max(80).optional(),
   userAgent: z.string().max(300).optional(),
 });

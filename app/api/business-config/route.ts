@@ -6,9 +6,10 @@ import {
 } from "@/lib/business-config";
 import { requireOrganizationCapability } from "@/lib/organization-permissions";
 
-function changed(left: unknown, right: unknown) {
-  return JSON.stringify(left) !== JSON.stringify(right);
-}
+import {
+  mergeBusinessConfigPatch,
+  businessConfigUpdateCapabilities,
+} from "@/lib/business-config-update";
 
 export async function GET() {
   try {
@@ -21,29 +22,26 @@ export async function GET() {
   }
 }
 
-export async function PUT(request: Request) {
+async function update(request: Request, partial: boolean) {
   try {
     checkOrigin(request);
     const user = await requireUser();
-    const input = businessConfigSchema.parse(await request.json());
     const current = await getBusinessConfig(user);
-    if (
-      changed(current.profile, input.profile) ||
-      changed(current.features, input.features) ||
-      changed(current.modules, input.modules) ||
-      changed(current.regional, input.regional) ||
-      changed(current.quotePreferences, input.quotePreferences)
-    )
-      await requireOrganizationCapability(user, "business.manage");
-    if (changed(current.compliance, input.compliance))
-      await requireOrganizationCapability(user, "compliance.manage");
-    if (
-      changed(current.roleNavigation, input.roleNavigation) ||
-      changed(current.rolePermissions, input.rolePermissions)
-    )
-      await requireOrganizationCapability(user, "permissions.manage");
+    const body = await request.json();
+    const input = partial
+      ? mergeBusinessConfigPatch(current, body)
+      : businessConfigSchema.parse(body);
+    for (const capability of businessConfigUpdateCapabilities(current, input))
+      await requireOrganizationCapability(user, capability);
     return Response.json(await saveBusinessConfig(user, input));
   } catch (error) {
     return apiError(error);
   }
+}
+
+export async function PUT(request: Request) {
+  return update(request, false);
+}
+export async function PATCH(request: Request) {
+  return update(request, true);
 }
